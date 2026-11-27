@@ -72,6 +72,10 @@ Commits only on request.
 - **Compression:** decided in Phase 1 by benchmark: zstd level 1, streaming (flush per
   message), window 2^20. zstd-sys bundles its C source, so the kst-ssdb deb
   (`cmd-tlm/packaging/kst-ssdb`) needs only a C compiler.
+- **Decisions approved by the user (2026-11-27):** chunk floor 4 kB; the overload drain ends
+  when queued history is receipted and the degrade decision uses a round trip sent after the
+  drain; all fields of one history request share one decimation; `localhost` is no longer mapped
+  to 127.0.0.1 (settings keys are the address as typed). The spec is updated to match.
 - **Tunables:** one `tunables.rs` module (and a mirrored `#define` block in the plugin, for the
   client-side values it owns), as §10.1 requires.
 
@@ -325,7 +329,44 @@ phase needs (the synthetic contributor) are pulled forward.
   for adapter logic.
 
 ### Phase 8 — Test harness and acceptance (§12)
-- **Synthetic contributor** (new cmd-tlm crate `ssdb-synth`):
+Read the "Handoff for Phase 8" section of the progress log first: it covers environment limits
+(no passwordless sudo, no sshd/autossh), commands, ssdb-synth value formulas and gaps.
+
+**Detailed plan (approved 2026-11-27).** Profiles and judging rules are in spec §12.1.
+- Network setup:
+  - netns `ssdb-srv` holds the database and synth; Kst and the probe run in the root ns;
+  - two veth paths (A, B) to the service address 10.77.0.2; netem on both ends;
+  - all privileged steps go through one root-owned wrapper, `cmd-tlm/ssdb-test/ssdb-netem`, with a
+    NOPASSWD sudoers rule;
+  - `ssh -L` runs use an unprivileged sshd inside the ns.
+1. Tunable overrides: `SSDB_TUNE_<NAME>` env vars, read by the server and client config defaults;
+   effective values logged.
+2. `ssdb-synth` additions: timestamp bursts, `--seed`, lag on ~⅓ of fields at 0.5–2 s, a
+   mid-run metadata change, single-type mode, a long backfill for a multi-GB store in
+   `~/ssdb-phase8-store`.
+3. New `ssdb-probe` crate. It drives `Client` like a Kst session and writes JSONL metrics:
+   - frame latency, the link scalars, degraded flag, pending requests, bytes and RSS;
+   - `--verify` against the reference resampler;
+   - modes for subscribe latency and for opening a 276-field session.
+4. A bench for the in-process range read rate (the 80% denominator).
+5. Orchestrator `ssdb-test/run.py` (stdlib Python): scenarios × {direct, ssh -L}; timed netem and
+   fault events; iperf3 baseline per profile; writes `summary.md` and JSON.
+6. The §10.2/§12.4 fault rows, scripted (old server built from `583e9cd` in a scratch worktree).
+7. Plugin `SSDB_TIMING=<file>` log: SSDB time per update, frames per update, frame → exposure
+   delay. Runs real `kst` offscreen with session files.
+8. A §12.2 coverage audit, filling the gaps: metadata change, wire volume, subscription tests,
+   boxcar vs dirfile, valgrind/ASan, compatibility.
+9. Multi-session and multi-database runs.
+10. A 24 h soak on bee (`cbn@bee.astro.utoronto.ca`, 24.04; high ports open, checked 2026-11-27),
+    the manual remote kit and the interactive checklist (in `kst-plot/src/datasources/ssdb/test-kit/`).
+11. `ssdb_rewrite_results.md` against §12.3; progress log. Any change to a default or design rule
+    is asked first.
+
+Tell the user before starting or stopping any long run.
+- **Tunable overrides:** add env-var (or CLI) overrides for the `tunables.rs` constants in the
+  server and client, so netem runs can tune without rebuilding.
+- **Synthetic contributor** (cmd-tlm crate `ssdb-synth`, **already exists** since Phase 7; extend
+  as needed):
   - 1400 fields (mostly 5 Hz, 24 at 500 Hz, 6 at 1000 Hz);
   - irregular timestamps;
   - configurable lag on a subset;
@@ -345,9 +386,14 @@ phase needs (the synthetic contributor) are pulled forward.
   it.
 
 ### Phase 9 — Wrap-up
-- Packaging (kst-ssdb debs: any new build dependencies).
 - Delete the "Working on this project" box from the spec.
 - Final progress log.
+
+Packaging and version updates are **not** part of this project: the user does them in a separate
+session. Reminder for that session (also in the progress log): the kst deb's
+`Provides: kst-datasource-abi-N` must become **4** (`KST_DATASOURCE_IID` is now
+`com.kst.DataSourcePluginInterface/4`), and the kst-ssdb deb needs the new build dependency
+zstd-sys (bundled C; a C compiler suffices) plus, optionally, Qt6 DBus.
 
 ## Verification (overall)
 - **Rust:** `cargo test --workspace` in `ss/cmd-tlm`, including property, fuzz and in-process

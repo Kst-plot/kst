@@ -470,6 +470,11 @@ Client → server
   (skip *N*, point / mean, phase, §5.4). It is self-contained, so fields that
   are history-only (not subscribed, §6) have the grid too. **Raw history is
   thinned** to grid-visible samples exactly like live data (§7.3).
+  **All fields of one request share one decimation mode** (none, or the same
+  skip *N*, point/mean and phase), so one set of chunk boundaries suits every
+  field; the client groups fields accordingly. For virtual fields the server
+  aligns chunk boundaries (and the request start) to block boundaries − 1 ns,
+  so no block is split.
 - **Trim request**: moves the start of an open history request later. The
   client sends it as count-from-end windows slide, so data that has already
   scrolled out of every vector isn't fetched.
@@ -621,7 +626,12 @@ clock, so no clock offset, drift handling or probing is needed:
 - *W* is recomputed with each new R<sub>h</sub>, about every 0.5 s.
 - **Start of a load:** before R<sub>h</sub> has been measured it is seeded as
   starting window ÷ RTT<sub>min</sub> (start window = 256 kB), which sets the
-  first chunk sizes sensibly on fast and slow links alike.
+  first chunk sizes sensibly on fast and slow links alike. The seed is applied
+  once RTT<sub>min</sub> is known, and *W* starts at the start window (the seed
+  only sizes chunks).
+  - Known transient: on very slow links the start window is a long queue
+    (≈ 7 s at 0.3 Mbit/s), so live latency is high for the first seconds of a
+    load. Accepted; revisit by measurement (§14).
 
 **Why it works.**
 - **Filling the link:** while *W* is smaller than the link needs, the window is
@@ -639,17 +649,20 @@ clock, so no clock offset, drift handling or probing is needed:
 - **Adapting:** if the link slows, R<sub>h</sub> falls and *W* follows; if it
   speeds up, R<sub>h</sub> rises and *W* follows. If the server's disk is the
   bottleneck, R<sub>h</sub> is the disk rate and little is queued.
-- **Requirement:** `Q_ALLOW` must exceed one chunk's transmission time, so the
-  window always covers bandwidth × RTT plus a chunk. With chunks of 100 ms of
-  rate and an 8 kB floor (*Chunks* below), this holds down to links of about
-  0.2 Mbit/s.
+- **Requirement:** a chunk counts against *W* from when it is sent until its
+  receipt arrives, which includes its own transmission time. A full link
+  therefore needs *W* ≥ bandwidth × RTT + **two** chunks, i.e. bandwidth ×
+  `Q_ALLOW` ≥ 2 chunks. With chunks of 100 ms of rate and a **4 kB** floor
+  (*Chunks* below), this holds down to links of about 0.2 Mbit/s. (An 8 kB
+  floor fails below ≈ 0.43 Mbit/s; found by flow simulation, decided
+  2026-11-27.)
 - **Known limitation:** if the path gets longer during a connection,
   RTT<sub>min</sub> stays too low and *W* comes out slightly small. The link
   still fills unless the path grew by more than `Q_ALLOW` minus one chunk time;
   a reconnect resets it. (A windowed minimum is deliberately not used: during a
   long load the queue is never empty, so it would absorb the queue and let
   latency creep.)
-- *W* is clamped to [`W_MIN` = the minimum chunk size (8 kB, see *Chunks*
+- *W* is clamped to [`W_MIN` = the minimum chunk size (4 kB, see *Chunks*
   below), `W_MAX` = 16 MB]. `W_MIN` equals the minimum chunk size because a
   chunk is only sent if it fits within *W*: a smaller window would stall
   history completely. Start value = 256 kB.
@@ -667,16 +680,17 @@ With live data using half the link, R<sub>h</sub> ≈ 188 kB/s and
 *W* ≈ 113 kB, and the extra latency is still about 300 ms. When the load ends,
 the queue drains and live latency returns to the minimum.
 
-**Chunks.** chunk size = clamp(R<sub>h</sub> × 100 ms, 8 kB, 4 MB), and never
+**Chunks.** chunk size = clamp(R<sub>h</sub> × 100 ms, 4 kB, 4 MB), and never
 larger than the space left in *W*. The server aims at the size using the recent
 compression ratio.
-- The floor (8 kB, tunable) only takes effect when history flows at under
-  ~80 kB/s, i.e. on slow links or with a slow server disk. Either way, history
+- The floor (4 kB, tunable) only takes effect when history flows at under
+  ~40 kB/s, i.e. on slow links or with a slow server disk. Either way, history
   is sent as **at most about 10 chunks per second** once R<sub>h</sub> is known,
   so a small floor never floods the link or the CPU on fast links.
 - Because the server learns of a chunk only when it is fully receipted, a full
-  link needs *W* ≥ bandwidth × RTT + chunk size, and live data's queueing delay
-  varies by up to chunk size ÷ bandwidth (≈21 ms at the 8 kB floor on
+  link needs *W* ≥ bandwidth × RTT + two chunks (see *Requirement* above), and
+  live data's queueing delay varies by up to chunk size ÷ bandwidth (≈11 ms at
+  the 4 kB floor on
   3 Mbit/s, ≈100 ms for chunks set by the rate rule). `Q_ALLOW` covers both.
 - **Streaming compression per history request:** each request's chunks are
   compressed as one continuous stream, so small chunks don't lose compression
@@ -755,9 +769,12 @@ than refilling degraded ranges.
     1 s) for a few seconds. Flow control keeps history's contribution near
     `Q_ALLOW`, so a sustained second of queueing means something else is
     wrong. The server then **pauses history** and waits until what was queued
-    has drained (queued history bytes ÷ R + RTT<sub>min</sub>). The pause
-    doesn't touch RTT<sub>min</sub> (§7.4), so *q* still measures any standing
-    live queue:
+    has drained: until every queued history chunk is receipted, or the
+    estimate queued history bytes ÷ R + RTT<sub>min</sub> has passed, whichever
+    comes first. It then decides on the round trip of a tiny message **sent
+    after** that point (a round trip measured during the queue would always
+    look overloaded), waiting at most 5 s more for one. The pause doesn't touch
+    RTT<sub>min</sub> (§7.4), so *q* still measures any standing live queue:
     - if *q* is still above `LIVE_LIMIT`, live data alone exceeds the link →
       enter degraded mode;
     - otherwise it was history → resume; the window adjusts by itself.
@@ -997,7 +1014,9 @@ through history pulls, showing ZOH until it arrives.
 - Datasource dialog settings:
   - frame rate (default 5 Hz; changing it resets the source),
   - cache budget (MB; caps the uniform live window H, §8).
-- Stored per server address in settings and in the session, as before.
+- Stored per server address in settings and in the session, as before. The
+  settings key is the address as typed (normalized `host:port`), not what it
+  resolves to: `localhost:43234` and `127.0.0.1:43234` are separate entries.
 - End delay and repair window are removed.
 
 ### 11.2 C API / memory
@@ -1022,6 +1041,36 @@ through history pulls, showing ZOH until it arrives.
 ### 12.1 Environments
 - netem profiles for the four use cases (§3), using Linux network namespaces +
   `tc netem`, run directly and through `ssh -L`.
+- **Profiles** (added 2026-11-27). The numbers are notional, pessimistic but
+  plausible; the point is a realistic range. Real links, Starlink especially,
+  drop out in **bursts**, so bursts and outages are modelled explicitly:
+
+  | Profile | RTT | Jitter | Rate | Steady loss | Bursts / outages |
+  |---|---|---|---|---|---|
+  | case 1, local | – | – | – | – | – |
+  | case 2, LAN | 2–10 ms | ±2 ms | 200 Mbit/s | – | jitter stress variant |
+  | case 3, `uoft-princeton` | 20 ms | ±2 ms | 100 Mbit/s | 0.1% | one 1–2 s outage per soak |
+  | case 4, `nz-hotel` | 240 ms | ±50 ms, spikes to 1 s | 3 Mbit/s, bufferbloat | 2%, bursty | multi-second bursts of several %; 10–60 s drops |
+  | `mcmurdo-starlink` | 150 ms | large | ~10 Mbit/s | 2%, bursty | delay step + loss burst every ~15 s; multi-second outages; high-loss mode (10%+) |
+  | `slow-bursty` | 250 ms | – | 0.3 Mbit/s | 2%, bursty | – |
+
+  - Loss is correlated (Gilbert–Elliott), not only independent. Outages
+    (100% loss for N s) are scripted separately. Bufferbloat is a netem `rate`
+    with a large queue `limit`. Starlink steps the delay and adds a brief loss
+    burst every ~15 s.
+  - Each case also has a **clean variant**: the same RTT and rate, 0.1%
+    independent loss, no spikes, bursts or outages (case 4 clean: 300 ms,
+    3 Mbit/s; slow clean: 300 ms, 0.3 Mbit/s).
+- **How results are judged:**
+  - The §12.3 targets are pass/fail on the clean variants.
+  - The bursty profiles are judged on behaviour: no false disconnect for blips
+    under 5 s, correct gap fill, no crash or memory growth, back within target
+    a few seconds after each burst, and degraded mode only when warranted.
+    Their latency and fill figures are reported.
+  - "Link rate" in the link-fill target means the throughput of one TCP
+    connection on the same profile, measured back to back with iperf3 (through
+    the tunnel for `ssh -L` runs), not the configured netem rate. A lossy link
+    caps one TCP connection far below the netem rate.
 - Case 1 and case 4 run the full fault table. Cases 2 and 3 run a link drop and
   a database restart. Case 2 adds a jitter stress test.
 - A **synthetic contributor** reproduces the heavy load deterministically:
@@ -1157,7 +1206,7 @@ completion to display:
   about half the link: link fill ≥ 95% and live latency within the §12.3
   figures (the window sized from the history rate keeps queueing at about
   `Q_ALLOW`, whatever the live share).
-- **Slow link:** a history load at ~0.3 Mbit/s keeps the link ≥ 95% full (8 kB
+- **Slow link:** a history load at ~0.3 Mbit/s keeps the link ≥ 95% full (4 kB
   chunk floor).
 - **Dead-client detection:** a client stalled mid-chunk on a link throttled to
   2 Mbit/s sends progress messages and is **not** dropped; a client whose
@@ -1238,10 +1287,20 @@ measurement, and checks to do before building on assumptions.
 tunable-constants block, §10.1). All have initial values; change them only if
 testing shows better ones:
 - `Q_ALLOW` (300 ms), the averaging period for R and R<sub>h</sub> (0.5 s),
-  and the chunk floor (8 kB) (§7.4),
-- `LIVE_LIMIT` (1 s) and `RECOVER_TIME` (10 s, doubling) (§7.6),
+  and the chunk floor (4 kB; changed from 8 kB on 2026-11-27, confirm with
+  netem) (§7.4),
+- `LIVE_LIMIT` (1 s), how long *q* must exceed it (3 s), the post-drain
+  decision wait (5 s) and `RECOVER_TIME` (10 s, doubling) (§7.6),
 - the dead-client timeout (~10 s) (§7.5),
-- the lateness tolerance (60 s) (§8).
+- the lateness tolerance (60 s) (§8),
+- the server's live-tail retention (5 s) and the 256 kB start window on slow
+  links (§7.4 known transient).
+
+All of these live in `ss/cmd-tlm/telemetry/src/subscriber/tunables.rs`
+(including the 5 s decision wait, `DRAIN_DECISION_WAIT`). For tuning runs each
+can be overridden without rebuilding by an `SSDB_TUNE_<NAME>` environment
+variable (durations as `<NAME>_MS`), read once per process by server and
+client; overrides are logged and a mistyped name is a startup error.
 
 **Preliminary checks** (§13):
 - that the server can cheaply return the latest sample at or before the start

@@ -15,8 +15,8 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | not started |
-| 9 | Wrap-up | not started |
+| 8 | Test harness and acceptance | in progress |
+| 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
 
@@ -288,13 +288,314 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
   - Totals: telemetry 118, telemetry_c 15, Kst core 9 and plugin 5 tests pass.
     The 10 `commands_lib` failures are pre-existing.
 
-## Decisions made without asking (review before Phase 8)
-- Phase 3: chunk floor changed 8 kB → 4 kB, and the overload drain/decision
-  logic was refined (details in the Phase 3 entry). Both were found by flow
-  simulation, and both change values or rules stated in §7.4/§7.6. §14 lists
-  the chunk floor as a tunable to confirm by testing, but per the spec's
-  working rules these deviations should be confirmed by the user.
-- Protocol rule: all fields of one history request share one decimation
-  (Phase 3).
-- The localhost mapping removal, and the settings-key side effect (Phase 7).
-- Nothing is committed in either repo.
+- 2026-11-27: Phase 8 started. Plan approved; profiles and judging rules added to spec §12.1.
+  - bee checked: Ubuntu 24.04.5, 8 cores, 31 GB, rustc 1.100; inbound high ports 47123, 52345
+    and 61234 reachable from home. PCP listens on 4330 and 44321–44323; avoid those.
+  - `cmd-tlm/ssdb-test/ssdb-netem` written (root wrapper; the user installs it).
+  - Step 1 done: `tunables::Tunables` and `tunables::get()`, with `SSDB_TUNE_<NAME>` env
+    overrides (durations `_MS`). They are read eagerly by `Database::start_thread_with_handler`
+    and `Client::new`; overrides are logged; an unknown name or bad value panics.
+    `DRAIN_DECISION_WAIT` moved into `tunables.rs` (`FlowConfig::drain_decision_wait`).
+    121 telemetry and 15 telemetry_c tests pass.
+  - **Bug found and fixed (client cache):** a history chunk's final block may be partial
+    (§5.4: the newest chunk ends at the server's latest time). `apply_run` inserted it
+    unconditionally, so a stale partial mean could replace a complete mean that live push had
+    already delivered. Coverage excludes that block, so nothing repaired it.
+    - Seen as an intermittent `count_from_end_boxcar_has_only_complete_blocks` failure under
+      load (about 1 in 8 full-suite runs; 2/36 in a 12-way parallel stress run).
+    - Fix: `Cache::apply_history_run(…, chunk_end)`. A block extending past `chunk_end` is
+      provisional: it is inserted only if the series has no value for that block yet, and a
+      complete value still replaces it.
+    - New unit test `partial_history_block_never_replaces_a_complete_one`; it fails without the
+      fix. Stress run 0/72 after the fix; 122 telemetry tests pass 3× in a row.
+  - Step 2 done (`ssdb-synth`):
+    - formulas moved into a library (`ssdb-synth/src/lib.rs`: `Manifest`, `FieldDef::samples`)
+      shared with the probe, with exact integer index arithmetic (f64 resolves only ~256 ns at
+      epoch scale);
+    - new modes: `--bursts` (irregular timestamps), `--meta-fields`/`--meta-period` (gain-only,
+      then rate-only metadata changes at fixed absolute times; own connection that reconnects,
+      on its own thread), `--seed`, lag spread `--lag-ms`…`--lag-max-ms` on a hashed subset,
+      `--manifest`, `--ready-file`, write statistics.
+  - Step 3 (`ssdb-probe`, new crate) built: a Kst-like update loop (file or timer mode) that logs
+    JSONL. It records frame-count latency and data latency (only for frames available after
+    start), per-update SSDB time, link scalars and RSS, and runs exact `--verify` against the
+    synth formulas. It takes stdin commands (network_changed, reset, add/remove, mark).
+    `Client::bytes_received()` added.
+  - **Existing server bug found (storage, predates the rewrite):** `complete_chunk_checked`
+    closes a chunk when `now − first sample time ≥ min_chunk_age` (1 s). A field whose samples
+    arrive more than 1 s late therefore closes a chunk on every write: 200 chunks/s at a 5 ms
+    contributor tick. Example: 4848 chunks in ~85 s for `med_0000` (1.4 s late) against 185 for
+    an on-time field. Every completion prunes, and every publish clones, a list of up to 60 s
+    of chunks, so the database's CPU climbs to 100% within ~25 s with no subscriber connected.
+    Observed effects:
+    - frame-count latency drifts by seconds (the subscriber thread starves);
+    - lagged fields lose late samples in the client cache (20–40 exact mismatches per verify);
+      this is a second, still unexplained bug that shows only under this overload.
+    - With `--min-chunk-age 3` (above the 2 s lag) the same run is clean: 0 mismatches, frame
+      latency p50 72 ms / p95 103 ms on localhost at a 5 Hz update rate.
+    - **Fixed (approved by the user):** `complete_chunk_checked` now completes a chunk when it
+      has been *open* for `min_chunk_age_in_ram` (wall clock, `current_opened`), or its samples
+      *span* that much (`current_max_ts − first`). On-time fields are unchanged. Late fields get
+      normal ~1 s chunks (about 100 for every field in the same run). A fast backfill gets chunks
+      of about 1–2 s of data, instead of one per write.
+      - Tests: `late_samples_do_not_complete_a_chunk_per_write` (fails with "92 chunks
+        completed early" under the old rule) and `fast_backfill_is_chunked_by_sample_time`.
+      - The range-reader test helper `build()` relied on the old rule to get one chunk per
+        write; it now sets `min_chunk_age_in_ram = 0` explicitly.
+  - **The "missing samples" were late data, not loss.** Under the overload, data reached the
+    client 7–10 s late while the frame count stayed on time, so the verifier (5 s margin) saw
+    not-yet-arrived values. Proof: old chunk rule + overload, synth stopped, server allowed to
+    drain → 0 mismatches (probe `cap NS` command).
+  - **Genuine loss path found and fixed (live tail):** the tail pruned by age only, but storage
+    readers see a snapshot published at most every 200 ms (later when the writer is busy). A
+    sample that had left the tail before any snapshot held it was invisible to gap recovery,
+    `RangeReader::read_range`, `preceding` and `first_after`.
+    - Reproduced by forcing gap recovery (`SSDB_TUNE_LIVE_TAIL_RETENTION_MS=1`): 20 000–60 000
+      wrong values per verify.
+    - Fix: `LiveTail::mark_published` (called by `TimeSeriesWriter::publish`); the tail never
+      prunes a batch beyond the last published sequence number. Same run → 0 mismatches.
+      `retention_gives_gap` updated to check both cases.
+  - Probe: decimated means are compared within 8 ulp (`mean_ulp` count in verify events).
+    The server and client average raw values and apply gain after (`mean(raw)·g + o`), while
+    the reference averages physical values; they differ in the last bits (~35 of 217 000
+    values per verify). Everything else is compared exactly. `bad_ranges` (contiguous bad
+    outputs per vector) added to verify events.
+  - Localhost, 5 Hz update, light session + bursts/meta/lag mix, after both fixes: 0 mismatches
+    over 4 verifies; frame latency p95 103–214 ms (target ≤ 250 ms: update period + 50 ms).
+  - Regression: cmd-tlm workspace (only the 10 pre-existing `commands_lib` failures), telemetry
+    124, telemetry_c 15, ssdb-synth 2, Kst core 9 and plugin 5 tests pass.
+  - **Clock-offset case (user request):** the old chunk rule compared a time tag with the
+    server's clock, so a contributor whose clock is behind floods chunks exactly like a late
+    one. `ssdb-synth --clock-offset-ms N` (signed) and `--prefix P` (several instances on one
+    database) added; the probe takes several `--manifest` files.
+    - Scenario: on-time, 3 s behind and 3 s ahead contributors on one database (scratchpad
+      `bin/skew.sh`, to move into `ssdb-test/`).
+    - Fixed server: every contributor gets 62–71 chunks per field; 0 mismatches over 4 verifies
+      (up to 411 000 values).
+    - Old rule: the behind contributor's 500 Hz and 1 kHz fields get 5116 chunks and up to
+      17 266 values arrive late; the ahead contributor is fine (chunks close once the server
+      clock passes first tag + 1 s).
+    - The frame count runs ~2.85 s ahead of wall time with the ahead contributor, as §5.2
+      specifies (not repaired). On-time fields then show their newest ~3 s as held values until
+      the data arrives; their data still appeared within 144 ms (p50) of its time tags.
+  - Step 4 (read-rate bench): `telemetry/src/subscriber/server/bench.rs`, an `#[ignore]`d
+    in-crate test, run with `SSDB_BENCH_ROOT=<store> cargo test --release -p telemetry --lib
+    read_rate_bench -- --ignored --nocapture` (optional `SSDB_BENCH_SPAN_S`,
+    `SSDB_BENCH_WINDOW_S`, `SSDB_BENCH_PREFIX`).
+    - (A) decode + thinning (the §12.3 denominator);
+    - (B) the server's own `HistReq` chunk preparation (read, thin, encode, zstd).
+  - Heavy store `~/ssdb-phase8-store/heavy-1h`: 1402 fields × 1 h, 89.5 M samples, 1.2 GB,
+    built in 674 s with `--disk-sync-period 600`. With the default 5 s sync period the backfill
+    is fsync-bound (≈280 fdatasync pairs/s for 1402 fields): ~3 h projected.
+    - Open item: check that the live heavy load keeps up on a real disk at the default sync
+      period.
+  - **Results, warm cache (this machine, ext4 on SSD):**
+    - (A) **5.3 Msamples/s**; cold cache (after `ssdb-netem drop-caches`) 3.6 Msamples/s;
+    - (B) 5.0 Msamples/s warm, 4.9 cold.
+    - Per kind (A): 5 Hz fields **1.5 Msamples/s** (9 samples/chunk); 500 Hz 40.5; 1 kHz 43.0.
+      95% of the time is in `read_range`.
+    - About **6.6 µs per chunk** of fixed overhead: one pread per chunk, a postcard metadata
+      decode with strings per chunk, a PathBuf clone and up to 32 PathBuf compares for the
+      chunk cache, several allocations, and a deep metadata compare in `push_run`. Small
+      chunks of slow fields dominate (1370 fields × 1800 chunks/h).
+    - Phase 0's 82 Msamples/s bulk decode was for a store dominated by fast fields, which hid
+      this.
+    - Synthetic counter values compress to 0.01–0.04 payload bytes per sample, so wire
+      bytes/sample needs noisy data. Proposed: synth `--noise-bits`.
+    - The user approved optimising the range reader first, and adding `--noise-bits`.
+  - **Range reader optimised** (`diskstore/range.rs`; readers other than the subscriber's are
+    untouched):
+    - the active file's index is re-read at most once per public call (a generation counter),
+      not on every chunk access (it cost 2 fstat calls each time);
+    - read-ahead buffer per file (≥ 64 kB per pread; data files are append-only, so buffered
+      bytes stay valid);
+    - chunk metadata decoded once and reused while its bytes repeat (shared `Arc`, so
+      `push_run` merges by pointer);
+    - chunk cache keyed by `files` index instead of PathBuf;
+    - no index list for chunks entirely inside the range.
+    - Tried and reverted (no gain): caching path→slot per snapshot.
+    - Callgrind: the rest is ~8k instructions per chunk spread over allocations and lookups, so
+      further gains need restructuring. Not pursued.
+  - **Baseline (§12.3 denominator), heavy store, this machine:**
+    - (A) decode + thinning: **13.8 Msamples/s warm**, **7.1 cold** (was 5.3 / 3.6);
+    - (B) full history preparation: 12.4 Msamples/s warm (was 5.0).
+    - Per kind (A): 5 Hz 4.4 (was 1.5; 5.4 with 1 h windows); 500 Hz 54.4 (was 40.5).
+    - Measure again on bee for the bee runs.
+  - **`ssdb-synth --noise-bits N`:** deterministic integer noise in [0, 2^N) on every raw value
+    except matrices (`FieldDef::noise`; values stay exact). Mixed run with `--noise-bits 8`:
+    0 mismatches. The probe's mean tolerance is now relative 1e-12, because block means of
+    1000 samples differ from the reference by ~11 ulp.
+  - History payload bytes per sample (bench B, 10 min store), `--noise-bits 0` / `8`:
+    - 5 Hz f64: 0.01 / 1.54;
+    - 500 Hz u16: 0.00 / 1.28;
+    - 1 kHz f32: 0.01 / 1.49;
+    - 8×8 u16 matrices: 0.79 / 0.73 bytes per matrix (no noise on matrices).
+  - Regression after these changes: telemetry 124, telemetry_c 15, ssdb-synth 3, Kst core 9 and
+    plugin 5 tests pass.
+  - **Live heavy load on a real disk (NVMe, ext4, `/home`), default 5 s sync: the server does
+    not keep up.**
+    - The writer fdatasyncs each field's .dat and .idx at most every 5 s, synchronously on the
+      contributor's connection thread. That is ≈ 560 fdatasync/s for 1402 fields.
+    - This code predates the rewrite (commit 0f9d622); packaging sets no override.
+    - 60–120 s runs (`~/ssdb-phase8-store/livecheck`, `diskcheck-*`; script `bin/diskcheck.sh`):
+      - 1 connection, 5 s sync: synth writes blocked up to 35 s; frame latency p50 28 s, p95
+        46 s; 19% of database thread samples in D state;
+      - 4 connections, 5 s sync: synth never blocked, but frame latency p50 0.8 s, p95 8.2 s;
+      - 1 connection, `--disk-sync-period 30`: p50 0.18 s, but p95 10.9 s (a sync storm of all
+        2800 files every 30 s).
+      - All runs verify exactly once the data arrives (it is late, not lost).
+    - **Asked the user**: move syncing off the ingest thread (server change), or run the tests
+      on tmpfs / with a very long sync period and document the limit.
+  - Step 5 started: `ssdb-test/profiles.py` (profile table: one-way delay/jitter, rate, queue
+    limit, loss; GE `ge:0.5:20:100:0` ≈ 2.4% in bursts of ~5 packets) and `ssdb-test/run.py`
+    (`profile-check`: ping + single-stream iperf3 both directions; results in
+    `~/ssdb-phase8-results/`).
+  - Profile check (iperf3 down, Mbit/s): case1-veth 3259; case2-lan 191 (96%, 0 retransmits:
+    jitter does not reorder); case3-uoft 35.2 (35% of the netem rate, loss-limited, which is
+    why iperf3 is the fill denominator); case4-clean 2.87 (96%); slow-clean 0.288 (96%). RTTs as
+    configured.
+    - The bursty profiles failed in the wrapper: in the `ge:` loss branch, `num`'s own `=~`
+      overwrote `BASH_REMATCH`. Fixed in the repo copy; the user reinstalled it (matches the
+      repo).
+    - Bursty profiles (iperf3 down): nz-hotel 2.34 Mbit/s (78% of the netem rate, 91
+      retransmits), starlink 2.06 (21%, 181 retransmits), slow-bursty 0.288 (96%). RTTs as
+      configured.
+  - User: typical live data reaches the database at ~1 Mbit/s; the interest is history read
+    speed while reading live data efficiently. The synth heavy mix stores ≈ 2.4 Mbit/s of raw
+    bytes (≈ 2.4× typical). The fsync stall depends on the number of fields (2 files each), not
+    on the data rate.
+  - **Decision (user, 2026-11-27): option (b).**
+    - Local Phase 8 runs isolate ingest: disk stores with `--disk-sync-period 3600` (or tmpfs).
+      History is still read from disk, warm and cold.
+    - On bee: one check with default settings, and the 24 h soak with the default sync period.
+    - The fsync stall is a real database issue (never before tested with a full experiment's
+      fields). **The user will take it on separately, next; it is not part of this project.**
+      Write-up for that session: `cmd-tlm/telemetry/INGEST_SYNC_ISSUE.md`.
+  - **Next (resume here):** step 5 measurement scenarios in `ssdb-test/run.py`:
+    - idle and heavy-history-load latency and link fill per profile (direct first, then
+      `ssh -L`);
+    - localhost helper scripts, now in `cmd-tlm/ssdb-test/local/` (`localrun.sh`, `skew.sh`,
+      `diskcheck.sh`, `summ.py`; see its README), to fold into `run.py`;
+    - tell the user before any 30 min run.
+
+## Decisions (approved by the user, 2026-11-27)
+All reflected in the spec and plan:
+- Chunk floor 4 kB, not 8 kB (spec §7.4, §14).
+- Overload drain ends when all queued history is receipted; the degrade decision uses the round
+  trip of a tiny message sent after the drain, waiting at most 5 s (spec §7.6). The start-of-load
+  seed waits for RTT_min, and W starts at W_START (spec §7.4).
+- All fields of one history request share one decimation (spec §7.2).
+- `localhost` is no longer mapped to 127.0.0.1. Settings keys are the address as typed, so
+  `localhost:P` and `127.0.0.1:P` are separate entries (spec §11.1). Expected.
+- Commits: cmd-tlm `5ba8883`, kst-plot `015c6f92`, both on `ssdb-server-claude`.
+
+## Decisions for Phase 8 (approved by the user, 2026-11-27)
+- Phase 8 plan approved (detailed list in the plan's Phase 8 section).
+- Network profiles: case 3 = `uoft-princeton`, case 4 = `nz-hotel`, plus `mcmurdo-starlink` and
+  `slow-bursty`. Numbers are notional, and bursty drops matter most. Recorded in spec §12.1.
+- §12.3 is pass/fail on the **clean variants**. The bursty profiles are judged on behaviour, and
+  their figures are reported.
+- The "link rate" in the fill target is single-stream iperf3 TCP throughput on the same profile,
+  not the configured netem rate.
+- Privileged steps: the `ssdb-netem` wrapper, with a NOPASSWD sudoers rule (user option A).
+  openssh-server, autossh and iperf3 are installed (no iperf3 daemon).
+- Stores live in `~/ssdb-phase8-store`, locally and on bee. Long runs are fine; tell the user when
+  they start and stop. The 24 h soak runs on bee.
+- For reference: the user measured home office → UofT at 17 ms and 950 Mbit/s. The TCP connect
+  time from this machine to bee was 27 ms.
+
+## Reminder for the user's separate packaging/version session (not Phase 9)
+- The kst deb's `Provides: kst-datasource-abi-N` must become **4**: `KST_DATASOURCE_IID` is now
+  `com.kst.DataSourcePluginInterface/4`. cmd-tlm/packaging/kst-ssdb/build.sh derives the kst-ssdb
+  dependency from the IID, so the two must agree.
+- kst-ssdb build: the Rust library now pulls in zstd-sys, which bundles its C source (a C compiler
+  suffices); Qt6 DBus is optional (logind resume hook).
+- Version numbers are not updated anywhere yet.
+
+## Handoff for Phase 8 (what a fresh session needs beyond the spec and plan)
+
+### Code map
+- Rust (ss/cmd-tlm, `telemetry/src/`):
+  - `subscriber/{grid,codec,stream_compress,thin,decimate,proto,tunables,reference}.rs`;
+  - `subscriber/server/{mod,flow,live,history,tests}.rs`;
+  - `subscriber/client/{mod,cache,conn,intervals,tests}.rs`;
+  - `diskstore/{live,range}.rs` (live tail, range reader);
+  - `database.rs` (accept loop, `handle_client`, database id);
+  - C API: `telemetry_c/src/subscriber.rs` → `telemetry_c/c/flightapi.h`.
+- Kst:
+  - `src/datasources/ssdb/ssdbsource.{h,cpp}`;
+  - `src/libkst/{datasource.h,datavector.*,datamatrix.*}`;
+  - tests in `tests/core/`.
+- Every tunable is in `subscriber/tunables.rs`; the post-drain wait is `DRAIN_DECISION_WAIT` in
+  `server/flow.rs`. Tests can override server constants with `ServerConfig`/`FlowConfig`, but
+  the database binary always uses the defaults: there are **no CLI flags or env vars for the
+  tunables yet**. Phase 8 tuning needs a way to set them, e.g. env vars read by
+  `ServerConfig::default()` and the client. Adding that is a small code change.
+
+### Building and running
+- Rust: `cd ss/cmd-tlm && cargo test -p telemetry -p telemetry_c` (~15 s; run
+  `cargo test --workspace --no-fail-fast` for everything). The 10 `commands_lib` failures are
+  pre-existing.
+- Binaries: `cargo build --release -p database -p ssdb-synth -p telemetry_c` →
+  `target/release/{database,ssdb-synth}`. Careful: passing `--example` restricts cargo to the
+  examples, so binaries are not rebuilt.
+- Server: `database -R <root> --read-from-disk --port <P>`. Without `--read-from-disk` only
+  about 60 s of history is readable.
+- Kst:
+  - `cd kst-plot/build && cmake -DKST_BUILD_TESTS=ON .. && cmake --build .` (Kst rebuilds
+    `libtelemetry_c.a` via cargo);
+  - run tests with `QT_QPA_PLATFORM=offscreen ./bin/testdatavectorstreaming` and
+    `./bin/testssdbsource`, which needs the release `database` and `ssdb-synth`;
+  - run Kst with `./bin/kst` and open `ssdb://localhost:<P>`.
+- Flow-control simulation: `cargo test -p telemetry --lib explore_floor -- --ignored --nocapture`
+  (link model in `server/flow.rs` tests). Useful before netem runs.
+
+### ssdb-synth (deterministic, for exact checks)
+- **Options:** `-t host:port`, `--slow N` (5 Hz f64), `--medium N` (500 Hz u16, gain 0.01),
+  `--fast N` (1 kHz f32), `--matrices N` (5 Hz 8×8 u16), `--backfill SECS`, `--duration SECS`
+  (0 = forever), `--tick-ms`, `--lag-fraction F --lag-ms MS`, `--jitter NS`. The default is the
+  heavy mix (1370/24/6/2 = 1402 fields).
+- **Values:**
+  - sample i of a field at rate r is at i·10⁹/r ns (+ deterministic jitter if set);
+  - slow = i; med raw = i mod 65536; fast = i mod 100000; img elements = i mod 1000;
+  - so at 5 Hz frames, a slow field's value at frame f is exactly f.
+- **Not done yet:** irregular-timestamp *bursts* (jitter only shifts samples) and "deterministic
+  seeds" beyond the fixed hash. Add if a test needs them.
+
+### Environment facts (this machine)
+- `tc` and `ip` exist, but `sudo` needs a password: the agent **cannot run netem/namespace
+  commands itself**. Write the scripts so the user runs them with sudo, or ask the user to set up
+  sudo/namespaces first.
+- `sshd` and `autossh` are not installed, so the `ssh -L` profiles need them or the university
+  server. `perf` is disabled (perf_event_paranoid = 4).
+- The session scratchpad is tmpfs (RAM): fine for stores up to a few GB, but it gives warm-cache
+  numbers only.
+- University server (spec §12.6): soak, case-3 endpoint, manual remote test. Access details are
+  not recorded anywhere; ask the user.
+
+### Not yet exercised (Phase 8 should cover)
+- Degraded live mode end to end (marking and client refill); only the state machine and the
+  client `degrade()` are unit-tested.
+- The consumer send timeout (stalled reader with full socket buffers); dead-client drop is tested
+  (≈10 s).
+- `network_changed` / sleep-resume hooks; the cache budget binding H; eviction plus re-fetch in a
+  real Kst session.
+- Live-latency, link-fill and GUI-cost **instrumentation does not exist yet**. The link scalars
+  (`QUEUE_DELAY`, `LINK_RATE`, `THROUGHPUT`, `RTT`) are available in Kst. Measuring "frame
+  available → shown" needs a probe: e.g. a test client that timestamps the frame-count advance
+  against the server's write time, both on one host.
+- The slow-link start-of-load transient (≈7 s at 0.3 Mbit/s, spec §7.4).
+- Several Kst sessions per client and several databases per server; the manual remote kit
+  (no Kst session-file template exists yet; create one with a label showing the link scalars).
+
+### Pitfalls met so far
+- `pkill -f <pattern>` can match the invoking shell's own command line: use PID files.
+- Contributor writes are asynchronous: before history checks, wait until the field's latest
+  stored sample is the last one written (see `wait_for_latest` in `server/tests.rs`).
+- Snapshots publish at most every 200 ms; history reads merge the live tail to cover this.
+- A field that stops writing never has its final decimated block pushed live (§5.4); tests must
+  skip it.
+- Headless Kst: after `UpdateManager::doUpdates`, call `viewItemUpdateFinished()`, or later
+  updates are deferred forever.
+- New-session kst-plot untracked files that are not part of this work: `.github/`, `.vscode/`,
+  `countLines.py`, `devel-docs/*` (2 files), `sample_data/gyrodata.dat`, `ssdb_old/`.
