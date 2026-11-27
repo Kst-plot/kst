@@ -224,6 +224,7 @@ void DataVector::setFromEnd() {
 }
 
 DataVector::~DataVector() {
+  releaseConsumer();
   if (AveReadBuf) {
     free(AveReadBuf);
     AveReadBuf = 0L;
@@ -411,6 +412,8 @@ void DataVector::internalUpdate() {
     return;
   }
 
+  syncConsumer();
+
   // Prefer at least two frames when the source can provide them, but do not
   // manufacture a second frame for one-frame sources.
   if (ReqNF == 1 && info.frameCount >= 2) {
@@ -457,12 +460,22 @@ void DataVector::internalUpdate() {
   }
 
   if (DoSkip) {
-    // in count from end mode, change new_f0 and new_nf so they both lie on skip
-    // boundaries
-    if ((new_f0 != 0) && _countFromEnd) {
-      new_f0 = ((new_f0 - 1) / Skip + 1) * Skip;
+    if (_countFromEnd) {
+      // End at the last complete block boundary (a multiple of Skip) and start
+      // Skip × outputs frames earlier: blocks stay on multiples of Skip, the last
+      // block is always complete, and samples are never relabelled as the window
+      // slides. (new_f0/new_nf are doubles: integer-division rounding must be
+      // explicit.)
+      const double end = std::floor(fc / Skip) * Skip;
+      double outputs = std::floor(ReqNF / Skip);
+      if (outputs < 1) {
+        outputs = 1;
+      }
+      new_nf = std::min(outputs * Skip, end);
+      new_f0 = end - new_nf;
+    } else {
+      new_nf = std::floor(new_nf / Skip) * Skip;
     }
-    new_nf = (new_nf / Skip) * Skip;
   }
 
   // In particular an epoch-origin SSDB source can report billions of frames.
@@ -535,7 +548,16 @@ void DataVector::internalUpdate() {
     /** read each sample from the File */
     double *t = _v_raw + _numSamples;
     int new_nf_Skip = (int)(new_nf - Skip);
-    if (DoAve) {
+    int decimated = -1;
+    if (_consumer.id && new_nf_Skip >= (int)NF) {
+      const int count = (new_nf_Skip - (int)NF) / Skip + 1;
+      decimated = dataSource()->readDecimated(_consumer.id, _field, t,
+                                              (qint64)(new_f0 + NF), count,
+                                              Skip, DoAve);
+    }
+    if (decimated >= 0) {
+      n_read = decimated;
+    } else if (DoAve) {
       for (i = (int)NF; new_nf_Skip >= i; i += Skip) {
         /* enlarge AveReadBuf if necessary */
         if (N_AveReadBuf < Skip * SPF) {
@@ -603,6 +625,10 @@ void DataVector::internalUpdate() {
   F0 = new_f0;
   _numSamples += n_read;
 
+  // Streaming sources: re-read, in place, the frames whose values changed
+  // (back-fill, history arriving newest first).
+  const int n_dirty = rereadDirty();
+
   // if for some reason (eg, realtime reading an nfs mounted
   // dirfile) not all of the data was read, the data will never
   // be read; the samples will be filled in with the last data
@@ -629,9 +655,134 @@ void DataVector::internalUpdate() {
     dataSource()->unlock();
   }
 
-  if (n_read > 0) {
+  if (n_read > 0 || n_dirty > 0) {
     Vector::internalUpdate();
   }
+}
+
+void DataVector::syncConsumer() {
+  DataSource *ds = dataSource().data();
+  if (!ds) {
+    return;
+  }
+  const int range = _countFromEnd ? int(DataSource::VectorConsumer::CountFromEnd)
+                    : _readToEnd  ? int(DataSource::VectorConsumer::ReadToEnd)
+                                  : int(DataSource::VectorConsumer::Fixed);
+  const int skip = (DoSkip && Skip > 1) ? Skip : 0;
+  const bool mean = skip > 0 && DoAve;
+  const qint64 first = qint64(ReqF0);
+  const qint64 frames = qint64(ReqNF);
+  const bool same = _consumer.id && _consumer.source.data() == ds &&
+                    _consumer.field == _field && _consumer.range == range &&
+                    _consumer.first == first && _consumer.frames == frames &&
+                    _consumer.skip == skip && _consumer.mean == mean;
+  if (same || _consumer.unsupported == ds) {
+    return;
+  }
+  releaseConsumer();
+  DataSource::VectorConsumer c;
+  c.field = _field;
+  c.range = DataSource::VectorConsumer::Range(range);
+  c.first = first;
+  c.frames = frames;
+  c.skip = skip;
+  c.mean = mean;
+  const qint64 id = ds->registerVectorConsumer(c);
+  if (id == 0) {
+    _consumer.unsupported = ds;
+    return;
+  }
+  _consumer.id = id;
+  _consumer.source = dataSource();
+  _consumer.field = _field;
+  _consumer.range = range;
+  _consumer.first = first;
+  _consumer.frames = frames;
+  _consumer.skip = skip;
+  _consumer.mean = mean;
+  // a new consumer starts at the current serial and does a full read
+  _consumer.serial = ds->dirtySerial(id);
+  reset();
+}
+
+void DataVector::releaseConsumer() {
+  if (_consumer.id && _consumer.source) {
+    _consumer.source->unregisterConsumer(_consumer.id);
+  }
+  _consumer.id = 0;
+  _consumer.source = 0L;
+}
+
+int DataVector::rereadDirty() {
+  if (!_consumer.id || !dataSource() || NF <= 0) {
+    return 0;
+  }
+  quint64 serial = _consumer.serial;
+  const QList<QPair<qint64, qint64>> ranges =
+      dataSource()->dirtyFrameRanges(_consumer.id, _consumer.serial, &serial);
+  _consumer.serial = serial;
+  int n = 0;
+  const qint64 f0 = qint64(F0);
+  const qint64 last = f0 + qint64(NF) - 1;
+  for (const QPair<qint64, qint64> &r : ranges) {
+    if (DoSkip && Skip > 1) {
+      // outputs whose block [f0 + kS, f0 + (k+1)S - 1] overlaps the range
+      const qint64 S = Skip;
+      qint64 k_lo = r.first - f0 - S + 1;
+      k_lo = k_lo <= 0 ? 0 : (k_lo + S - 1) / S;
+      qint64 k_hi = r.second < f0 ? -1 : (r.second - f0) / S;
+      k_hi = std::min<qint64>(k_hi, qint64(_size) - 1);
+      if (k_lo > k_hi) {
+        continue;
+      }
+      const int count = int(k_hi - k_lo + 1);
+      int got = dataSource()->readDecimated(_consumer.id, _field, _v_raw + k_lo,
+                                            f0 + k_lo * S, count, Skip, DoAve);
+      if (got < 0) {
+        got = 0;
+        for (qint64 k = k_lo; k <= k_hi; ++k) {
+          if (DoAve) {
+            if (N_AveReadBuf < Skip * SPF) {
+              N_AveReadBuf = Skip * SPF;
+              kstrealloc(AveReadBuf, N_AveReadBuf * sizeof(double));
+            }
+            if (!AveReadBuf) {
+              break;
+            }
+            const int nr = readField(AveReadBuf, _field, double(f0 + k * S), Skip);
+            double sum = 0;
+            for (int j = 0; j < nr; ++j) {
+              sum += AveReadBuf[j];
+            }
+            if (nr > 0) {
+              _v_raw[k] = sum / nr;
+              ++got;
+            }
+          } else {
+            got += readField(_v_raw + k, _field, double(f0 + k * S), 1, -1, true);
+          }
+        }
+      }
+      n += got;
+    } else {
+      const qint64 lo = std::max(r.first, f0);
+      const qint64 hi = std::min(r.second, last);
+      if (lo > hi) {
+        continue;
+      }
+      double *dst = _v_raw + (lo - f0) * SPF;
+      if (SPF > 1 && hi == last) {
+        // the last frame holds only its first sample
+        if (hi > lo) {
+          n += readField(dst, _field, double(lo), double(hi - lo));
+        }
+        n += readField(_v_raw + (last - f0) * SPF, _field, double(last), 1, -1, true);
+      } else {
+        n += readField(dst, _field, double(lo), double(hi - lo + 1));
+      }
+    }
+  }
+  return n;
 }
 
 QByteArray DataVector::scriptInterface(QList<QByteArray> &c) {

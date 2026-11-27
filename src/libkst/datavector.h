@@ -197,6 +197,23 @@ class KSTCORE_EXPORT DataVector : public Vector, public DataPrimitive
 
     bool checkIntegrity(); // must be called with a lock
 
+    // Consumer registration with streaming sources (DataSource::registerVectorConsumer).
+    struct ConsumerState {
+      qint64 id = 0;              // 0: not registered
+      DataSourcePtr source;       // the source it is registered with
+      QString field;
+      int range = -1;
+      qint64 first = 0, frames = 0;
+      int skip = 0;
+      bool mean = false;
+      quint64 serial = 0;         // dirty serial seen
+      DataSource *unsupported = nullptr; // a source that returned 0 (don't ask again)
+    };
+    ConsumerState _consumer;
+    void syncConsumer();          // must be called with the source locked
+    void releaseConsumer();
+    int rereadDirty();            // must be called with the source locked
+
     // wrappers around DataSource interface functions
     int readField(double *v, const QString& field, double s, double n, double skip = -1, bool singleSample = false);
     const DataInfo dataInfo(const QString& field) const;

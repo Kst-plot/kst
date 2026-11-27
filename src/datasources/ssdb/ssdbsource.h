@@ -1,53 +1,46 @@
 #ifndef SSDBSOURCE_H
 #define SSDBSOURCE_H
 
+// SSDB datasource: a thin adapter over the telemetry subscriber client (ss/cmd-tlm
+// telemetry_c, ssdb_* API). The client owns the connection, cache and reconnection on its own
+// threads; everything here runs on the GUI thread and only reads local memory.
+
 #include <datasource.h>
 #include <dataplugin.h>
+
+#include <QElapsedTimer>
+#include <QHash>
 #include <QMap>
-#include <QSet>
+#include <QPair>
 #include <QVector>
 
-struct consumer_t;
-struct scalar_token_t;
-struct matrix_token_t;
+#include <cmath>
+
+struct ssdb_client;
+struct ssdb_field_list;
 
 class SsdbSource : public Kst::DataSource {
   Q_OBJECT
 
   public:
     struct Field {
-      scalar_token_t *token = nullptr;
+      int structure = 0; // 0 scalar, 2 matrix
       int samplesPerFrame = 1;
-      double rate = 0;
+      double rate = NAN;
       QString units;
       QString quantity;
-      qint64 lastTime = 0;
     };
 
-    struct MatrixField {
-      matrix_token_t *token = nullptr;
-      QString units;
-      QString quantity;
-      qint64 lastTime = 0;
-    };
-
-    struct MatrixSample {
-      int nrows = 0;
-      int ncols = 0;
-      QVector<double> values;
-    };
-
-    SsdbSource(Kst::ObjectStore *store, QSettings *cfg, const QString& filename,
-               const QString& type, const QDomElement& element);
-    SsdbSource(Kst::ObjectStore *store, QSettings *cfg, const QString& filename,
-           const QString& type, const QDomElement& element,
-           const Kst::PreparedDataSourceOptions &, Kst::PreparedDataSourcePtr);
+    SsdbSource(Kst::ObjectStore *store, QSettings *cfg, const QString &filename,
+               const QString &type, const QDomElement &element);
+    SsdbSource(Kst::ObjectStore *store, QSettings *cfg, const QString &filename,
+               const QString &type, const QDomElement &element,
+               const Kst::PreparedDataSourceOptions &, Kst::PreparedDataSourcePtr);
     ~SsdbSource() override;
 
-    bool init();
+    // DataSource
     void reset() override;
     UpdateType internalDataSourceUpdate() override;
-    int framesToRecheck(const QString &field) const override;
     QString fileType() const override;
     QString typeString() const override;
     void save(QXmlStreamWriter &writer) override;
@@ -56,57 +49,94 @@ class SsdbSource : public Kst::DataSource {
     bool isImageStream(QString field) override { return isMatrixField(field); }
     Kst::DataMatrix::DataInfo matrixDataInfo(const QString &field, qint64 frame) const override;
     qint64 matrixFrameCount(const QString &field) const override;
+    void startUpdating(UpdateCheckType updateType, const QString &file = QString()) override;
+    void setUpdateType(UpdateCheckType updateType) override;
 
+    // optional consumer API
+    qint64 registerVectorConsumer(const VectorConsumer &c) override;
+    qint64 registerMatrixConsumer(const QString &field, qint64 frame) override;
+    void unregisterConsumer(qint64 id) override;
+    quint64 dirtySerial(qint64 id) const override;
+    QList<QPair<qint64, qint64>> dirtyFrameRanges(qint64 id, quint64 since, quint64 *serial) override;
+    int readDecimated(qint64 id, const QString &field, double *out, qint64 firstFrame, int n,
+                      int skip, bool mean) override;
+    LoadProgress loadProgress() const override;
+
+    // adapter
     QStringList vectorList() const;
     bool isVectorField(const QString &name) const;
-    const Field *field(const QString& name) const;
+    const Field *field(const QString &name) const;
     QStringList matrixNames() const;
     bool isMatrixField(const QString &name) const;
-    const MatrixField *matrixField(const QString &name) const;
-    double frameCount() const;
-    double frameRate() const { return _frameRate; }
-    double delayMs() const { return _delayMs; }
-    double repairWindowMs() const { return _repairWindowMs; }
+    double frameCount() const { return double(_frameCount); }
+    quint64 frameRateMilliHz() const { return _mhz; }
+    quint64 cacheBudgetMb() const { return _budgetMb; }
     QString address() const { return _address; }
-    void setGrid(double rate, double delayMs);
-    void setRepairWindow(double windowMs);
+    QString statusText() const { return _status; }
+    double scalarValue(const QString &name) const;
     int readVector(double *data, const QString &field, const Kst::DataVector::ReadInfo &info);
-    Kst::DataVector::DataInfo vectorInfo(const QString& field) const;
-    int readMatrix(Kst::MatrixData *data, const QString &field,
-             const Kst::DataMatrix::ReadInfo &info);
+    Kst::DataVector::DataInfo vectorInfo(const QString &field) const;
+    int readMatrix(Kst::MatrixData *data, const QString &field, const Kst::DataMatrix::ReadInfo &info);
     Kst::DataMatrix::DataInfo matrixInfo(const QString &field, qint64 frame) const;
+    /** Change the frame rate (resets the source) and cache budget (applies on restart). */
+    void setConfig(quint64 frameRateMilliHz, quint64 cacheBudgetMb);
+    void networkChanged();
 
     static QString endpoint(const QString &source);
-    static QStringList fieldsAt(const QString &source);
-    static QStringList matrixFieldsAt(const QString &source);
-    static bool validRate(double rate);
+    static bool splitEndpoint(const QString &endpoint, QString *host, quint16 *port);
+    static QStringList scalarNames();
+    static QStringList stringNames();
+
+  public Q_SLOTS:
+    void notified();
+    void prepareForSleep(bool sleeping);
 
   private:
-    void close();
-    bool adoptPrepared(Kst::PreparedDataSourcePtr);
-    void updateFrameCount(qint64 latest);
-    bool selectValue(scalar_token_t *token, qint64 time, double *value);
-    bool selectMatrix(const QString &field, qint64 frame, MatrixSample *sample) const;
-    bool frameTime(qint64 frame, qint64 *time) const;
-
-    consumer_t *_consumer = nullptr;
-    QString _address;
-    QMap<QString, Field> _fields;
-    QMap<QString, MatrixField> _matrixFields;
-    QSet<QString> _changedFields;
-    struct CachedMatrix {
-      qint64 frame = -1;
-      MatrixSample sample;
+    struct Consumer {
+      QString field;
+      bool matrix = false;
+      int skip = 0;
+      bool mean = false;
+      qint64 phase = 0;
+      qint64 frame = -1; // matrices
+      bool internal = false;
     };
-    mutable QMap<QString, CachedMatrix> _matrixCache;
-    qint64 _originNs = 0; // Other origin policies can be added without changing frame indexing.
-    qint64 _framePeriodNs = 200000000;
-    qint64 _delayNs = 100000000;
-    qint64 _latestTime = 0;
-    double _frameRate = 5.0;
-    double _delayMs = 100.0;
-    double _repairWindowMs = 2000.0;
+    struct CachedMatrix {
+      qint64 version = 0;
+      int rows = 0;
+      int cols = 0;
+      QVector<double> values;
+    };
+
+    void configure(QSettings *cfg, const QDomElement &element, const Kst::PreparedDataSourceOptions *options);
+    void startClient();
+    void stopClient();
+    void adoptFields(const ssdb_field_list *list);
+    void loadCachedFields(QSettings *cfg);
+    void saveCachedFields();
+    qint64 matrixConsumer(const QString &field, qint64 frame) const;
+    const CachedMatrix *matrix(qint64 id) const;
+    qint64 rawReader(const QString &field, qint64 first, qint64 frames);
+
+    ssdb_client *_client = nullptr;
+    QString _address;
+    QString _host;
+    quint16 _port = 0;
+    quint64 _mhz = 5000;
+    quint64 _budgetMb = 256;
+    QMap<QString, Field> _fields;
+    bool _fieldsFromServer = false;
     qint64 _frameCount = 0;
+    quint64 _lastSerial = 0;
+    int _updatePeriodMs = 0;
+    QString _status;
+    int _state = -1;
+    double _link[5] = {0, 0, 0, 0, 0}; // CONNECTED, QUEUE_DELAY, LINK_RATE, THROUGHPUT, RTT
+    QElapsedTimer _linkRefresh;
+    QHash<qint64, Consumer> _consumers;
+    QHash<QString, qint64> _rawReaders;
+    mutable QHash<qint64, CachedMatrix> _matrixCache;
+    mutable QHash<QPair<QString, qint64>, qint64> _matrixConsumers;
 };
 
 class SsdbSourcePlugin : public QObject, public Kst::DataSourcePluginInterface,
@@ -120,17 +150,17 @@ class SsdbSourcePlugin : public QObject, public Kst::DataSourcePluginInterface,
     QString pluginName() const override;
     QString pluginDescription() const override;
     bool hasConfigWidget() const override { return true; }
-    Kst::DataSource *create(Kst::ObjectStore *, QSettings *, const QString&,
-                            const QString&, const QDomElement&) const override;
-    QStringList matrixList(QSettings *, const QString&, const QString&, QString *, bool *) const override;
-    QStringList fieldList(QSettings *, const QString&, const QString&, QString *, bool *) const override;
-    QStringList scalarList(QSettings *, const QString&, const QString&, QString *, bool *) const override;
-    QStringList stringList(QSettings *, const QString&, const QString&, QString *, bool *) const override;
-    int understands(QSettings *, const QString&) const override;
-    bool isNonFileSource(const QString&) const override;
-    bool supportsTime(QSettings *, const QString&) const override;
+    Kst::DataSource *create(Kst::ObjectStore *, QSettings *, const QString &,
+                            const QString &, const QDomElement &) const override;
+    QStringList matrixList(QSettings *, const QString &, const QString &, QString *, bool *) const override;
+    QStringList fieldList(QSettings *, const QString &, const QString &, QString *, bool *) const override;
+    QStringList scalarList(QSettings *, const QString &, const QString &, QString *, bool *) const override;
+    QStringList stringList(QSettings *, const QString &, const QString &, QString *, bool *) const override;
+    int understands(QSettings *, const QString &) const override;
+    bool isNonFileSource(const QString &) const override;
+    bool supportsTime(QSettings *, const QString &) const override;
     QStringList provides() const override;
-    Kst::DataSourceConfigWidget *configWidget(QSettings *, const QString&) const override;
+    Kst::DataSourceConfigWidget *configWidget(QSettings *, const QString &) const override;
     Kst::PreparedDataSourceOptions prepareOptions(QSettings *, const QString &) const override;
     Kst::PreparedDataSourcePtr prepare(const Kst::PreparedDataSourceOptions &,
       const QString &, qint64, const std::atomic_bool &, QString &) const override;
