@@ -1071,7 +1071,20 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     socket tests can't run under Miri, and valgrind covers those paths.
   - Probe: `dump LABEL` command.
   - Telemetry 139 pass (4 new tests, one extended). Not committed.
-  - **Next (resume here):** Phase 8 steps 9–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
+- **Step 9, several sessions and databases** (`ssdb-test/multi.py`, `multi-20261128-*`; the Kst
+  runner can now give one session sources on several databases). All pass:
+  - `kst3`, three Kst processes at once on the clean path: heavy (276 curves) 2.72–2.75 ms per
+    update p50, 3.15–3.19 p95; the two light 0.11–0.12 ms; each 5 updates/s, ~98% one frame per
+    update, exposure p95 207–215 ms, the same as one session alone. Server RSS 145 → 142 MB.
+  - `load2`, two heavy history loads at once on case4-clean: 1.66 + 1.34 Mbit/s = 3.0 Mbit/s
+    together (the link; iperf3 ~2.8), loaded in 88 and 109 s (one alone: ~55 s); live latency
+    during the loads p95 0.89 / 0.92 s (< 1.2 s), after 0.34–0.37 s; q max 0.73 s, no overload
+    warning; both verify exactly (0 bad of 9.9M each).
+  - `twodb`, a second database on port 47101 with its own light synth (prefix `b`): one Kst
+    session with a source on each, both updating at 5/s with their own records; one probe per
+    database, both exact (0 bad of 603k each).
+  - Not committed.
+  - **Next (resume here):** Phase 8 steps 10–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
     multi-session and multi-database runs, the 24 h soak on bee, `ssdb_rewrite_results.md`.
 
 ## Decisions (approved by the user, 2026-11-27)
