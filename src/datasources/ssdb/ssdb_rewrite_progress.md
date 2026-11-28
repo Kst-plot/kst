@@ -1013,6 +1013,28 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     - the §12.4 "disk-limited server doesn't inflate the window" check is not scripted;
     - the steps scenario was not rerun after the mean-series exemption (its raw-series test still
       passes).
+- **Step 7, Kst `SSDB_TIMING`** (2026-11-28):
+  - Plugin: `SSDB_TIMING=<file>` writes one JSON line per Kst update: SSDB ms (outermost calls only),
+    calls, the slowest call, a per-entry-point breakdown (`by`), frames exposed, and the exposure
+    delay (exposure − frame grid time, as the probe). One flag check per call when unset.
+  - `ssdb-test/kst_timing.py`: the real Kst offscreen on `ssdb://10.77.0.2:PORT`, the probe's
+    presets as curves (heavy: 276 curves in plots of 24, 2 matrices), a private XDG_CONFIG_HOME
+    for `general/minimumupdateperiod`. Kst's command line counts from the end only with `-f -1`.
+  - **libkst bug, fixed and committed (`e0a1d793`):** a vector whose first consumer registration
+    failed (field list not yet from the server: no cached list) cached the failure for good, and
+    the curves stopped updating (3 of 14 runs). Test `consumerRegistersOnceTheFieldIsKnown`.
+  - Results (`kst-timing-20261128-140951`): light 0.15–0.19 ms per update; heavy 10.3 ms p50,
+    11.6 p95, against < 10 ms. File mode runs one update per notification (5/s at 5 Hz frames,
+    also with a 33 ms update period): 98–99% of updates expose one frame, 1–2% 0 or 2. Exposure
+    delay p95 203–221 ms (the probe's idle latency on this path). Kst RSS heavy 530–590 MB.
+  - **Profile (user: "no heroics"):** 84% of the heavy SSDB time was `dirty_ranges`, 31 µs per
+    call × 276: `prune_dirty` scanned every consumer (~550 with the raw readers) on every call.
+    Now it prunes at most once per batch serial (pruning only frees memory).
+    `multi_consumer_dirty_ranges` checks pruning by the next batch. After: **heavy 2.7 ms p50,
+    3.1 p95** (dirty 3.4 µs per call, read_vector ~3 µs × 580). Over 10 ms only in the first
+    second (the first full read of 276 windows, up to 110 ms). Telemetry 135 pass. Not
+    committed.
+  - Not covered: repaint time (the log stops at Kst's read), timer mode.
   - **Next (resume here):** Phase 8 steps 7–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
     multi-session and multi-database runs, the 24 h soak on bee, `ssdb_rewrite_results.md`.
 

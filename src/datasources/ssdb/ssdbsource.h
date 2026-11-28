@@ -9,12 +9,14 @@
 #include <dataplugin.h>
 
 #include <QElapsedTimer>
+#include <QFile>
 #include <QHash>
 #include <QMap>
 #include <QPair>
 #include <QVector>
 
 #include <cmath>
+#include <memory>
 
 struct ssdb_client;
 struct ssdb_field_list;
@@ -133,6 +135,27 @@ class SsdbSource : public Kst::DataSource {
     int _state = -1;
     double _link[5] = {0, 0, 0, 0, 0}; // CONNECTED, QUEUE_DELAY, LINK_RATE, THROUGHPUT, RTT
     QElapsedTimer _linkRefresh;
+
+    // SSDB_TIMING=<file> (Phase 8, spec §12.3): one JSON line per Kst update with the time spent
+    // in this source between two internalDataSourceUpdate() calls, frames per update, and the
+    // delay from each newly exposed frame's grid time to its exposure.
+    friend class SsdbTimingScope;
+    void timingUpdateStart(qint64 wallNs);
+    void timingFramesExposed(qint64 from, qint64 to, qint64 wallNs);
+    std::unique_ptr<QFile> _timing;
+    qint64 _tWall = 0;       // wall time of the update that opened the current record, ns
+    qint64 _tNs = 0;         // time in this source since then, ns
+    qint64 _tMaxNs = 0;      // the longest single call
+    qint64 _tUpdNs = 0;      // of which internalDataSourceUpdate()
+    int _tCalls = 0;
+    int _tDepth = 0;
+    enum { T_internalDataSourceUpdate, T_registerVectorConsumer, T_registerMatrixConsumer, T_unregisterConsumer,
+           T_dirtyFrameRanges, T_readDecimated, T_readVector, T_readMatrix, T_N };
+    struct TimingBy { int calls = 0; qint64 ns = 0; };
+    TimingBy _tBy[T_N];
+    qint64 _tNew = 0;        // frames exposed by that update
+    double _tLatNewest = -1; // ms, newest and oldest of them
+    double _tLatOldest = -1;
     QHash<qint64, Consumer> _consumers;
     QHash<QString, qint64> _rawReaders;
     mutable QHash<qint64, CachedMatrix> _matrixCache;

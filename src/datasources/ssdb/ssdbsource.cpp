@@ -32,7 +32,13 @@ extern "C" {
 #include <QDBusConnection>
 #endif
 
+#include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
+
 #include <algorithm>
+#include <chrono>
 #include <climits>
 #include <limits>
 
@@ -373,6 +379,78 @@ QStringList SsdbSource::scalarNames() {
 
 QStringList SsdbSource::stringNames() { return {"FILE", "STATUS"}; }
 
+// --- SSDB_TIMING (Phase 8): time spent in the source per Kst update
+
+static qint64 wallNowNs() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+             std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+static const char *const timingNames[] = {"update", "register_vector", "register_matrix", "unregister",
+                                          "dirty", "read_decimated", "read_vector", "read_matrix"};
+
+// Adds the time of one call into the source to the current update's record.
+class SsdbTimingScope {
+  public:
+    // only the outermost call counts (readVector → rawReader → registerVectorConsumer nest)
+    explicit SsdbTimingScope(SsdbSource *s, int which) : _s(s->_timing && s->_tDepth++ == 0 ? s : nullptr), _src(s), _which(which) {
+      if (_s) _t.start();
+    }
+    ~SsdbTimingScope() {
+      if (_src->_timing) --_src->_tDepth;
+      if (!_s) return;
+      const qint64 ns = _t.nsecsElapsed();
+      _s->_tNs += ns;
+      _s->_tMaxNs = qMax(_s->_tMaxNs, ns);
+      ++_s->_tCalls;
+      _s->_tBy[_which].calls++;
+      _s->_tBy[_which].ns += ns;
+    }
+    qint64 elapsed() const { return _s ? _t.nsecsElapsed() : 0; }
+  private:
+    SsdbSource *_s;
+    SsdbSource *_src;
+    int _which;
+    QElapsedTimer _t;
+};
+
+// Write the record of the update that just ended (everything since the previous
+// internalDataSourceUpdate()), then open the next one.
+void SsdbSource::timingUpdateStart(qint64 wallNs) {
+  if (!_timing) return;
+  if (_tWall) {
+    QJsonObject o{{"src", _address}, {"t", double(_tWall) / 1e9}, {"fc", double(_frameCount)},
+                  {"new", double(_tNew)}, {"ssdb_ms", double(_tNs) / 1e6},
+                  {"upd_ms", double(_tUpdNs) / 1e6}, {"max_ms", double(_tMaxNs) / 1e6},
+                  {"calls", _tCalls}, {"consumers", int(_consumers.size())}};
+    QJsonObject by;
+    for (int k = 0; k < T_N; ++k) {
+      if (_tBy[k].calls) by[timingNames[k]] = QJsonArray{_tBy[k].calls, double(_tBy[k].ns) / 1e6};
+    }
+    o["by"] = by;
+    if (_tNew > 0) {
+      o["lat_newest_ms"] = _tLatNewest;
+      o["lat_oldest_ms"] = _tLatOldest;
+    }
+    _timing->write(QJsonDocument(o).toJson(QJsonDocument::Compact) + "\n");
+    _timing->flush();
+  }
+  _tWall = wallNs;
+  _tNs = _tMaxNs = _tUpdNs = 0;
+  _tCalls = 0;
+  for (auto &b : _tBy) b = {};
+  _tNew = 0;
+  _tLatNewest = _tLatOldest = -1;
+}
+
+// Frames [from, to) became visible: delay = exposure − the frame's grid time (as the probe, §12.3).
+void SsdbSource::timingFramesExposed(qint64 from, qint64 to, qint64 wallNs) {
+  if (!_timing || to <= from) return;
+  _tNew += to - from;
+  _tLatNewest = double(wallNs - frameTimeNs(to - 1, _mhz)) / 1e6;
+  _tLatOldest = double(wallNs - frameTimeNs(from, _mhz)) / 1e6;
+}
+
 SsdbSource::SsdbSource(ObjectStore *store, QSettings *cfg, const QString &filename,
                        const QString &type, const QDomElement &element)
     : SsdbSource(store, cfg, filename, type, element, PreparedDataSourceOptions{}, {}) {}
@@ -392,6 +470,13 @@ SsdbSource::SsdbSource(ObjectStore *store, QSettings *cfg, const QString &filena
     _fields = state->fields;
   } else {
     loadCachedFields(cfg);
+  }
+  if (const QByteArray path = qgetenv("SSDB_TIMING"); !path.isEmpty()) {
+    _timing = std::make_unique<QFile>(QString::fromLocal8Bit(path));
+    if (!_timing->open(QIODevice::WriteOnly | QIODevice::Append)) {
+      Kst::Debug::warning(QString("SSDB: cannot open SSDB_TIMING file %1").arg(_timing->fileName()));
+      _timing.reset();
+    }
   }
   // Always valid: a source whose server is down is created disconnected and keeps retrying.
   _valid = true;
@@ -517,6 +602,14 @@ void SsdbSource::setConfig(quint64 mhz, quint64 budgetMb) {
 
 DataSource::UpdateType SsdbSource::internalDataSourceUpdate() {
   if (!_client) return NoChange;
+  const qint64 wall = _timing ? wallNowNs() : 0;
+  timingUpdateStart(wall);
+  SsdbTimingScope timing(this, SsdbSource::T_internalDataSourceUpdate);
+  struct UpdTime {
+    SsdbSource *s;
+    const SsdbTimingScope &t;
+    ~UpdTime() { if (s->_timing) s->_tUpdNs += t.elapsed(); }
+  } updTime{this, timing};
   // allow the next notification: anything that changes during this update triggers another
   ssdb_acknowledge(_client);
   bool changed = false;
@@ -537,6 +630,7 @@ DataSource::UpdateType SsdbSource::internalDataSourceUpdate() {
   }
   const qint64 fc = qint64(ssdb_frame_count(_client));
   if (fc != _frameCount) {
+    if (_timing && _frameCount > 0) timingFramesExposed(_frameCount, fc, wallNowNs());
     _frameCount = fc;
     changed = true;
   }
@@ -704,6 +798,7 @@ DataVector::DataInfo SsdbSource::vectorInfo(const QString &name) const {
 // --- consumers
 
 qint64 SsdbSource::registerVectorConsumer(const VectorConsumer &c) {
+  SsdbTimingScope timing(this, SsdbSource::T_registerVectorConsumer);
   const Field *f = field(c.field);
   if (!_client || !f || f->structure != 0) return 0; // INDEX/TIME and unknown fields: plain reads
   const QByteArray name = c.field.toUtf8();
@@ -733,6 +828,7 @@ qint64 SsdbSource::registerVectorConsumer(const VectorConsumer &c) {
 }
 
 qint64 SsdbSource::registerMatrixConsumer(const QString &name, qint64 frame) {
+  SsdbTimingScope timing(this, SsdbSource::T_registerMatrixConsumer);
   if (!_client || !isMatrixField(name)) return 0;
   const QByteArray n = name.toUtf8();
   const qint64 id = qint64(ssdb_register_matrix(_client, n.constData(), frame < 0 ? -1 : frame));
@@ -747,6 +843,7 @@ qint64 SsdbSource::registerMatrixConsumer(const QString &name, qint64 frame) {
 }
 
 void SsdbSource::unregisterConsumer(qint64 id) {
+  SsdbTimingScope timing(this, SsdbSource::T_unregisterConsumer);
   auto it = _consumers.find(id);
   if (it == _consumers.end()) return;
   const Consumer k = it.value();
@@ -769,6 +866,7 @@ void SsdbSource::unregisterConsumer(qint64 id) {
 quint64 SsdbSource::dirtySerial(qint64) const { return _client ? ssdb_serial(_client) : 0; }
 
 QList<QPair<qint64, qint64>> SsdbSource::dirtyFrameRanges(qint64 id, quint64 since, quint64 *serial) {
+  SsdbTimingScope timing(this, SsdbSource::T_dirtyFrameRanges);
   QList<QPair<qint64, qint64>> out;
   if (serial) *serial = since;
   if (!_client || !_consumers.contains(id)) return out;
@@ -783,6 +881,7 @@ QList<QPair<qint64, qint64>> SsdbSource::dirtyFrameRanges(qint64 id, quint64 sin
 
 int SsdbSource::readDecimated(qint64 id, const QString &, double *out, qint64 firstFrame, int n,
                               int skip, bool mean) {
+  SsdbTimingScope timing(this, SsdbSource::T_readDecimated);
   auto it = _consumers.constFind(id);
   if (!_client || it == _consumers.cend() || !it->skip || it->skip != skip || it->mean != mean) return -1;
   if (n <= 0) return 0;
@@ -816,6 +915,7 @@ qint64 SsdbSource::rawReader(const QString &name, qint64 first, qint64 frames) {
 }
 
 int SsdbSource::readVector(double *data, const QString &name, const DataVector::ReadInfo &info) {
+  SsdbTimingScope timing(this, SsdbSource::T_readVector);
   if (!data || !std::isfinite(info.startingFrame) || info.startingFrame < 0) return -1;
   const bool one = info.singleSample || info.numberOfFrames < 0;
   if (!one && (!std::isfinite(info.numberOfFrames) || info.numberOfFrames <= 0)) return -1;
@@ -896,6 +996,7 @@ qint64 SsdbSource::matrixFrameCount(const QString &name) const {
 }
 
 int SsdbSource::readMatrix(MatrixData *data, const QString &name, const DataMatrix::ReadInfo &info) {
+  SsdbTimingScope timing(this, SsdbSource::T_readMatrix);
   if (info.skip > 0) return -9999; // DataMatrix falls back to per-pixel reads
   const qint64 requested = qint64(info.xNumSteps) * info.yNumSteps;
   const auto clearRequested = [&]() {
