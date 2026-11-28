@@ -15,7 +15,7 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | in progress |
+| 8 | Test harness and acceptance | steps 1–9 done; 10–12 next, in a new session (see "Handoff") |
 | 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
@@ -1084,7 +1084,18 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     session with a source on each, both updating at 5/s with their own records; one probe per
     database, both exact (0 bad of 603k each).
   - Not committed.
-  - **Next (resume here):** Phase 8 steps 10–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
+- **End of the 2026-11-28 session (handoff).** The user decided not to tie up the development
+  laptop for the 24 h soak. They will run lighter tests locally and from bee, set up a dedicated
+  client computer, and start step 10 from a new session. The plan's step 10 now holds the soak
+  plan and its open questions; spec §12.6 records the dedicated client. The old-server worktree
+  moved to `~/ssdb-phase8-store/old-583e9cd` (the scratchpad doesn't survive), and `faults.py`
+  defaults to it.
+  - **Next (resume here):** read "Handoff for the rest of Phase 8" below, then follow the plan's
+    "Order for the rest of Phase 8" (user decision, 2026-11-28): short tests that could change
+    code first (routine lateness, memory budget), then the remaining measurements, step 12 and
+    the kits, a 2–4 h shakedown soak, the 24 h soak on a frozen build, step 11, Phase 9. Ask the
+    user step 10's open questions before the shakedown.
+  - (older:) Phase 8 steps 10–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
     multi-session and multi-database runs, the 24 h soak on bee, `ssdb_rewrite_results.md`.
 
 ## Decisions (approved by the user, 2026-11-27)
@@ -1121,90 +1132,100 @@ All reflected in the spec and plan:
   suffices); Qt6 DBus is optional (logind resume hook).
 - Version numbers are not updated anywhere yet.
 
-## Handoff for Phase 8 (what a fresh session needs beyond the spec and plan)
+## Handoff for the rest of Phase 8 (state at the end of 2026-11-28)
+
+### Where things stand
+- Branch `ssdb-server-claude` in both repos. Last commits: cmd-tlm `68f1bab`, kst-plot `28ac4b25`;
+  the handoff commit follows them. Commit only when the user asks.
+- Phase 8 steps 1–9 are done (see the session log). Left, in the order set in the plan
+  ("Order for the rest of Phase 8"): routine lateness and the memory-budget run; the remaining
+  measurements, step 12 and the kits; a 2–4 h shakedown soak; the 24 h soak; step 11
+  (`ssdb_rewrite_results.md`); Phase 9.
+- Design changes since the plan was written (all in the spec): no automatic degraded mode (§7.6:
+  history gate at q > LIVE_LIMIT plus an overload warning); Q_ALLOW 500 ms; §12.3 load latency
+  target 1.2 s; fast-link throughput at ~50% of the read rate accepted; BBR not tried; future
+  work listed in §14.
+- Results so far: see the session log entries for the latency matrix, scenarios, fault rows
+  (all 19 pass), Kst timing (heavy 2.7 ms per update), the §12.2 audit and step 9. Step 11
+  collects them into `ssdb_rewrite_results.md`.
 
 ### Code map
 - Rust (ss/cmd-tlm, `telemetry/src/`):
   - `subscriber/{grid,codec,stream_compress,thin,decimate,proto,tunables,reference}.rs`;
-  - `subscriber/server/{mod,flow,live,history,tests}.rs`;
+  - `subscriber/server/{mod,flow,live,history,tests,bench}.rs` (`flow.rs`: window, q, history
+    gate, overload warning);
   - `subscriber/client/{mod,cache,conn,intervals,tests}.rs`;
-  - `diskstore/{live,range}.rs` (live tail, range reader);
-  - `database.rs` (accept loop, `handle_client`, database id);
-  - C API: `telemetry_c/src/subscriber.rs` → `telemetry_c/c/flightapi.h`.
-- Kst:
-  - `src/datasources/ssdb/ssdbsource.{h,cpp}`;
-  - `src/libkst/{datasource.h,datavector.*,datamatrix.*}`;
-  - tests in `tests/core/`.
-- Every tunable is in `subscriber/tunables.rs`; the post-drain wait is `DRAIN_DECISION_WAIT` in
-  `server/flow.rs`. Tests can override server constants with `ServerConfig`/`FlowConfig`, but
-  the database binary always uses the defaults: there are **no CLI flags or env vars for the
-  tunables yet**. Phase 8 tuning needs a way to set them, e.g. env vars read by
-  `ServerConfig::default()` and the client. Adding that is a small code change.
+  - `diskstore/{live,range}.rs`, `database.rs`;
+  - C API: `telemetry_c/src/subscriber.rs` → `telemetry_c/c/flightapi.h` (cbindgen).
+- Kst: `src/datasources/ssdb/ssdbsource.{h,cpp}` (incl. `SSDB_TIMING`),
+  `src/libkst/{datasource.h,datavector.*,datamatrix.*}`, tests in `tests/core/`
+  (`testdatavectorstreaming`, `testssdbsource`). `tests/regressions/` is commented out in CMake
+  (its SSDB tests predate the rewrite).
+- Test tools (ss/cmd-tlm): `ssdb-probe` (Kst-like client, JSONL; stdin commands
+  `network_changed`, `reset`, `verify`, `mark`, `cap`, `exclude A_NS B_NS`, `add`, `remove`,
+  `dump LABEL`, `quit`; `--log-attempts`), `ssdb-synth` (deterministic contributor; `--prefix`,
+  `--lag-fraction`, `--lag-ms`, `--backfill`, `--manifest`, `--ready-file`).
+- Harness (`ssdb-test/`, stdlib Python):
+  - `run.py`: `server up|down|status` (database + synth in the netns, state in
+    `~/ssdb-phase8-results/server.json`), `latency` (profile matrix), `scenario NAME…`;
+  - `scenarios.py` (liveshare, steps, longload, overload, outages), `faults.py` (the 19 fault
+    rows), `kst_timing.py` (real Kst offscreen with `SSDB_TIMING`; `run_kst()`), `multi.py`
+    (step 9), `compat_boxcar.py` (dirwriter and boxcar), `client_profile.py` (eu-stack),
+    `profiles.py` (netem profiles, time-based bursts), `ssdb-netem` (the root wrapper's source);
+  - results go to `~/ssdb-phase8-results/<run>-<time>/`; stores to `~/ssdb-phase8-store/`.
 
 ### Building and running
-- Rust: `cd ss/cmd-tlm && cargo test -p telemetry -p telemetry_c` (~15 s; run
-  `cargo test --workspace --no-fail-fast` for everything). The 10 `commands_lib` failures are
+- Rust: `cd ss/cmd-tlm && cargo test --release -p telemetry -p telemetry_c -p ssdb-synth`
+  (telemetry 139, telemetry_c 15, ssdb-synth 3). `cargo build --release` for the binaries
+  (`database`, `ssdb-synth`, `ssdb-probe`, `dirwriter`, …). The 10 `commands_lib` failures are
   pre-existing.
-- Binaries: `cargo build --release -p database -p ssdb-synth -p telemetry_c` →
-  `target/release/{database,ssdb-synth}`. Careful: passing `--example` restricts cargo to the
-  examples, so binaries are not rebuilt.
-- Server: `database -R <root> --read-from-disk --port <P>`. Without `--read-from-disk` only
-  about 60 s of history is readable.
-- Kst:
-  - `cd kst-plot/build && cmake -DKST_BUILD_TESTS=ON .. && cmake --build .` (Kst rebuilds
-    `libtelemetry_c.a` via cargo);
-  - run tests with `QT_QPA_PLATFORM=offscreen ./bin/testdatavectorstreaming` and
-    `./bin/testssdbsource`, which needs the release `database` and `ssdb-synth`;
-  - run Kst with `./bin/kst` and open `ssdb://localhost:<P>`.
-- Flow-control simulation: `cargo test -p telemetry --lib explore_floor -- --ignored --nocapture`
-  (link model in `server/flow.rs` tests). Useful before netem runs.
+- Kst: `cd kst-plot/build && cmake -DKST_BUILD_TESTS=ON .. && cmake --build .` (rebuilds
+  `libtelemetry_c.a` via cargo); tests `QT_QPA_PLATFORM=offscreen ./bin/testdatavectorstreaming`
+  (10) and `./bin/testssdbsource` (5).
+- Kst command line for a session: `kst ssdb://HOST:PORT -f -1 -n FRAMES -y FIELD …` (`-f -1`
+  counts from the end; `-n` alone reads frames 0 … N−1). `kst_timing.py` builds these.
+- Server: `database -R <root> --read-from-disk --port <P>`; tunables via `SSDB_TUNE_<NAME>`
+  (durations `<NAME>_MS`), e.g. `run.py server up --tune Q_ALLOW_MS=300`.
+- The old (pre-rewrite) server for the `old-server` fault row: detached worktree
+  `~/ssdb-phase8-store/old-583e9cd`, built there (see `faults.py`).
 
-### ssdb-synth (deterministic, for exact checks)
-- **Options:** `-t host:port`, `--slow N` (5 Hz f64), `--medium N` (500 Hz u16, gain 0.01),
-  `--fast N` (1 kHz f32), `--matrices N` (5 Hz 8×8 u16), `--backfill SECS`, `--duration SECS`
-  (0 = forever), `--tick-ms`, `--lag-fraction F --lag-ms MS`, `--jitter NS`. The default is the
-  heavy mix (1370/24/6/2 = 1402 fields).
-- **Values:**
-  - sample i of a field at rate r is at i·10⁹/r ns (+ deterministic jitter if set);
-  - slow = i; med raw = i mod 65536; fast = i mod 100000; img elements = i mod 1000;
-  - so at 5 Hz frames, a slow field's value at frame f is exactly f.
-- **Not done yet:** irregular-timestamp *bursts* (jitter only shifts samples) and "deterministic
-  seeds" beyond the fixed hash. Add if a test needs them.
+### Environment (development laptop)
+- Privileged steps only through `sudo -n /usr/local/sbin/ssdb-netem` (NOPASSWD rule): netns
+  `ssdb-srv`, server address 10.77.0.2, veth paths A/B, netem `set/clear`, `link up|down`,
+  `path A|B`, `drop on|off [port=N]`, `exec -- CMD` (runs as the user in the netns).
+- openssh-server, autossh and iperf3 are installed; `run.py` starts an unprivileged sshd in the
+  netns for `--via ssh`. `perf` is disabled; profile with `eu-stack` through `ptraceable.py`
+  and an unstripped build (`CARGO_PROFILE_RELEASE_STRIP=none
+  CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`, `--target-dir target/prof`).
+- The test server may still be running (`run.py server status`; `server down` stops it).
+- bee: `cbn@bee.astro.utoronto.ca`, Ubuntu 24.04.5, 8 cores, 31 GB, rustc 1.100; inbound 47123,
+  52345, 61234 open; avoid PCP's 4330 and 44321–44323. TCP connect from the laptop 27 ms.
 
-### Environment facts (this machine)
-- `tc` and `ip` exist, but `sudo` needs a password: the agent **cannot run netem/namespace
-  commands itself**. Write the scripts so the user runs them with sudo, or ask the user to set up
-  sudo/namespaces first.
-- `sshd` and `autossh` are not installed, so the `ssh -L` profiles need them or the university
-  server. `perf` is disabled (perf_event_paranoid = 4).
-- The session scratchpad is tmpfs (RAM): fine for stores up to a few GB, but it gives warm-cache
-  numbers only.
-- University server (spec §12.6): soak, case-3 endpoint, manual remote test. Access details are
-  not recorded anywhere; ask the user.
+### Pitfalls met
+- `pkill -f` can match the invoking shell: use PID files.
+- Contributor writes are asynchronous: wait for the field's latest stored sample before
+  history checks (`wait_for_latest` in `server/tests.rs`).
+- A database stop loses the contributor writes in flight (0.2–0.8 s; no acknowledgement in the
+  contributor protocol). Fault runs exclude those spans and keep them in the server's
+  `losses.json`, since later windows can cover them.
+- The database refuses a contributor message of tens of MB ("Invalid size"); the synth now
+  catches up in ≤ 1 s pieces after a stall. A real contributor that batches a long backlog
+  would hit the same.
+- `ssdb-netem drop port=P` also drops the synth's loopback connection inside the netns.
+- simple_logger writes to **stdout**; `RUST_LOG` module filters aren't parsed (use
+  `--log-attempts`).
+- A field that stops writing never has its final decimated block pushed live (§5.4).
+- Headless Kst: after `UpdateManager::doUpdates`, call `viewItemUpdateFinished()`.
+- dirwriter (not closely tested, per the user) writes medium fields as raw counts and shifts
+  high-rate samples within the frame; don't use it as an oracle for those.
+- kst-plot untracked files that are not part of this work: `.github/`, `.vscode/`,
+  `countLines.py`, `devel-docs/*` (2 files), `sample_data/gyrodata.dat`, `src/datasources/ssdb_old/`.
+  cmd-tlm: `commands_lib/cmdlist1.json`, `ssdb-test/__pycache__/`.
 
-### Not yet exercised (Phase 8 should cover)
-- Degraded live mode end to end (marking and client refill); only the state machine and the
-  client `degrade()` are unit-tested.
-- The consumer send timeout (stalled reader with full socket buffers); dead-client drop is tested
-  (≈10 s).
-- `network_changed` / sleep-resume hooks; the cache budget binding H; eviction plus re-fetch in a
-  real Kst session.
-- Live-latency, link-fill and GUI-cost **instrumentation does not exist yet**. The link scalars
-  (`QUEUE_DELAY`, `LINK_RATE`, `THROUGHPUT`, `RTT`) are available in Kst. Measuring "frame
-  available → shown" needs a probe: e.g. a test client that timestamps the frame-count advance
-  against the server's write time, both on one host.
-- The slow-link start-of-load transient (≈7 s at 0.3 Mbit/s, spec §7.4).
-- Several Kst sessions per client and several databases per server; the manual remote kit
-  (no Kst session-file template exists yet; create one with a label showing the link scalars).
-
-### Pitfalls met so far
-- `pkill -f <pattern>` can match the invoking shell's own command line: use PID files.
-- Contributor writes are asynchronous: before history checks, wait until the field's latest
-  stored sample is the last one written (see `wait_for_latest` in `server/tests.rs`).
-- Snapshots publish at most every 200 ms; history reads merge the live tail to cover this.
-- A field that stops writing never has its final decimated block pushed live (§5.4); tests must
-  skip it.
-- Headless Kst: after `UpdateManager::doUpdates`, call `viewItemUpdateFinished()`, or later
-  updates are deferred forever.
-- New-session kst-plot untracked files that are not part of this work: `.github/`, `.vscode/`,
-  `countLines.py`, `devel-docs/*` (2 files), `sample_data/gyrodata.dat`, `ssdb_old/`.
+### Open items (step 12)
+- Revive the old SSDB regression tests against a C API stub.
+- Script the §12.4 "disk-limited server doesn't inflate the window" check.
+- Kst timer mode in the update-mode test.
+- Rerun the `steps` scenario after the mean-series dirty-range exemption.
+- valgrind's one unsymbolised "uninitialised value" in `testdatavectorstreaming` (probably a
+  system library; not traced).

@@ -1248,9 +1248,11 @@ completion to display:
 ### 12.6 Where tests run
 - Short scripted tests run locally. netem and namespace tests need root.
 - The university server (i7-4790K, 32 GB, Ubuntu 24.04) is used for:
-  - the soak test and nightly runs,
+  - the database host of the soak test and nightly runs,
   - a real case-3 endpoint (database there, Kst at home),
   - the database host for the manual remote test.
+- The 24 h soak's clients run on a **dedicated computer** over the internet,
+  not on the development laptop (2026-11-28).
 
   Upgrading it to 26.04 is recommended if Kst itself runs there, so its Qt
   version matches the dev machine.

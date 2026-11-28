@@ -358,10 +358,60 @@ Read the "Handoff for Phase 8" section of the progress log first: it covers envi
 8. A §12.2 coverage audit, filling the gaps: metadata change, wire volume, subscription tests,
    boxcar vs dirfile, valgrind/ASan, compatibility.
 9. Multi-session and multi-database runs.
-10. A 24 h soak on bee (`cbn@bee.astro.utoronto.ca`, 24.04; high ports open, checked 2026-11-27),
-    the manual remote kit and the interactive checklist (in `kst-plot/src/datasources/ssdb/test-kit/`).
+**Order for the rest of Phase 8** (user decision, 2026-11-28): the 24 h soak is the last test,
+because any code change invalidates it and it should run once, on a frozen build.
+  1. Short tests that could still change code: routine lateness (synth `--lag-fraction 0.33`,
+     0.5–2 s; back-fill exact, SSDB time per update < 10 ms with many small dirty ranges) and the
+     memory-budget run (a budget that binds H; cache within max(budget, lateness tolerance ×
+     byte rate)).
+  2. The remaining measurements and leftovers: subscription change → live data flowing; opening
+     a 276-field session; wire bytes per sample by field type; disk-limited server; update-mode
+     test in timer mode; 30 Hz Kst updates during heavy loads on the netem profiles; step 12.
+     Also the manual remote kit and the interactive checklist (step 10).
+  3. A **2–4 h shakedown soak** (faults every ~20 min) to test `soak.py`, the fault rotation over
+     the real path and the bee restarts, and to catch early leaks or drift. From the laptop to bee
+     at a time that suits the user, or from the dedicated client computer once it is ready.
+  4. Freeze the code; the **24 h soak** from the dedicated client computer.
+  5. Step 11 (`ssdb_rewrite_results.md`), then Phase 9.
+The user is setting up the dedicated client computer meanwhile.
+
+10. **24 h soak over the internet** (spec §12.4, §12.6), plus the routine-lateness test, the manual
+    remote kit and the interactive checklist (in `kst-plot/src/datasources/ssdb/test-kit/`, not
+    created yet). **To be done in a new session** (user decision, 2026-11-28): the user runs
+    lighter tests locally and from bee first, and sets up a **dedicated client computer** for the
+    24 h run (not the development laptop). Plan as discussed with the user:
+    - **Server, on bee** (`cbn@bee.astro.utoronto.ca`, Ubuntu 24.04, 8 cores, 31 GB; inbound
+      47123, 52345 and 61234 open, PCP uses 4330 and 44321–44323): the new `database` at its
+      **default sync period** (decision of 2026-11-27, so the known fsync stall shows; report it,
+      it is out of scope), disk store in `~/ssdb-phase8-store`, port 47123; `ssdb-synth` heavy mix,
+      1 h backfill, `--lag-fraction 0.33` with 0.5–2 s lag (routine lateness).
+    - **Clients, on the dedicated computer**, over the real internet path (a real case-3
+      endpoint): probe A, heavy session, direct, 1 h count-from-end window; probe B, light session
+      with means, through `ssh -L` kept up by autossh; the real Kst offscreen, heavy session, with
+      `SSDB_TIMING`.
+    - **Faults** about every 45 min in rotation: client sleep (SIGSTOP 30 s, then the resume
+      event), Reload, database stop and restart on bee over ssh (SIGTERM and `kill -9`
+      alternately), the tunnel killed and replaced by autossh, the Kst process restarted (cached
+      field list).
+    - **Measured:** RSS each minute (probes, Kst; database and synth over ssh); exact verify every
+      5 min (writes lost at database stops excluded, as `faults.py` does); frame latency;
+      disconnects and reconnect times per fault; the client's late and out-of-order counters;
+      Kst's SSDB time per update.
+    - **Pass:** RSS flat after warm-up (hour 2 vs hour 24 within ~±10%, no trend); 0 wrong values
+      outside the lost spans in every verify; each fault recovered within the §10.2 times; no
+      crash; late providers' data correct after back-fill.
+    - **Open questions for the user:** how the code gets to bee and to the client computer (rsync
+      of the working tree, or a pushed branch); disk on bee (the heavy mix stores ≈ 0.3 MB/s, ≈
+      26 GB a day: confirm the space or use a lighter mix); how often to restart the database
+      (≈ every 3 h proposed); whether fsync-stall latency spikes are reported rather than failed.
+    - Write `ssdb-test/soak.py` (orchestrator; reuse `faults.py` helpers and the probe's
+      `exclude`/`dump` commands) with a summary at the end.
 11. `ssdb_rewrite_results.md` against §12.3; progress log. Any change to a default or design rule
     is asked first.
+12. Smaller items left over (progress log, "Open items"): revive the old `tests/regressions/
+    testssdb*` against a C API stub; script the §12.4 "disk-limited server doesn't inflate the
+    window" check; Kst timer mode in the update-mode test; rerun the `steps` scenario after the
+    mean-series exemption.
 
 Tell the user before starting or stopping any long run.
 - **Tunable overrides:** add env-var (or CLI) overrides for the `tunables.rs` constants in the
