@@ -71,12 +71,14 @@ per update.
 
 ### Flow control
 - The window of unacknowledged history is computed directly from the history
-  rate and the round trip: W = R<sub>h</sub> × (RTT<sub>min</sub> + 300 ms).
-  That keeps the link full and limits extra live latency to about 300 ms, on
+  rate and the round trip: W = R<sub>h</sub> × (RTT<sub>min</sub> + 500 ms).
+  That keeps the link full and limits extra live latency to about 500 ms, on
   any link.
-- If live data alone overloads the link, the server switches to **degraded
-  mode** (one sample per frame, matrices rate-limited) and later refills the
-  full-rate data.
+- If live data alone doesn't fit the link, the server sends no history and
+  **warns** (`STATUS`). Live data falls behind but arrives complete. The remedy
+  is the user's: thin the vectors, use fewer fields, or lower the frame rate.
+  (An automatic degraded mode was built, measured and removed on 2026-11-28:
+  it couldn't tell reliably when to switch back.)
 
 ### Cache
 - **Live window:** every subscribed field caches the same span: as long as the

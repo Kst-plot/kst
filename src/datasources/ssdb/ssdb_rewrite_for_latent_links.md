@@ -55,11 +55,11 @@ about six at 1000 Hz. Heavy sessions use ~300 fields each (e.g. 276 and 306 of
    reasonable. **During a history load:**
    - the link (history + live) is at least **95% filled** (when the link, not
      the database, is the limit);
-   - live latency stays **below 1 s**, except briefly while live overload is
-     being detected (§7.6), with a target of **under 500 ms** on use cases 1–3
-     (§3). On the very remote case 4 the expected figure is **about 0.75–0.8 s**
-     (≈150 ms one-way + 200 ms update period + 50 ms + 300 ms `Q_ALLOW` +
-     chunk jitter). Lower is better, but not at the expense of robustness.
+   - live latency stays **below 1.2 s** (p95, §12.3) when the link can carry
+     the live data. Use cases 1–3 measured 0.3–0.8 s. On the very remote
+     case 4 the expected figure is **about 1.0–1.2 s** (≈150 ms one-way +
+     200 ms update period + 50 ms + 500 ms `Q_ALLOW` + chunk jitter; measured
+     1.08–1.17 s). Lower is better, but not at the expense of robustness.
      Once the load finishes, live latency returns to goal 1.
 4. **Late-arriving data** is back-filled into already-displayed frames,
    limited only by the vector length (subject to the cache window, §8). The
@@ -377,7 +377,7 @@ raw stream.
 
 ### 5.7 Status primitives (new)
 - String `STATUS`: connected / connecting / disconnected, plus the last error and,
-  when relevant, the live queueing delay and degraded state.
+  when relevant, the live queueing delay and the overload warning (§7.6).
 - Scalar `CONNECTED`: 1 or 0.
 - **Link scalars** (updated each Kst update, so a label shows them live):
 
@@ -409,7 +409,7 @@ UpdateManager → SsdbSource  ──reads──▶  local cache + staging  ◀�
   The SSDB part of one Kst update takes < 10 ms.
 - The client library (in `telemetry` + `telemetry_c`) owns the connection,
   threads, cache, receipts and reconnection. The server owns flow control and
-  degraded mode (§7.4, §7.6). The Kst plugin is a thin adapter.
+  the overload warning (§7.4, §7.6). The Kst plugin is a thin adapter.
   The library API is shaped so it could later move into a shared daemon.
 - **Subscription scope**: each source subscribes to live push only for the
   fields (or virtual fields, §5.4) used by vectors and matrices that **can show
@@ -503,11 +503,9 @@ Server → client
     client's own fields are quiet; such a batch may carry no samples.
   - Sending on a wall-clock interval rather than at data-time frame boundaries
     keeps late data flowing even when nothing new arrives on time.
-  - In degraded mode (§7.6) the batch is marked degraded and states the frame
-    range it covers.
 - **Heartbeat**: message id, server latest time,
-  and **link statistics**: queueing delay, link-rate estimate and RTT (for
-  `STATUS` and the link scalars, §5.7). Sent on a **fixed ~1 s period**,
+  and **link statistics**: queueing delay, link-rate estimate, RTT and the
+  overload flag (for `STATUS` and the link scalars, §5.7; overload, §7.6). Sent on a **fixed ~1 s period**,
   whether or not other traffic is flowing, so the statistics stay current.
 - **History chunk**: message id, request id,
   sequence number, final flag, data covering (*t*<sub>0</sub>, *t*<sub>1</sub>],
@@ -607,22 +605,24 @@ clock, so no clock offset, drift handling or probing is needed:
   let history queue far more than `Q_ALLOW` whenever live data takes a large
   share of the link (about 0.9 s at a 50% live share on the NZ link).
 - **R, total delivery rate:** all receipted bytes, live and history, per
-  second. It is used for `LINK_RATE` and for the degraded-mode matrix rate
-  (§7.6), and keeps updating in degraded mode.
+  second. It is used for `LINK_RATE`.
 - **RTT<sub>min</sub>:** the smallest round trip seen for **tiny messages only**
   (live batches, heartbeats): receipt arrival − send time − the client's hold
   time. A history chunk's round trip includes its own transmission time, so
   chunks are never used.
   - It is the **minimum since connect and is never reset** during a
     connection. It follows a shorter path immediately. In particular the §7.6
-    overload pause does **not** touch it, so a standing live queue stays
+    history gate does **not** touch it, so a standing live queue stays
     visible.
   - **History starts only after one tiny-message round trip has been
     measured** (the server sends a heartbeat at once on connect and waits for
     its receipt), so the first estimate never includes queueing caused by
     history. This delays the first history chunk by one RTT.
-- **`Q_ALLOW`** (default 300 ms, tunable): how much queueing history may add in
-  front of live data during a load.
+- **`Q_ALLOW`** (default 500 ms, tunable): how much queueing history may add in
+  front of live data during a load. Raised from 300 ms on 2026-11-27: on case 4
+  (3 Mbit/s, 300 ms RTT), 300/500/800 ms filled 93/95/97% of the iperf3 rate,
+  with load times of 67.6/63.8/62.1 s and live latency p95 during the load of
+  0.71/1.08/1.51 s. Loading history fast matters more than the extra 0.4 s.
 - *W* is recomputed with each new R<sub>h</sub>, about every 0.5 s.
 - **Start of a load:** before R<sub>h</sub> has been measured it is seeded as
   starting window ÷ RTT<sub>min</sub> (start window = 64 kB). The seed only
@@ -634,14 +634,14 @@ clock, so no clock offset, drift handling or probing is needed:
     (256 kB start window, seeded chunks of ≈ 83 kB at 300 ms RTT, the seed
     averaged into R<sub>h</sub>) queued ≈ 7 s. A single 83 kB receipt in a
     0.5 s window also read as ≈ 160 kB/s, so *W* stayed several seconds deep
-    and every load tripped the §7.6 overload path. With the current rule the
+    and every load tripped the (since removed) §7.6 degraded-mode path. With the current rule the
     start transient is ≈ 1–2 s of queue on that link, and fast links still
     reach full rate within about a second.
 
 **Why it works.**
 - **Filling the link:** while *W* is smaller than the link needs, the window is
   the limit, so R<sub>h</sub> ≈ *W* ÷ RTT and the formula gives a window
-  (RTT + `Q_ALLOW`) ÷ RTT times larger: about 2× per update at 300 ms RTT,
+  (RTT + `Q_ALLOW`) ÷ RTT times larger: about 2.7× per update at 300 ms RTT,
   almost immediately on a LAN. The factor is always above 1, so the window grows
   until the link is full at **any** RTT. (A rule without the RTT term,
   *W* = R × `Q_ALLOW`, would shrink the window to `W_MIN` whenever the RTT
@@ -672,7 +672,8 @@ clock, so no clock offset, drift handling or probing is needed:
   chunk is only sent if it fits within *W*: a smaller window would stall
   history completely. Start value = 64 kB.
 - **Queueing delay** *q* = the latest tiny-message RTT − RTT<sub>min</sub>. It is
-  used for overload detection (§7.6) and reported as `QUEUE_DELAY`.
+  used for the history gate and the overload warning (§7.6) and reported as
+  `QUEUE_DELAY`.
 - The server reports *q*, R and RTT<sub>min</sub> to the client in heartbeats,
   for `STATUS` and the link scalars (§5.7).
 
@@ -730,7 +731,7 @@ compression ratio.
   accepted no bytes for a timeout period, and free its resources. (The current
   consumer socket has no write timeout at all.)
 - Keep per-connection state: flow control (window, delivery rates R and
-  R<sub>h</sub>, RTT<sub>min</sub>, queueing delay), degraded mode, and for each subscription
+  R<sub>h</sub>, RTT<sub>min</sub>, queueing delay), the overload warning, and for each subscription
   the live-push state of §7.3 (arrival cursor, finished blocks, frame-boundary
   condition). It is discarded on disconnect.
 - **Dead-client detection:** the server drops a connection, and frees its
@@ -768,62 +769,39 @@ compression ratio.
   first start of an existing store that lacks one.
 
 ### 7.6 Live overload (link slower than the live data rate)
-When the link can't carry even the live data, the server switches to
-**degraded live mode**. The server decides; the client needs no action other
-than refilling degraded ranges.
-  - **Trigger:** the queueing delay *q* (§7.4) exceeds `LIVE_LIMIT` (default
-    1 s) for a few seconds. Flow control keeps history's contribution near
-    `Q_ALLOW`, so a sustained second of queueing means something else is
-    wrong. The server then **pauses history** and waits until what was queued
-    has drained: until every queued history chunk is receipted, or the
-    estimate queued history bytes ÷ R + RTT<sub>min</sub> has passed, whichever
-    comes first. It then decides on the round trips of tiny messages **sent
-    after** that point (a round trip measured during the queue would always
-    look overloaded), waiting at most 5 s more. The pause doesn't touch
-    RTT<sub>min</sub> (§7.4), so *q* still measures any standing live queue:
-    - if *q* is still above `LIVE_LIMIT` **and no longer falling** (it fell by
-      less than 50 ms over the last 0.5 s of fresh round trips), live data
-      alone exceeds the link → enter degraded mode;
-    - if *q* is above `LIVE_LIMIT` but falling, live data that queued behind
-      history is still draining, which it does only if live data fits the
-      link: keep waiting, up to the 5 s;
-    - if *q* is below `LIVE_LIMIT`, it was history → resume; the window adjusts
-      by itself;
-    - after the 5 s wait, decide on *q* as it is.
+When the link can't carry the live data, the datasource **warns and does
+nothing else**. There is no automatic degraded mode.
+  - **History gate:** the server sends no history chunk while the queueing
+    delay *q* (§7.4) is above `LIVE_LIMIT` (default 1 s). The gate has no state:
+    history resumes as soon as *q* is back at or below `LIVE_LIMIT`, and the
+    window (§7.4) then adjusts by itself. Flow control keeps history's share of
+    *q* near `Q_ALLOW`, so *q* above `LIVE_LIMIT` means the throttle failed or
+    live data alone doesn't fit; either way, history can only make it worse.
+  - **Warning:** the server reports the link as **overloaded** once *q* has
+    stayed above `LIVE_LIMIT` for `LIVE_LIMIT_HOLD` (default 3 s), and clears
+    it once *q* has stayed at or below `LIVE_LIMIT` for `LIVE_LIMIT_HOLD`. The
+    flag travels in the link statistics (§7.2). `STATUS` shows it with the
+    queueing delay, and the client logs each change.
+  - **What happens while overloaded:** nothing out of the ordinary. Writes
+    block on the full socket and TCP holds the queue, so server memory doesn't
+    grow. Live data falls behind; once it falls behind the live tail, the server
+    reads it from storage (§7.2). Live data arrives late but complete, and
+    catches up when the link allows. A socket that accepts no bytes at all for
+    `SEND_STALL_TIMEOUT` is still dropped (§10).
+  - **Remedy:** the user's. Thin the vectors with "read 1 sample per N frames"
+    in the data range dialog, use fewer fields, or lower the frame rate. A key
+    or button to toggle thinning is a possible future Kst feature; it isn't
+    part of the datasource.
 
-    The trend rule was added on 2026-11-27. On the 0.3 Mbit/s profile the first
-    fresh round trip read *q* = 1.8 s while it was falling (6.0, 4.6, 3.1, 1.8,
-    0.75, 0.09 s), and that single reading put a session degraded for 10–16 s,
-    although its live data used only about 35% of the link.
-
-    Loading history slowly is preferred to degrading. A longer path is not
-    mistaken for overload unless it grows by more than `LIVE_LIMIT`, which is
-    implausible.
-  - **Recovery:** when *q* stays below `LIVE_LIMIT` ÷ 4 for `RECOVER_TIME`
-    (default 10 s), leave degraded mode and resume history. If overload recurs
-    shortly after, re-enter it and double `RECOVER_TIME` (hysteresis).
-  - **All or nothing:** every subscribed field is degraded together.
-  - **Scalars:** one value per frame, the plain **ZOH grid value at the frame
-    boundary** (no averaging). Degraded mode is just **thinning at spf = 1**:
-    each value is a real stored sample and **keeps its own timestamp**, so
-    full-rate refills merge into the cache normally and replace nothing they
-    shouldn't. Fields already at one sample per frame are unaffected.
-  - **Matrices:** sent at a reduced rate the server computes from the measured
-    delivery rate R (which counts live bytes too, so it stays current while
-    history is paused), so the total fits the link.
-  - History stays paused while degraded.
-  - Degraded live batches are marked, with the frame range they cover. The
-    client shows them as normal (ZOH), records the ranges, and **refills them at
-    full rate with ordinary history requests**, under flow control, once the link
-    has room. The client sends no history requests while degraded, so the
-    refills go out merged, one request for the whole gap, when it leaves
-    degraded mode (measured: one request per degraded batch otherwise, ~14 per
-    second). Because the client keeps the ranges, refills survive a reconnect.
-  - `STATUS` reports the degraded state.
-  - **No further fallback.** If the link can't carry even degraded live data
-    (e.g. many fields already at one sample per frame), live data falls behind
-    and `STATUS` reports the queueing delay. This is a corner case; the remedy
-    is for the user to lower the frame rate.
+  An automatic degraded live mode (thinning at one sample per frame, with
+  recovery hysteresis) was built and measured, then removed on 2026-11-28 (user
+  decision). Leaving it can't be judged from *q*, because thinned data says
+  nothing about whether full-rate data fits. On a 300 ms path with 0.1% loss,
+  each TCP retransmission raises *q* by about one RTT, and with `RECOVER_TIME`
+  doubled the recovery test was practically never met: sessions stayed thinned
+  for good after the link improved. A robust manual remedy is better than a
+  flaky automatic one, and the user's remedy is needed anyway for links too slow
+  even for thinned data.
 
 ## 8. Client cache
 
@@ -969,9 +947,10 @@ than refilling degraded ranges.
   - The **backoff resets only after a successful handshake**, never on TCP
     connect alone, so the client never loops at the minimum interval against a
     dead database.
-  - `STATUS` distinguishes these cases (e.g. "refused: tunnel down?", "closed
-    during handshake: database unreachable behind tunnel?", "handshake
-    timeout", "protocol unsupported (old server?)", §7.1).
+  - `STATUS` distinguishes these cases (e.g. "connection refused (database not
+    running, or tunnel down?)", "closed during handshake: database
+    unreachable behind tunnel?", "handshake timeout", "protocol unsupported
+    (old server?)", "connection closed by the database", §7.1).
 - **Database identity:** the handshake reply carries a **database id**: a
   **random UUID** stored in a small file in the database's data root. The
   server writes it when the store is created, or on the first start of an
@@ -994,7 +973,7 @@ than refilling degraded ranges.
   pulls**, under flow control. In-flight history requests are re-issued.
 - **All timing constants** (server send interval, heartbeat interval, dead
   timeout, handshake timeout, backoff, receipt interval, `Q_ALLOW`, R and R<sub>h</sub> averaging
-  period, window and chunk limits, `LIVE_LIMIT`, `RECOVER_TIME`, dead-client
+  period, window and chunk limits, `LIVE_LIMIT`, `LIVE_LIMIT_HOLD`, dead-client
   timeout) sit in one clearly marked block of `#define`/`const` values for
   tuning, together with the lateness tolerance (§8). The receipt interval
   defaults to the Kst update period (`general/minimumupdateperiod`) ÷ 2.
@@ -1030,7 +1009,7 @@ through history pulls, showing ZOH until it arrives.
 | New client, old server | closed during new handshake; old registration works | Retried with backoff; `STATUS` says "protocol unsupported (old server?)". |
 | Link suddenly much slower, large chunk in flight | bytes still arriving | Not a disconnect (any bytes count as liveness); live data waits for the chunk to finish. |
 | Session opened while server down | first connect fails | Source created disconnected; it fills in when the server appears. |
-| Link slower than live data | queueing delay above `LIVE_LIMIT` (1 s), still there after history is paused and drained | Degraded live mode (§7.6), shown in `STATUS`; degraded ranges are refilled at full rate when the link has room. If even that is too much, live data falls behind and `STATUS` shows it; the user lowers the frame rate. |
+| Link slower than live data | queueing delay above `LIVE_LIMIT` (1 s) for `LIVE_LIMIT_HOLD` (3 s) | No history while *q* > `LIVE_LIMIT`; overload warning in `STATUS` (§7.6). Live data falls behind but arrives complete. The user thins the vectors, uses fewer fields or lowers the frame rate. |
 
 ## 11. Configuration and FFI
 
@@ -1089,7 +1068,8 @@ through history pulls, showing ZOH until it arrives.
   - The §12.3 targets are pass/fail on the clean variants.
   - The bursty profiles are judged on behaviour: no false disconnect for blips
     under 5 s, correct gap fill, no crash or memory growth, back within target
-    a few seconds after each burst, and degraded mode only when warranted.
+    a few seconds after each burst, and the overload warning only when
+    warranted.
     Their latency and fill figures are reported.
   - "Link rate" in the link-fill target means the throughput of one TCP
     connection on the same profile, measured back to back with iperf3 (through
@@ -1168,9 +1148,9 @@ through history pulls, showing ZOH until it arrives.
 | Metric | Target |
 |---|---|
 | Live latency (frame available, i.e. server latest time crosses the frame's boundary → frame shown in Kst), no history load | ≤ one-way delay + update period + 50 ms (p95) |
-| Live latency during a heavy history load | **< 1 s** (p95) on every case, except briefly while overload is being detected. (Raised on 2026-11-27 from a 500 ms target on cases 1–3: measured 0.3–0.82 s, already far better than datasources that show no updates during a load. Throughput comes first; latency fixes only if they don't cost it.) |
+| Live latency during a heavy history load | **< 1.2 s** (p95) on every case where the link carries the live data. (Raised on 2026-11-27 from a 500 ms target on cases 1–3 to 1 s: measured 0.3–0.82 s, already far better than datasources that show no updates during a load. Raised to 1.2 s on 2026-11-28 with `Q_ALLOW` at 500 ms: case 4 measured 1.08–1.17 s. Throughput comes first; latency fixes only if they don't cost it. `Q_ALLOW` against this target is noted for future tuning, §14.) |
 | Subscription change → live data flowing | ≤ RTT + update period + 50 ms |
-| Link fill during a history load | history + live ≥ **95%** of the link rate when the link is the limit; otherwise history ≥ 80% of the server read rate (measured on localhost) |
+| Link fill during a history load | history + live ≥ **95%** of the link rate when the link is the limit; otherwise history ≥ 80% of the server read rate (measured on localhost; fast-link shortfall accepted for now, §14) |
 | Opening a 276-field session | live data within a few RTTs; history limited by throughput |
 | Wire bytes per sample | recorded per field type |
 | GUI thread | no I/O. The SSDB part of an update takes < 10 ms |
@@ -1237,16 +1217,17 @@ completion to display:
   network is cut on a quiet link is dropped by the server within ~10 s.
 - **Changes during a long history load** (netem steps):
   - delay step **up** (e.g. 300 → 400 ms): link stays ≥ 95% full, latency
-    within target, no false degraded mode;
+    within target, no false overload warning;
   - delay step **down**: RTT<sub>min</sub> follows immediately;
   - bandwidth step **down** or **up**: the window follows R and live latency
     returns to target within a few seconds;
   - a load **longer than 30 min** at a stable setting: latency and fill stay
     within target throughout.
-- **Degraded mode:** on a link slower than the live data rate, the
-  server degrades all fields together, matrices fit the measured rate, recovery
-  shows hysteresis, and refilled ranges end up identical to full-rate data,
-  including across a reconnect.
+- **Overload:** on a link slower than the live data rate, the warning
+  appears within a few seconds and clears once the link carries the live data
+  again; no history goes out while *q* > `LIVE_LIMIT`; no disconnect and no
+  server memory growth; live data falls behind, then catches up, and the final
+  data is exact.
 
 ### 12.5 Manual and interactive tests
 - **Manual remote test** (run by the user on a separate server):
@@ -1277,8 +1258,8 @@ completion to display:
 
 This spec describes the complete target design. This project delivers all of
 it:
-- new protocol handler in the server, including flow control (§7.4), degraded
-  live mode (§7.6), per-subscription live-push state and dead-client detection
+- new protocol handler in the server, including flow control (§7.4), the
+  history gate and overload warning (§7.6), per-subscription live-push state and dead-client detection
   (§7.5),
 - **server changes that also benefit existing clients** (§7.5):
   - metadata identity including `gain_off` and `rate`,
@@ -1310,22 +1291,40 @@ measurement, and checks to do before building on assumptions.
 **Tunable defaults to confirm** (from the netem tests, §12; all live in the
 tunable-constants block, §10.1). All have initial values; change them only if
 testing shows better ones:
-- `Q_ALLOW` (300 ms), the averaging period for R and R<sub>h</sub> (0.5 s),
+- `Q_ALLOW` (500 ms), the averaging period for R and R<sub>h</sub> (0.5 s),
   and the chunk floor (4 kB; changed from 8 kB on 2026-11-27, confirm with
   netem) (§7.4),
-- `LIVE_LIMIT` (1 s), how long *q* must exceed it (3 s), the post-drain
-  decision wait (5 s) and `RECOVER_TIME` (10 s, doubling) (§7.6),
+- `LIVE_LIMIT` (1 s) and `LIVE_LIMIT_HOLD`, how long *q* must stay above or
+  below it to set or clear the overload warning (3 s) (§7.6),
 - the dead-client timeout (~10 s) (§7.5),
 - the lateness tolerance (60 s) (§8),
 - the server's live-tail retention (5 s) and the 64 kB start window (§7.4;
-  changed from 256 kB on 2026-11-27 after the slow-link netem runs), and the
-  degraded-decision trend (50 ms over 0.5 s, §7.6).
+  changed from 256 kB on 2026-11-27 after the slow-link netem runs).
 
-All of these live in `ss/cmd-tlm/telemetry/src/subscriber/tunables.rs`
-(including the 5 s decision wait, `DRAIN_DECISION_WAIT`). For tuning runs each
+All of these live in `ss/cmd-tlm/telemetry/src/subscriber/tunables.rs`. For tuning runs each
 can be overridden without rebuilding by an `SSDB_TUNE_<NAME>` environment
 variable (durations as `<NAME>_MS`), read once per process by server and
 client; overrides are logged and a mistyped name is a startup error.
+
+**Noted for future work** (user decisions, 2026-11-28; not part of this
+project):
+- **`Q_ALLOW` against load latency.** 500 ms loads about 4% faster than 300 ms
+  on a 3 Mbit/s link (case 4: 63.8 against 67.6 s) and costs about 0.4 s of
+  live latency during a load (p95 1.08–1.17 s against 0.65–0.71 s). The
+  §12.3 target was raised to 1.2 s to keep 500 ms for now; revisit both
+  together.
+- **Fast-link throughput.** On a LAN a 1 h heavy load runs at about 40–55% of
+  the server's single-thread read rate (target 80%, §12.3), accepted for now:
+  it takes 4–5 s. The server's history preparation limits the first half of a
+  load and the client's cache inserts the second, so the remedy is parallel
+  history preparation on the server plus cheaper inserts, for at most about
+  1.5×.
+- **Lossy fast paths (case 3).** TCP's congestion control (cubic under random
+  loss) sets the rate, not our window: `Q_ALLOW` at 2 s made no difference.
+  BBR on the server socket is the only lever found. It needs a system change
+  (loading `tcp_bbr`) and was not tried.
+- **Thinning toggle in Kst.** A key or button for "read 1 sample per N frames"
+  as the user's remedy for an overloaded link (§7.6).
 
 **Preliminary checks** (§13):
 - that the server can cheaply return the latest sample at or before the start

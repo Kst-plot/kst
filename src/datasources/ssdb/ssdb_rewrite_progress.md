@@ -670,7 +670,351 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
       4. client throughput (parallel decode).
   - Kst plugin rebuilt against the new client: testdatavectorstreaming 9 and testssdbsource 5
     pass.
-  - **Next (resume here):** step 2 (time-based bursts), then step 3, then step 4.
+  - Committed (step 1): cmd-tlm `213ed14`, kst-plot `c8c8357d`.
+  - **Step 2, time-based bursty loss:** `profiles.py` `bursts` and `run.py` `Bursts`, the default
+    for bursty profiles (`--loss-model ge` keeps netem's packet-counted model as a stress
+    case).
+    - Base loss 0.1% independent, plus scripted total-loss bursts:
+      - nz-hotel and slow-bursty: 0.2–2 s, exponential gaps averaging 55 s (~2%);
+      - starlink: 0.2–0.4 s every 13–17 s, with a ±20% delay step.
+    - Results, direct / ssh, all 0 bad, no disconnects:
+      - nz-hotel: idle p95 341/331 ms; 600 s load in 56/57 s (2.6 Mbit/s, about iperf3);
+        p95 during the load 663/727;
+      - starlink: idle 317/315 ms (GE model via ssh had 25.7 s); load 33 s (4.3 Mbit/s);
+        p95 during the load 757/912;
+      - slow-bursty (light): idle 335 ms / 1.0 s; load 75 s; p95 during the load 2.5/2.7 s.
+    - The 25 s ssh stalls were the packet-counted loss model on a thin stream.
+  - `TCP_THIN_LINEAR_TIMEOUTS`: server tunable `SSDB_TUNE_THIN_LINEAR_TIMEOUTS` (default off)
+    sets it on subscriber sockets (socket2 `all` feature); `run.py server up --tune N=V`;
+    `ssdb-test/thin_test.sh`. GE starlink, 5 min idle each: off had 1 disconnect, 27 frames
+    late > 2 s, max 5.9 s; on had 1 disconnect, 41, max 10.1 s. **No benefit seen: leave off.**
+  - **ssdb-synth reconnects** when the database goes away and resends its unsent samples
+    (needed for the fault rows).
+    - Finding: stopping the database, by `kill -9` or gracefully (SIGINT), loses the last
+      frame of writes in flight (~170 samples). The contributor protocol has no
+      application-level acknowledgement. This is a property of the existing database; fault
+      tests must exclude that frame.
+  - Step 3 scenarios: `ssdb-test/scenarios.py`, `run.py scenario NAME…` (liveshare, steps,
+    longload, degraded, outages; per-phase analysis).
+  - Scenarios run 1 (`scenarios-20261127-195138`; analysis later improved: fill counts only
+    while history loads, plus time to live again after a change):
+    - liveshare (case 4 at 0.6 Mbit/s, live ~half): 91% of the netem rate while loading,
+      p95 623 ms, 0 bad.
+    - outages (case 3, light): 3 s gives no disconnect, live again 0.6 s after restore;
+      10/30/60 s disconnect as designed, live again after 1.3/0.4/3.6 s; gap fill exact
+      (0 bad).
+    - steps (case 4, 1 h load): no false degraded mode, no disconnect; 82–93% of the netem
+      rate per phase (85–95% of iperf3). The run was too short for the load (now 330 s).
+    - **degraded: never recovered** after the link opened to 3 Mbit/s (150 s, 90 pending,
+      degraded ZOH values never refilled).
+      - Cause: `queue_delay` counted the age of the oldest *unreceipted* tiny message from
+        RTT_min, but the client legitimately holds receipts for up to one receipt interval
+        (update period ÷ 2). So healthy messages looked queued by ~100 ms+, and single
+        samples ≥ LIVE_LIMIT ÷ 4 kept resetting recovery.
+      - Fixed: `Flow::set_receipt_hold` (set from the client's update period) is subtracted
+        from that term. Spec §7.4 defines q from measured RTTs only. Test
+        `receipt_hold_is_not_queueing`.
+      - Recovery also doubled RECOVER_TIME once (re-entry within 2× of the last recovery).
+        Spec has no cap on doubling: possible question for the user.
+  - **Link fill on case4-clean / nz-hotel** (light mix on tmpfs, 1 h window, ~21 MB per load;
+    `ssdb-test/qallow_test.sh`, `fill_test.sh`):
+    - steady state is close to full; the per-load overhead is the ramp (first 5 s at 0.9–1.8
+      Mbit/s) plus mid-load dips;
+    - Q_ALLOW 300 / 500 / 800 ms: case4 whole-load 93/95/97% of iperf3; load time 67.6/63.8/
+      62.1 s; p95 during the load 714/1082/1507 ms;
+    - experimental R_h peak-hold (`SSDB_TUNE_RH_HOLD_MS`, default 0 = off) over 2 s or 4 s:
+      **no benefit** (65–66 s either way). Q_ALLOW 500 with hold 2 s: 62.5 s, 2.74 Mbit/s,
+      p95 1.12 s.
+    - **To ask the user:** Q_ALLOW 300 → 500 ms (~4% faster loads on 3 Mbit/s links,
+      +~0.4 s load latency, just over the 1 s target), or keep it.
+  - User (2026-11-27): start the 40 min longload when ready; away for a while.
+  - Running: heavy server restart, then scenarios degraded and steps, then longload
+    (`scenarios2-*`).
+  - **Scenarios run 2** (heavy server on disk, `~/ssdb-phase8-results/scenarios2-20261127-204942*`):
+    - degraded (slow-clean, then 3 Mbit/s at 90 s): enters degraded at 13 s, leaves at 25 s
+      (recover), re-enters at 64 s, leaves at 96 s (6 s after the link opened). The held refills
+      drain (pending 150 → 0 by 104 s). Final verify 0 bad. The receipt-hold fix works.
+    - longload (case 4 at 0.7 Mbit/s, heavy, 1 h window, 40 min): filled at 1762 s, 92% of the
+      netem rate the whole way, latency p95 616 ms, max 1.35 s, q max 1.1 s, no degraded mode, no
+      disconnects; 0 mismatches over the run and 0 bad at the end.
+    - steps: per phase 79–94% of the netem rate, p95 665–910 ms, no false degraded mode, recovery
+      ≤ 1 s. The load does not finish in 330 s (about 140 MB at ~2.6 Mbit/s); it finishes during
+      the final-verify retries.
+    - **Open bug (intermittent):** in this steps run, 11900 samples stayed wrong (not NaN) through
+      the 90 s of retries: one frame at each of 4 times (~50, 37, 27 and 27 min old), in all
+      fields of a kind. Wrong value, e.g. 218.34 for 606.48. The bad frame moved back one frame
+      per probe update: each update fixed frame F and broke F−1. The stored data is right: a
+      fresh 2 h probe over the same span had 0 bad. So the fault is in the client cache, or in
+      the probe's mirror or dirty ranges. The probe now logs, in the final check, the dirty
+      ranges handed over (`dirty` events, for vectors `*_0000`), and a fresh re-read of the
+      first bad range per vector (`fresh` in the verify event): this tells a stale mirror from
+      wrong cache content. A rerun with these diagnostics (`steps-diag-215953`) was clean, and
+      the bug showed again in `steps-diag1-220604` (99 samples of med_0004).
+    - **Cause:** the cache was right (the fresh read matched); the mirror held 186.99, the
+      preceding value held, and no dirty range covered the frame. A history chunk's dirty range
+      started at its `preceding` sample, before t0, even when (preceding, t0] was not covered
+      (handed over and evicted: the heavy 1 h window is larger than the cache keeps, §8). The
+      consumer re-read those outputs as the held value. That read asked for a refetch, and the
+      refetch chunk's preceding sample was one frame earlier again, so the wrong frame walked
+      back one frame per update. This is the mirror image of the end clip fixed earlier.
+    - **Fix (cache.rs `apply_runs_inner`):** if anything in (a, t0] is uncovered, the affected
+      range starts at t0+1. Within a frame the walk now stops at once: the refetch from a
+      frame's start time gives a chunk whose range starts at that frame boundary.
+      `apply_history_runs` takes the chunk start. Test
+      `history_dirty_range_starts_where_coverage_starts` fails without the fix and passes with
+      it; telemetry: 133 tests pass. Three steps runs with the fix (`steps-fix{1,2,3}-*`): 0 bad
+      in each (the final check retried 28–36 s while the load finished); per phase 81–95% of
+      the netem rate (66% in one run's first 40 s), p95 643–882 ms, no degraded mode.
+  - **Q_ALLOW raised to 500 ms** (user decision, 2026-11-27): tunables.rs and spec §3, §7.4, §14.
+    Measured on case 4: load-latency p95 1.08–1.17 s, just above the §12.3 1 s target.
+  - **RECOVER_TIME cap and decay** (user decision, 2026-11-27: "2 min cap plus decay, and
+    measure it"). `RECOVER_TIME_MAX` = 120 s (tunable `RECOVER_TIME_MAX_MS`). Decay rule, my
+    choice: each 2 × RECOVER_TIME spent out of degraded mode, counted from the last recovery or
+    the last halving, halves it again, down to its initial 10 s. That is the same span the
+    "recurs shortly after" test uses. Spec §7.6 and §14 updated. Test
+    `recover_time_doubles_up_to_the_cap_and_decays_when_stable`.
+  - **Measured: degraded mode can get stuck** (scenario `flap`: slow-clean 0.3 Mbit/s for 300 s,
+    0.2 for 180 s, 0.3 for 180 s, then 3 Mbit/s; and `degraded`; run `flap-230501`, server
+    trace in `~/ssdb-phase8-results/db-*.log`):
+    - flap: degraded at 04:05:58, out at 04:06:21; in again 12 s later, so RECOVER_TIME doubled
+      to 20 s; out after 160 s; in again 9 s later (40 s); then **never left**, including
+      3 min on the open 3 Mbit/s link. degraded: the same, stuck after the link opened.
+    - Cause: on the 300 ms path, a single TCP retransmission (0.1% loss) makes one tiny
+      message's RTT about 0.64 s, so q ≈ 0.34 s, above LIVE_LIMIT ÷ 4 = 250 ms. That happens
+      every ~15–25 s even on the open link (trace: rtt 0.64 among 0.30). The spec's rule
+      needs **every** sample below 250 ms for RECOVER_TIME: at 10 s that usually succeeds; at
+      40 s almost never; at the 2 min cap, practically never. The doubling (with or without a
+      cap) makes recovery impossible on long lossy paths. Yesterday's degraded run recovered
+      because its relapse came 38 s after recovery, so it never doubled; tonight's came after
+      12 s, probably because Q_ALLOW 500 queues more history after a recovery.
+    - The decay doesn't help here: it only acts out of degraded mode.
+    - **Experiment, default off:** tunable `RECOVER_PCT` (default 100 = the spec's rule): leave
+      degraded mode when q < LIVE_LIMIT ÷ 4 for at least that percentage of the last
+      RECOVER_TIME, after at least RECOVER_TIME degraded. Test
+      `recover_pct_lets_isolated_spikes_through`. Measured (`flap-pct90-232844`,
+      `flap-pct100-232844`, each with the server trace `db.log`):
+      - 100 (the spec's rule): flap stuck again in its third episode (never left, 843k samples
+        not refilled at the end): reproduced. Its degraded scenario recovered, 35 s after the
+        link opened (RECOVER_TIME 20 s).
+      - 90: never stuck; 0 bad in both. RECOVER_TIME went 10 → 20 → 40 → 80 → 120 → 120 s (the
+        cap holds), with 1–12 s of each window over the threshold. Out of degraded mode 8 s
+        (flap) and 20 s (degraded) after the link opened. The cap's cost shows on the 0.2 Mbit/s
+        phase: retries at full rate every ~2 min, live p95 6.8 s in that phase. **Question for the user:** adopt a tolerant recovery test, i.e. a change
+      to the §7.6 rule, or another remedy (a threshold relative to RTT_min, or ignoring single
+      round trips)?
+  - **Step 4, profile first** (`ssdb-test/client_profile.py`: eu-stack samples of the probe and
+    the `--profile` database during heavy 1 h loads on case1-veth; results in
+    `~/ssdb-phase8-results/client-prof-*`, `client-prof-db-*`):
+    - client session thread: idle 33–36% (parked in select, waiting for input); busy in cache
+      inserts ~48% (`apply_runs_inner`: memcpy 20%, Vec extend/resize ~30% of samples
+      inclusive), lock waits against the reader (Kst's update) 8–10%, zstd decompress 2.6%,
+      codec decode 4–6%. **A decode worker would gain < 10%: not done.**
+    - server connection thread: `HistReq::prepare` 65% (read_range 32%, zstd 8%, encode 5%),
+      idle 26%.
+    - Over each load: in the first half the server is ~100% busy and the client idle 25–60%;
+      in the second half the client is ~100% busy and the server idles (inserts cost more as
+      the cache grows). Each side limits one phase; speeding up either gains at most
+      ~1.3–1.5× on a load that takes ~4 s on a fast link.
+    - The bigger link-use gap is case 3 (100 Mbit/s, 20 ms): 40–57 Mbit/s of 95, at only 4–5
+      Msamples/s, far below either CPU limit, yet q reached 0.47–0.67 s, more than the netem
+      queue holds (~0.12 s). So flow control is reacting to queueing elsewhere (socket
+      buffers, or client receipt delay). Being traced now (`c3trace-*`).
+  - **Case 3 trace** (`c3trace-002435`, server flow trace in `db.log`): iperf3 64 Mbit/s this
+    run; load cold 50.1 Mbit/s (78%), warm 31.7. Cold: R_h reached 90–100 Mbit/s 3 s in, with
+    q ≈ 0.4 s; then a loss episode (rtt 0.9 s) and 25–45 Mbit/s for the rest, q 0.3–0.7 s, and
+    unacked ≈ W. The netem queue holds ~0.12 s, so the rest of q is in the server's TCP send
+    buffer: TCP's congestion window (cubic under 0.1% random loss) sets the rate, and our
+    window only keeps ~Q_ALLOW of data buffered for it. That is the same limit that makes
+    single-stream iperf3 vary 40–95 Mbit/s on this profile. Warm loads were slower than cold
+    in every case 3 run; a candidate cause is Linux caching a low ssthresh per destination
+    (tcp_metrics) after a lossy connection. Testing that needs root (`ip tcp_metrics
+    flush`).
+    - Possible lever, **needs the user** (a root system change and a design choice): BBR on
+      the server's socket (`TCP_CONGESTION`), which tolerates random loss. `tcp_bbr.ko` exists
+      but is neither loaded nor in `tcp_allowed_congestion_control` (reno cubic).
+    - Is our window the limit? Case 3, three runs (cold + warm) each (`qa500-c3-*`,
+      `qa2000-c3-*`):
+      - Q_ALLOW 500: 53, 66, 37, 49, 38, 54 Mbit/s (mean 49.5), load 10.2–18.1 s (mean 14.1),
+        p95 0.47–0.96 s.
+      - Q_ALLOW 2000: 37, 35, 47, 87, 57, 89 (mean 58.6), load 7.5–18.9 s (mean 13.1),
+        p95 0.47–1.37 s.
+      - iperf3 in the same runs: 36–70 Mbit/s.
+      - The difference is within the run-to-run spread, so our window isn't the limit on
+        case 3: TCP (cubic under random loss) is. A single 10 s iperf3 run is a noisy
+        reference here: six of the twelve loads beat that run's iperf3. Warm slower than
+        cold did not reproduce (warm faster in 5 of 6).
+  - Stopped a leftover test database of mine (port 47311, scratchpad store, from 2026-11-27
+    14:06).
+  - **State at the end of the night (2026-11-28 ~01:45):** heavy server restarted at default
+    tunables (1 h backfill), netem cleared. Nothing committed since `c8c8357d`. Telemetry: 135
+    tests pass. Uncommitted:
+    - the dirty-range start clip and its test;
+    - the probe diagnostics;
+    - Q_ALLOW 500;
+    - RECOVER_TIME_MAX and the decay, with their tests;
+    - the RECOVER_PCT experiment (default off), with its test;
+    - the flap scenario and degraded metrics;
+    - `client_profile.py`;
+    - spec §3, §7.4, §7.6 and §14.
+  - **Questions for the user:**
+    1. Recovery rule (§7.6): adopt a tolerant test, e.g. RECOVER_PCT 90? With the spec's
+       rule, doubling makes recovery impossible on long lossy paths (stuck in 2 of 2 flap
+       runs, and in a degraded run).
+    2. Case 3 link use is TCP-limited. Try BBR on the server socket? It needs root (load
+       `tcp_bbr`, add it to `tcp_allowed_congestion_control`) and is a design choice.
+    3. §12.3 load-latency target with Q_ALLOW 500: case 4 p95 is 1.08–1.17 s, against 1 s.
+  - **Step 4 outcome so far:** the profile shows no single client bottleneck, so the decode
+    worker was not built. Options if more fast-link speed is wanted: server-side parallel
+    history preparation (first half of a load), and cheaper cache inserts (second half).
+  - **Next (resume here):** the user's answers to the three questions; then the remaining
+    Phase 8 steps 6–11.
+
+- **2026-11-28, user decisions after reviewing degraded mode:**
+  - The question is when and how to speed up, and that can only be learned by trying. On lossy
+    links q is too noisy to tell when to leave degraded mode, and thinned data says nothing
+    about whether full-rate data fits. A flaky automatic system is worse than a robust manual
+    one, so **automatic degraded mode is removed**. For an overfull link the datasource does
+    nothing out of the ordinary except warn.
+  - **History gate:** no history while q > LIVE_LIMIT (stateless). **Warning:** set when q has
+    stayed above LIVE_LIMIT for LIVE_LIMIT_HOLD (3 s), cleared after the same time at or below
+    it. My choice: the symmetric hold for clearing (it stops the warning flickering). Tell the
+    user.
+  - Thinning stays the user's remedy: "read 1 sample per N frames" in the data range dialog
+    already does it. A toggle key or button is a possible future Kst feature, not part of the
+    datasource.
+  - §12.3 load-latency target raised to **1.2 s** with Q_ALLOW kept at 500 ms (noted for future
+    tuning). Fast-link throughput at ~50% of the server read rate **accepted** (noted for future
+    work). BBR: leave it. All three noted in spec §14 "Noted for future work".
+  - Checked before deciding: with nothing thinning, a link too slow for live data is safe
+    today. Writes block, TCP holds the queue, the live cursor falls back to storage reads, and
+    memory doesn't grow; `SEND_STALL_TIMEOUT` still drops a socket that accepts nothing.
+- **Degraded mode removed** (cmd-tlm, uncommitted):
+  - flow.rs: Draining/Degraded/RECOVER_* replaced by `q_over` (the gate) and `Overload { warning,
+    since }`. Tests `overload_gates_history_at_once_and_warns_after_the_hold` and
+    `a_short_spike_gates_history_but_does_not_warn` replace the four old ones.
+  - Protocol (still version 1, unreleased): `LinkStats.degraded` → `overloaded`;
+    `LiveBatch.degraded` and `FrameRange` removed. Server: spf = 1 thinning, the degraded matrix
+    rate and the per-batch frame range removed. Client: `Cache::degrade`, the history-request
+    hold and the frame grid removed; `Status.overloaded`, with STATUS text naming the remedy, and
+    the client logs each change. C API: `ssdb_status.degraded` → `overloaded` (same layout; Kst
+    doesn't read it).
+  - Tunables: RECOVER_TIME, RECOVER_TIME_MAX, DRAIN_DECISION_WAIT and RECOVER_PCT removed.
+  - Spec §1, §5.7, §6, §7.2, §7.4, §7.5, §7.6 (rewritten), §10.2, §12.1, §12.3, §12.4, §13 and §14
+    updated, plus README, summary and plan.
+  - Harness: probe `over` flag (was `deg`); scenario `overload` replaces `degraded` and `flap`,
+    and records server RSS per phase; run.py's load-latency threshold is 1.2 s.
+  - Tests: telemetry 133 pass, telemetry_c 15, ssdb-synth 3.
+  - `client::tests::connects_reads_history_and_live_and_reports_dirty_ranges` is flaky: 2 of 15
+    runs fail alone, the same before and after the change (checked on `213ed14` in a detached
+    worktree). In a failing run no batch arrived after the new sample (s0 = s1) though its frame
+    was exposed. **Resolved (user approved the check): a testing error, not a code error.**
+    With diagnostics over 20 runs, all 5 failures had the new sample in the same frame as the last
+    history sample and after that frame's last output point, so nothing already shown changed
+    and no dirty range was the right answer; all 15 passes had it in the next frame. The test now
+    waits until wall time passes the next frame boundary before writing the sample: 30 of 30
+    pass. The diagnostic line stays in the failure message (`SSDB_TEST_DIAG=1` prints it always).
+- **Overload scenario, first run** (`overload-104422`, heavy session, 0.3 Mbit/s for 150 s, then
+  3 Mbit/s): 0 bad of 982k checked, no disconnects, server RSS flat at ~340 MB. But at 0.3 Mbit/s
+  the heavy session's live data fits (93% of the link): the warning came only from the
+  start-of-load queue (q max 3.5 s), on after 9 s and off at 65 s, before the link opened.
+  Moved the scenario to 0.2 Mbit/s for 180 s.
+- **Fault rows** (`ssdb-test/faults.py`, 19 rows, one probe each, final exact verify):
+  - First run (`faults-20261128-105217`) **invalid after `drop30`**. The 30 s iptables DROP also
+    matches the synth's loopback connection to the database (the rule is per port in the
+    netns), so one synth write blocked 47.7 s. The next write carried the whole backlog as one
+    34.5 MB contributor message, which the database refuses ("Invalid size: 34551842"). The
+    synth then resent the same refused batch after every reconnect (8807 times), so nothing was
+    stored after 15:52:49. Every later row ran against a frozen database (frame count stuck,
+    the same 13 missing samples at the end of the data).
+  - **Finding for the user:** a contributor that stalls ~45 s on the heavy mix and then sends its
+    backlog as one message is refused by the existing database, and doesn't recover. That's the
+    contributor protocol's message-size limit (also behind the 2026-11-27 backfill failure).
+  - Fixed in ssdb-synth: the live loop catches up in steps of at most 1 s of data.
+  - Harness fixes: probe `--log-attempts` (the client's connection module at debug level;
+    `RUST_LOG` module filters aren't parsed by simple_logger) and `--every-ms 20` for fault
+    probes; reconnects also counted from the database logs (one port per connection); a row
+    that restores something passes only if live data flows again afterwards.
+  - Probe: `exclude A_NS B_NS` leaves writes lost at a database stop out of the checks.
+  - Smoke rows before the synth failure: drop3 pass (no disconnect; the warning came on briefly
+    during the blip: the queue built during the blip kept q > 1 s for ~3 s), handshake-stall
+    pass (probe connected in 0.15 s with 5 stalled handshakes open).
+  - Reruns (`faults-20261128-122523`, `faults3-20261128-125937`, `faults5-*`, `meanfix-1..5`;
+    each row from its first valid run). More harness fixes on the way: the probe's log goes to
+    stdout (simple_logger), so the harness was discarding it; the database logs of a
+    restarted database are read too; spells before the first connection don't count; server
+    connections are counted per probe start; lost spans are kept in `losses.json` with the
+    server, so later runs against the same store leave them out. Each database stop lost 0.2–0.8 s
+    of synth writes in flight (the contributor protocol has no acknowledgement); those spans
+    are the only ones excluded.
+  - **All 19 rows pass** (§10.2, §12.4):
+
+    | row | disconnects | reconnected / live after restore s | attempts (gaps s) | STATUS seen | verify bad / checked (excluded) | other | run |
+    |---|---|---|---|---|---|---|---|
+    | drop3 | 0 | None / 1.11 | 0 () |  | 0 / 602925 (0) | {} | faults-20261128-122523 |
+    | drop30 | 1 | 0.3 / 26.14 | 0 () | handshake timeout; link dead: nothing received for 5 s | 0 / 602860 (0) | {} | faults-20261128-122523 |
+    | link-down | 1 | 0.43 / 0.61 | 2 (5.41) | handshake timeout; network changed | 0 / 602989 (0) | {"disconnected_after_s": 0.05} | meanfix-1..5 (cut 1.91 s into a mean block) |
+    | path-move | 2 | 0.01 / 0.01 | 0 () |  | 0 / 602916 (0) | {} | faults3-20261128-125937/rows |
+    | sleep | 1 | 0.2 / 0.2 | 0 () |  | 0 / 602993 (0) | {"server_dropped_after_s": 9.9} | faults3-20261128-125937/rows |
+    | sleep-noevent | 1 | 0.4 / 0.4 | 0 () | connection closed: Serialization error: Hit the end of buffer, expected more data | 0 / 602960 (0) | {"server_dropped_after_s": 9.9} | faults-20261128-122523 |
+    | db-kill9 | 1 | 3.37 / 3.34 | 0 () | connection closed: Serialization error: Hit the end of buffer, expected more data; connection refused: tunnel down? | 0 / 596727 (6102) | {} | faults-20261128-122523 |
+    | db-term | 1 | 2.7 / 2.66 | 3 (1.11, 2.05) | connection closed: Serialization error: Hit the end of buffer, expected more data; connection refused: tunnel down? | 0 / 596726 (6102) | {} | faults3-20261128-125937/rows |
+    | session-while-down | 1 | 0.96 / 1.13 | 5 (0.53, 1.06, 1.83, 3.23) | connection refused: tunnel down? | 0 / 590810 (12203) | {} | faults3-20261128-125937/rows |
+    | bandwidth-drop | 0 | None / 0.1 | 0 () |  | 0 / 9836534 (103944) | {"overload warning": "yes"} | faults3-20261128-125937/rows |
+    | handshake-stall | 0 | None / None | 0 () |  | 0 / 602872 (0) | {"connect_s": 0.05} | faults-20261128-122523 |
+    | quiet-cut | 1 | 0.47 / 0.45 | 2 (5.98) | handshake timeout; link dead: nothing received for 5 s | 0 / 590534 (12203) | {"server_dropped_after_s": 10.0} | faults3-20261128-125937/rows |
+    | slow-chunk | 0 | None / 0.09 | 0 () |  | 0 / 9871204 (69204) | {} | faults5-131523 |
+    | stall-window | 0 | 0.0 / 0.2 | 0 () |  | 0 / 9837268 (103944) | {"W_at_stop": 261163, "unacked_hist_max_during": 260488, "overload warning": "yes"} | faults3-20261128-125937/rows |
+    | ssh-kill | 1 | 1.15 / 1.13 | 6 (1.15, 1.86, 3.96, 3.97, 4.49) | connection closed: Serialization error: Hit the end of buffer, expected more data; connection refused: tunnel down? | 0 / 590722 (12203) | {} | faults3-20261128-125937/rows |
+    | ssh-db-down | 1 | 4.68 / 4.65 | 6 (1.2, 2.15, 3.45, 5.72, 5.86) | closed during handshake: database unreachable behind tunnel?; connection closed: Serialization error: Hit the end of buf | 0 / 590505 (12203) | {} | faults3-20261128-125937/rows |
+    | ssh-silent | 1 | 3.66 / 3.62 | 4 (6.14, 7.17, 5.97) | closed during handshake: database unreachable behind tunnel?; handshake timeout; link dead: nothing received for 5 s | 0 / 596803 (6102) | {} | faults3-20261128-125937/rows |
+    | old-server | 1 | None / None | 7 (1.0, 2.0, 2.5, 5.5, 4.5, 6.0) | protocol unsupported (old server?) | 0 / 0 (0) | {} | faults3-20261128-125937/rows |
+    | different-db | 2 | 0.27 / 0.24 | 0 () | connection closed: Serialization error: Hit the end of buffer, expected more data | 0 / 574538 (28267) | {"resets": 2} | faults-20261128-122523 |
+
+    - `drop30`: reconnected 0.3 s after the drop ended; "live again" took 26 s because the same
+      iptables rule also stalled the synth (its 47 s backlog then caught up in 1 s pieces).
+    - The server dropped stale clients 9.9–10.0 s after they went quiet (sleep, quiet-cut).
+    - Database restarts: reconnected 2.7–3.4 s after it listened again (backoff up to 5 s ± 25%).
+    - stall-window: unreceipted history stayed at 260.5 kB against W = 261.2 kB while the client
+      was stopped 8 s.
+    - ssh rows: backoff grows (gaps 1.2 → ~6 s); STATUS showed "connection refused", "database
+      unreachable behind tunnel?" and "handshake timeout" as the cause.
+    - old server: "protocol unsupported (old server?)", attempts backing off to ~5–6 s, no crash.
+    - different-db: automatic reset both ways, STATUS reason "connected to a different database".
+  - **Client bug found and fixed (mine, from the 2026-11-27 night):** after a link cut just
+    before a mean block completed, Kst would keep that block's provisional (partial) mean until
+    Reload. The gap fill delivers the complete mean as a history chunk's preceding value, but the
+    dirty-range start clip added for the `steps` bug dropped it (a partial block never counts as
+    covered). Fix: no start clip for mean series (their preceding value is the block's own
+    complete mean; a re-read gives the exact value, not a held one). Test
+    `complete_preceding_mean_reports_its_block_dirty` (fails without the fix). Reproduced 5 of 5
+    with the cut 1.91 s into a 2 s block before the fix, 0 of 5 after. Telemetry: 134 pass.
+  - **Overload scenario at 0.2 Mbit/s** (`overload2-20261128-122523`): warning on after 12.6 s
+    and on for the rest of the phase (93%), live data up to 17 s behind (q max 17.1 s); after the
+    link opened, live again after 4.6 s and the warning off after 8.5 s; no disconnects; server
+    RSS flat at ~107 MB; 0 bad of 984k checked.
+  - **STATUS wording (user approved):** "connection refused: tunnel down?" became "connection
+    refused (database not running, or tunnel down?)"; a database closing the connection shows
+    "connection closed by the database" (or "… (reset)") instead of the decoder's "Serialization
+    error: Hit the end of buffer". Test `a_database_closing_the_connection_reads_plainly`. Spec
+    §10.1 and README updated.
+  - Tests: telemetry 135, telemetry_c 15, ssdb-synth 3. Kst rebuilt: testdatavectorstreaming 9
+    and testssdbsource 5 pass.
+  - `testssdbmatrix` and `testwizardssdb` crash, but they are stale binaries from 2026-11-14
+    (before the rewrite) and the whole `tests/regressions` block is commented out in CMake. They
+    test the old plugin's internals. **Open:** the plan's "revive `tests/regressions/testssdb*`
+    against a C API stub" item was not done.
+  - **Committed (user request):** cmd-tlm `5eff4bd`; kst-plot (this log and the spec) in the
+    commit after `c8c8357d`. Left out: `commands_lib/cmdlist1.json` (from 2026-11-27 10:05, not
+    this work) and `ssdb-test/__pycache__/`.
+  - Open items:
+    - revive the old SSDB regression tests (above);
+    - `faults.py` defaults `SSDB_OLD_DATABASE` to the scratchpad build of `583e9cd`; rebuild it
+      there (detached worktree) or point the variable elsewhere;
+    - the §12.4 "disk-limited server doesn't inflate the window" check is not scripted;
+    - the steps scenario was not rerun after the mean-series exemption (its raw-series test still
+      passes).
+  - **Next (resume here):** Phase 8 steps 7–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
+    multi-session and multi-database runs, the 24 h soak on bee, `ssdb_rewrite_results.md`.
 
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:

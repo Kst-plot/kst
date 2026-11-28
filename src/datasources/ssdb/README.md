@@ -30,7 +30,10 @@ and fills in as it arrives.
   - `THROUGHPUT` (bit/s now);
   - `RTT` (s).
 - **Strings:** `FILE` (the address), and `STATUS` (connected / connecting /
-  disconnected and why, degraded mode, queueing delay).
+  disconnected and why, and the live queueing delay; when live data doesn't
+  fit the link, it says so). If the link can't carry the live data, thin the
+  vectors ("read 1 sample per N frames" in the data range dialog), use fewer
+  fields, or lower the frame rate.
 - **Vector metadata:** units, quantity, rate and samples per frame.
 
 Decimated vectors ("read 1 sample per N frames", with or without boxcar
@@ -87,9 +90,9 @@ a Reload.
   with `STATUS` reachable.
 - **ssh tunnels:** to Kst the database is a plain TCP connection. Use autossh
   with `ServerAliveInterval` / `ServerAliveCountMax`, so that a dead tunnel is
-  replaced quickly. `STATUS` distinguishes "refused: tunnel down?" from "closed
-  during handshake: database unreachable behind tunnel?" and "handshake
-  timeout".
+  replaced quickly. `STATUS` distinguishes "connection refused (database not
+  running, or tunnel down?)" from "closed during handshake: database
+  unreachable behind tunnel?" and "handshake timeout".
 - **Database id:** keep the `ssdb_database_id` file with the data when moving
   or copying a database. A copy with the same id looks like the same database;
   a store recreated without it gets a new id, and clients reset.

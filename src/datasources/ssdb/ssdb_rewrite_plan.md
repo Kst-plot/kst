@@ -192,7 +192,8 @@ phase needs (the synthetic contributor) are pulled forward.
   - W = clamp(R_h·(RTT_min + Q_ALLOW), 8 kB, 16 MB), starting at 256 kB;
   - chunk size = clamp(R_h·100 ms, 8 kB, 4 MB) within the space left in W;
   - history starts only after the first heartbeat round trip.
-- **Degraded mode** (§7.6):
+- **Degraded mode** (§7.6) — *removed on 2026-11-28 (user decision): replaced by a history gate
+  and an overload warning; see spec §7.6:*
   - trigger, pause-and-drain test, enter or resume;
   - recovery with doubling `RECOVER_TIME`;
   - degraded batches marked with their frame range;
@@ -375,7 +376,8 @@ Tell the user before starting or stopping any long run.
 - **Network and fault scripts:**
   - netem plus namespace profiles for cases 1–4, direct and via `ssh -L` (needs root);
   - scripted rows of the §10.2 fault table;
-  - flow-control, live-share, slow-link, step-change and degraded-mode tests;
+  - flow-control, live-share, slow-link, step-change and overload tests (degraded mode until
+    2026-11-28);
   - instrumentation for latency, link fill and per-update GUI cost.
 - **Long-running and multi-session:**
   - the 24 h soak script for the university server;
