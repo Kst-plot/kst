@@ -37,6 +37,7 @@ public:
   int spf = 1;
   QMap<qint64, double> overrides; // sample index → value
   int reads = 0;
+  bool known = true; // false: the field list hasn't arrived yet
 
   double value(qint64 i) const { return overrides.value(i, double(i)); }
 
@@ -55,7 +56,7 @@ public:
   }
   QStringList list() const override { return {"n"}; }
   bool isListComplete() const override { return true; }
-  bool isValid(const QString &f) const override { return f == "n"; }
+  bool isValid(const QString &f) const override { return known && f == "n"; }
   const Kst::DataVector::DataInfo dataInfo(const QString &, double = 0) const override {
     return Kst::DataVector::DataInfo(double(frames), spf);
   }
@@ -76,7 +77,8 @@ public:
 
   // --- optional consumer API (only when `streaming`)
   qint64 registerVectorConsumer(const VectorConsumer &c) override {
-    if (!streaming) {
+    ++registerCalls;
+    if (!streaming || !iface->known) {
       return 0;
     }
     consumers.insert(++nextId, c);
@@ -123,6 +125,7 @@ public:
   quint64 serial = 0;
   QList<QPair<quint64, QPair<qint64, qint64>>> dirty;
   int decimatedCalls = 0;
+  int registerCalls = 0;
 };
 
 void update(Kst::DataSourcePtr src, Kst::DataVectorPtr v) {
@@ -175,6 +178,40 @@ class TestDataVectorStreaming : public QObject {
   TestNextColor colors;
 
 private Q_SLOTS:
+  // A vector created before a streaming source knows its field (its field list arrives later)
+  // registers once the field is known; a source that knows the field and won't stream is asked
+  // only once. (Seen 2026-11-28: a session opened with no cached field list never streamed.)
+  void consumerRegistersOnceTheFieldIsKnown() {
+    Kst::ObjectStore store;
+    auto *source = new CounterSource(&store, true);
+    source->iface->known = false;
+    source->iface->frames = 50;
+    Kst::DataSourcePtr src(source);
+    auto v = store.createObject<Kst::DataVector>();
+    v->writeLock();
+    v->change(src, "n", 0, true, 20, false, 0, false, false);
+    v->unlock();
+    update(src, v);
+    update(src, v);
+    QCOMPARE(int(source->consumers.size()), 0);
+    source->iface->known = true;
+    update(src, v);
+    QCOMPARE(int(source->consumers.size()), 1);
+
+    auto *plain = new CounterSource(&store, false);
+    plain->iface->frames = 50;
+    Kst::DataSourcePtr psrc(plain);
+    auto w = store.createObject<Kst::DataVector>();
+    w->writeLock();
+    w->change(psrc, "n", 0, true, 20, false, 0, false, false);
+    w->unlock();
+    const int before = plain->registerCalls;
+    update(psrc, w);
+    update(psrc, w);
+    update(psrc, w);
+    QVERIFY(plain->registerCalls - before <= 1);
+  }
+
   void countFromEndSkipAlignment_data() {
     QTest::addColumn<bool>("mean");
     QTest::addColumn<bool>("streaming");

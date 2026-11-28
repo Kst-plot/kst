@@ -689,7 +689,13 @@ void DataVector::syncConsumer() {
   c.mean = mean;
   const qint64 id = ds->registerVectorConsumer(c);
   if (id == 0) {
-    _consumer.unsupported = ds;
+    // Only a field the source knows and still won't stream is final. A field it doesn't know
+    // yet (a streaming source whose field list hasn't arrived) is tried again next update:
+    // caching that failure left every vector of a session opened before the field list came
+    // without a consumer for good (no live updates).
+    if (ds->vector().isValid(_field)) {
+      _consumer.unsupported = ds;
+    }
     return;
   }
   _consumer.id = id;
