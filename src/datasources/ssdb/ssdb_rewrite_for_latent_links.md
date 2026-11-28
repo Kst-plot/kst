@@ -625,13 +625,18 @@ clock, so no clock offset, drift handling or probing is needed:
   front of live data during a load.
 - *W* is recomputed with each new R<sub>h</sub>, about every 0.5 s.
 - **Start of a load:** before R<sub>h</sub> has been measured it is seeded as
-  starting window ÷ RTT<sub>min</sub> (start window = 256 kB), which sets the
-  first chunk sizes sensibly on fast and slow links alike. The seed is applied
-  once RTT<sub>min</sub> is known, and *W* starts at the start window (the seed
-  only sizes chunks).
-  - Known transient: on very slow links the start window is a long queue
-    (≈ 7 s at 0.3 Mbit/s), so live latency is high for the first seconds of a
-    load. Accepted; revisit by measurement (§14).
+  starting window ÷ RTT<sub>min</sub> (start window = 64 kB). The seed only
+  sizes the first chunks, and those are capped at start window ÷ 8 (8 kB). The
+  seed is applied once RTT<sub>min</sub> is known, and *W* starts at the start
+  window. The **first measurement replaces the seed**; it is not averaged with
+  it.
+  - Measured on the 0.3 Mbit/s netem profile (2026-11-27). The earlier rule
+    (256 kB start window, seeded chunks of ≈ 83 kB at 300 ms RTT, the seed
+    averaged into R<sub>h</sub>) queued ≈ 7 s. A single 83 kB receipt in a
+    0.5 s window also read as ≈ 160 kB/s, so *W* stayed several seconds deep
+    and every load tripped the §7.6 overload path. With the current rule the
+    start transient is ≈ 1–2 s of queue on that link, and fast links still
+    reach full rate within about a second.
 
 **Why it works.**
 - **Filling the link:** while *W* is smaller than the link needs, the window is
@@ -665,15 +670,16 @@ clock, so no clock offset, drift handling or probing is needed:
 - *W* is clamped to [`W_MIN` = the minimum chunk size (4 kB, see *Chunks*
   below), `W_MAX` = 16 MB]. `W_MIN` equals the minimum chunk size because a
   chunk is only sent if it fits within *W*: a smaller window would stall
-  history completely. Start value = 256 kB.
+  history completely. Start value = 64 kB.
 - **Queueing delay** *q* = the latest tiny-message RTT − RTT<sub>min</sub>. It is
   used for overload detection (§7.6) and reported as `QUEUE_DELAY`.
 - The server reports *q*, R and RTT<sub>min</sub> to the client in heartbeats,
   for `STATUS` and the link scalars (§5.7).
 
 **Example, NZ link (3 Mbit/s ≈ 375 kB/s, 300 ms RTT), no live traffic:** after
-one round trip, a load starts with *W* = 256 kB, more than the ~112 kB in
-flight, so the link fills at once. The first update gives
+one round trip, a load starts with *W* = 64 kB, about half the ~112 kB in
+flight. The first update measures R<sub>h</sub> ≈ 64 kB ÷ 0.3 s ≈ 210 kB/s and
+gives *W* ≈ 128 kB, enough to fill the link. The next gives
 *W* = 375 kB/s × (0.3 + 0.3) s ≈ 225 kB: ~112 kB in flight and ~113 kB
 queued, about 300 ms of extra latency for live data, while the link stays full.
 With live data using half the link, R<sub>h</sub> ≈ 188 kB/s and
@@ -771,13 +777,24 @@ than refilling degraded ranges.
     wrong. The server then **pauses history** and waits until what was queued
     has drained: until every queued history chunk is receipted, or the
     estimate queued history bytes ÷ R + RTT<sub>min</sub> has passed, whichever
-    comes first. It then decides on the round trip of a tiny message **sent
+    comes first. It then decides on the round trips of tiny messages **sent
     after** that point (a round trip measured during the queue would always
-    look overloaded), waiting at most 5 s more for one. The pause doesn't touch
+    look overloaded), waiting at most 5 s more. The pause doesn't touch
     RTT<sub>min</sub> (§7.4), so *q* still measures any standing live queue:
-    - if *q* is still above `LIVE_LIMIT`, live data alone exceeds the link →
-      enter degraded mode;
-    - otherwise it was history → resume; the window adjusts by itself.
+    - if *q* is still above `LIVE_LIMIT` **and no longer falling** (it fell by
+      less than 50 ms over the last 0.5 s of fresh round trips), live data
+      alone exceeds the link → enter degraded mode;
+    - if *q* is above `LIVE_LIMIT` but falling, live data that queued behind
+      history is still draining, which it does only if live data fits the
+      link: keep waiting, up to the 5 s;
+    - if *q* is below `LIVE_LIMIT`, it was history → resume; the window adjusts
+      by itself;
+    - after the 5 s wait, decide on *q* as it is.
+
+    The trend rule was added on 2026-11-27. On the 0.3 Mbit/s profile the first
+    fresh round trip read *q* = 1.8 s while it was falling (6.0, 4.6, 3.1, 1.8,
+    0.75, 0.09 s), and that single reading put a session degraded for 10–16 s,
+    although its live data used only about 35% of the link.
 
     Loading history slowly is preferred to degrading. A longer path is not
     mistaken for overload unless it grows by more than `LIVE_LIMIT`, which is
@@ -798,7 +815,10 @@ than refilling degraded ranges.
   - Degraded live batches are marked, with the frame range they cover. The
     client shows them as normal (ZOH), records the ranges, and **refills them at
     full rate with ordinary history requests**, under flow control, once the link
-    has room. Because the client keeps the ranges, refills survive a reconnect.
+    has room. The client sends no history requests while degraded, so the
+    refills go out merged, one request for the whole gap, when it leaves
+    degraded mode (measured: one request per degraded batch otherwise, ~14 per
+    second). Because the client keeps the ranges, refills survive a reconnect.
   - `STATUS` reports the degraded state.
   - **No further fallback.** If the link can't carry even degraded live data
     (e.g. many fields already at one sample per frame), live data falls behind
@@ -819,6 +839,10 @@ than refilling degraded ranges.
 
   H = max(lateness tolerance, min(longest live span,
   budget ÷ current cache byte rate))
+
+  The **cache byte rate** counts live-pushed data only. History and back-fill
+  are not counted, so a history load does not shrink H and evict what it just
+  loaded.
 
   - The **longest live span** is the longest span among the source's
     count-from-end and read-to-end vectors (a read-to-end vector's span is from
@@ -1144,7 +1168,7 @@ through history pulls, showing ZOH until it arrives.
 | Metric | Target |
 |---|---|
 | Live latency (frame available, i.e. server latest time crosses the frame's boundary → frame shown in Kst), no history load | ≤ one-way delay + update period + 50 ms (p95) |
-| Live latency during a heavy history load | **< 1 s** except briefly while overload is being detected; **target < 500 ms** (p95) on cases 1–3; **≈ 0.75–0.8 s** expected on case 4. That is about the above + `Q_ALLOW` (300 ms) + chunk jitter. |
+| Live latency during a heavy history load | **< 1 s** (p95) on every case, except briefly while overload is being detected. (Raised on 2026-11-27 from a 500 ms target on cases 1–3: measured 0.3–0.82 s, already far better than datasources that show no updates during a load. Throughput comes first; latency fixes only if they don't cost it.) |
 | Subscription change → live data flowing | ≤ RTT + update period + 50 ms |
 | Link fill during a history load | history + live ≥ **95%** of the link rate when the link is the limit; otherwise history ≥ 80% of the server read rate (measured on localhost) |
 | Opening a 276-field session | live data within a few RTTs; history limited by throughput |
@@ -1293,8 +1317,9 @@ testing shows better ones:
   decision wait (5 s) and `RECOVER_TIME` (10 s, doubling) (§7.6),
 - the dead-client timeout (~10 s) (§7.5),
 - the lateness tolerance (60 s) (§8),
-- the server's live-tail retention (5 s) and the 256 kB start window on slow
-  links (§7.4 known transient).
+- the server's live-tail retention (5 s) and the 64 kB start window (§7.4;
+  changed from 256 kB on 2026-11-27 after the slow-link netem runs), and the
+  degraded-decision trend (50 ms over 0.5 s, §7.6).
 
 All of these live in `ss/cmd-tlm/telemetry/src/subscriber/tunables.rs`
 (including the 5 s decision wait, `DRAIN_DECISION_WAIT`). For tuning runs each

@@ -471,12 +471,206 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     - The fsync stall is a real database issue (never before tested with a full experiment's
       fields). **The user will take it on separately, next; it is not part of this project.**
       Write-up for that session: `cmd-tlm/telemetry/INGEST_SYNC_ISSUE.md`.
-  - **Next (resume here):** step 5 measurement scenarios in `ssdb-test/run.py`:
-    - idle and heavy-history-load latency and link fill per profile (direct first, then
-      `ssh -L`);
-    - localhost helper scripts, now in `cmd-tlm/ssdb-test/local/` (`localrun.sh`, `skew.sh`,
-      `diskcheck.sh`, `summ.py`; see its README), to fold into `run.py`;
-    - tell the user before any 30 min run.
+  - Committed: cmd-tlm `45dbe69`, kst-plot `3a09d13f` (user request).
+  - Step 5 scenarios in `ssdb-test/run.py`:
+    - `server up|down|status`: database + synth in the namespace, kept running between
+      scenarios. Default: heavy mix on disk, 1 h backfill, 8 noise bits, sync period 86400 s.
+      I chose that over the agreed 3600 s so that no hourly sync storm lands inside a run
+      (the intent of decision (b)).
+    - `latency [PROFILE …] [--via direct|ssh]`: per profile, iperf3 down, then idle latency
+      (light session, 60 s, from 5 s after the fill), then a heavy-session history load
+      (cold and warm on cases 1–3). It reports latency during and after the load, load time,
+      fill against iperf3 (whole load and steady state), samples/s against the in-process bench
+      on the same fields and span, q, degraded mode and the exact verify.
+    - `--via ssh`: an unprivileged sshd in the namespace (test keys in
+      `~/ssdb-phase8-results/sshd`) and `ssh -L` for the probe and iperf3.
+    - Probe: the `filled` event gives the stored samples loaded, the `start` event lists the
+      fields, and the final verify retries NaN-only failures for 30 s. NaN can be a re-read of
+      history evicted per §8, still being fetched again; wrong values count at once.
+    - Bench: `SSDB_BENCH_FIELDS=<file>` restricts it to the session's fields.
+  - Findings on the first runs (light server, tmpfs), each fixed:
+    - **Cache byte rate counted history (client).** After a fast load, H fell from 400 s to
+      170 s, the just-loaded history was evicted, and a re-read refetched 1.1 MB. **User
+      decision: live bytes only.** Spec §8 updated, plus test
+      `history_does_not_count_in_the_cache_byte_rate`.
+    - **R_h seed averaged into the first measurements (server).** On 0.3 Mbit/s, R_h was still
+      ≈ 200 kB/s 7 s into a load on a 35 kB/s link. Now the first measurement replaces the
+      seed. Treated as a bug: the spec says the seed only sizes chunks.
+    - **Slow-link start (user decision).** `W_START` went from 256 kB to 64 kB, and seeded
+      chunks are capped at W_START ÷ 8. The old rule queued ≈ 7 s, and one 83 kB receipt in a
+      0.5 s window read as 160 kB/s. Spec §7.4 and §14 updated.
+    - **Degraded decision on a draining queue (user decision).** Degrade only if q is above
+      LIVE_LIMIT and no longer falling: less than 50 ms over 0.5 s of fresh round trips,
+      within the existing 5 s cap.
+      - The user approved "fallen by less than ~10%". I used an absolute 50 ms per 0.5 s
+        (0.1 s/s) instead: a relative 10% would misread a 2.5 s backlog draining at 0.5 s/s,
+        i.e. live data at 50% of the link. **Tell the user.**
+      - Spec §7.6 updated, plus test `draining_live_backlog_is_not_overload`.
+    - **Refill request flood while degraded (client).** One request per degraded batch,
+      ~14/s (254 in 18 s). The client now sends no history requests while degraded; on
+      recovery, the gaps go out merged. Spec §7.6 updated (it already said "once the link has
+      room").
+    - Server test `history_waits_for_receipt_and_window_caps_unreceipted_bytes` now uses
+      `W_START_BYTES`. Flow trace: `database -v` logs `ssdb_flow` once per rate period.
+    - Result on slow-clean (light server, heavy session, 60 s window):
+      - before the fixes: entered degraded mode, 254 pending requests, filled in 20.6 s;
+      - after: never degraded, steady 0.26 Mbit/s (93% of iperf3), filled in 14.3 s,
+        q max ≈ 2 s during the start transient, idle p95 350 ms (target 400), 0 bad.
+    - Telemetry tests: 127 pass.
+  - User: the absolute 50 ms rule is fine. The 86400 s sync period causes no RAM pressure:
+    chunks reach the page cache at once, and the kernel writes back within 30 s.
+  - Heavy server (1402 fields, 1 h backfill, disk) run 1: **synth died after the backfill.**
+    The backfill loop fixed "now" at its start, so its 671 s became one 489 MB live write,
+    which the database refused ("Invalid size"). Fixed: the backfill chases the current time
+    to within 1 s. `run.py server up` now checks the synth is alive 5 s after ready, and
+    `latency` checks the server before each profile.
+  - Run 2: 1 h heavy loads (62M samples) never filled in 600 s. Profiled with `eu-stack`:
+    `ssdb-test/ptraceable.py` and an unstripped build in `target/prof`, because perf is not
+    allowed. Client fixes, all implementation (no spec change):
+    - **Quadratic cache inserts.** Each chunk's `preceding` sample lies inside the next,
+      older chunk, so nearly every chunk took the full-rebuild merge. Its exact-capacity
+      vectors then also made the next live append reallocate. Now one insert per field per
+      chunk (`apply_history_runs`, preceding included), merging only the overlap and
+      splicing it in.
+    - **Prepend and evict moved whole series.** `Series` columns are now a `Col` (Vec plus
+      head offset): prepends use front room (amortised), eviction is a head advance. Test
+      `column_prepends_appends_splices_and_drops_the_front`.
+    - **Reads did a binary search per output under the cache lock.** `read_vector` now
+      walks forward (8 linear steps, then a search).
+    - Probe: the final verify retries while anything is bad (up to 90 s) and counts only
+      the last attempt. A re-read of history evicted per §8 shows NaN, or a held value in a
+      gap not yet refetched (§5.3). The analysis stops at the final verify.
+    - 1 h heavy load on case1-veth, three runs: loaded in 5.7–8.3 s (7.5–10.9 Msamples/s),
+      latency during the load p95 0.44–0.72 s (target < 0.5), after the load p95
+      60–180 ms, 0 bad. Before: not filled after 600 s, latency 568 s.
+    - Bench, same 272 fields over 1 h: (A) decode + thin 24.7 Msamples/s, (B) full
+      single-thread history preparation 19.7. The limit is now the server's per-connection
+      history thread (5.6 s CPU for the load).
+    - **User decision: profile the server first, then decide** (options: parallel history
+      preparation, or judging against (B)). `run.py server up --profile` runs an unstripped
+      database `eu-stack` can sample.
+  - Server profile, 1 h heavy load (`eu-stack`, unstripped server via `run.py server up
+    --profile`):
+    - **Half the connection thread's time was clock reads.** `Chunk::first_timestamp` used
+      `unwrap_or(TimeStamp::now())`, which reads the clock on every call. This machine's
+      clocksource is **HPET** (slow `clock_gettime`), and the call sits on the range reader's
+      RAM-chunk lookups. Fixed with `unwrap_or_else`, plus the same pattern in
+      `diskstore.rs` (new-file timestamp) and `database.rs`. Load rate 7.5–10.9 →
+      15.2–17.3 Msamples/s.
+    - The rest is spread out: pread, thinning, codec, zstd, some Vec growth. No single hot
+      spot. During part of a load the server blocks in `send` because the client is
+      reading/processing at ~20–30 MB/s.
+  - More client fixes:
+    - `read_vector` steps grid times exactly (`grid::Times`, quotient and remainder) instead
+      of a u128 division per output. Test `times_iterator_matches_time`.
+    - The session thread yields the cache lock (`MutexGuard::bump`) after each field of a
+      history chunk, with its coverage added first.
+    - Probe `check_filled` reads 16 points per window plus a binary search, not whole windows.
+      It had stalled the probe's update for ~0.5 s each second on 1 h windows.
+  - 1 h heavy load on case1-veth now (several runs):
+    - loaded in 3.6–4.3 s, 14–17 Msamples/s: 57–70% of bench (A) 24.7, 72–88% of (B) 19.7;
+    - live latency during the load p95 0.46–1.03 s (only ~20 frames, so p95 ≈ the worst
+      stall); after the load p95 80–235 ms;
+    - 0 bad.
+    - Remaining stalls: live messages queue behind history chunks in the client's single
+      session thread, which processes history at about the rate the server sends it.
+  - Telemetry tests: 130 pass; telemetry_c 15 and ssdb-synth 3 pass.
+  - **User decision: live-first client queue.** The reader thread puts history chunks (and
+    errors for a request) on a bulk channel, and everything else on the live channel. The
+    session thread handles all queued live input, notifies, then takes at most one history
+    chunk.
+    - A chunk's new metadata is sent ahead of it on the live channel (ids are per connection,
+      and a later live batch may use one). Before taking a chunk, the session drains the live
+      channel: `select!` picks at random, and taking a chunk before its metadata silently
+      dropped that field's runs and left a gap that was never refetched (seen once, one field,
+      ~44 min). Unknown metadata ids are now logged as errors.
+    - Kst is notified after each round. Before, the session drained *everything* queued
+      (history included) before notifying.
+  - **Bug from the lock yield:** a reader calling `dirty_ranges` during the yield marked the
+    chunk's batch serial as seen, so later fields of the same chunk were never reported. Kst
+    would show a gap until Reload. Fixed: a new batch after each yield.
+  - Probe: each vector keeps its own copy of the window (`Mirror`), as Kst does: appended,
+    trimmed, patched from dirty ranges. Fill checks and verify check that copy. Re-reading the
+    cache had refetched history evicted by design (§8) and hidden the missed dirty ranges.
+  - 1 h heavy load on case1-veth, six runs: all filled, 0 bad; loaded in 3.9–4.5 s
+    (13.8–16.1 Msamples/s); latency during the load p95 389–759 ms (4 of 6 < 500); after the
+    load p95 74–232 ms.
+  - **Direct matrix** (`~/ssdb-phase8-results/latency-direct-20261127-173535/summary.md`). Idle
+    p95 meets target on all clean profiles: case1 221, case2 111, case3 182, case4 323,
+    slow-clean 347 ms.
+    - Bursty: nz-hotel idle p95 560 (370); starlink 304 (325); slow-bursty 573 (375).
+    - Loads (1 h window on fast links; 600 s on case 4, nz and starlink; 60 s on the slow
+      profiles; heavy session):
+      - case1 cold/warm 5.7/4.4 s, p95 during 663/447 ms;
+      - case2 6.2/4.8 s, p95 during 369/614 ms (68–73% of iperf3);
+      - case3 11.8/17.8 s, p95 during 567/671 ms;
+      - case4 55 s, 91% of iperf3 (94% steady), p95 during 650 ms (< 1 s ✓);
+      - nz-hotel 116 s, 51%, p95 767;
+      - starlink 91 s, 72%, p95 2.3 s (q max 4 s).
+    - **slow-clean / slow-bursty went degraded**, with "wrong" values = degraded ZOH not yet
+      refilled. Expected: the heavy session's live data (~0.27 Mbit/s) is about the whole
+      0.28 Mbit/s link. **Asked the user** which session to use for the slow-link load
+      judgement.
+    - Bench figures in that run are unreliable. Cold (A) 23.5 then (B) 35.3 in the same
+      process (B reads a warm cache); warm (A) 55.3 — not comparable with the earlier 24.7.
+      To fix: run (A) and (B) separately, each cold (caches dropped) and warm (second run).
+  - **Bug (client cache), found by case3 warm** (25M wrong values): history older than H is
+    handed over and evicted (§8). The next, older chunk's affected range ran to the next
+    cached sample, across the evicted range, so a re-read of its dirty range replaced the
+    consumer's correct copy with the chunk's last value held. Kst would show this too. It only
+    happens when the load is slower than eviction, hence case3, not case1. Fixed: a history
+    chunk's affected range stops at the first uncovered time after its end. Test
+    `history_dirty_range_stops_where_coverage_ends` (checked to fail without the fix).
+    case3 re-run: 0 bad cold and warm; load 11.7/16.9 s (42–60% of iperf3 95 Mbit/s, which is
+    noisy on this lossy profile: 40 earlier); p95 during the load 660/819 ms.
+  - Telemetry tests: 131 pass. `client::tests::connects_reads_history_and_live_…` failed once
+    in a full run and passed alone: watch for flakiness.
+  - **User decision: light session for the slow-link history load.** The heavy session on
+    slow links becomes a separate degraded-mode test (still to write). `run.py`:
+    `load_session()`; light session with a 600 s window on the 0.3 Mbit/s profiles.
+  - Bench methodology fixed: `SSDB_BENCH_PART=A|B`, each run cold (caches dropped) and then
+    warm. Same 272 fields over 1 h: cold (A) 22.4, (B) 23.6; warm (A) 53.8, (B) 34.4
+    Msamples/s. The lazy-clock fix helps the bench too. The client reaches 12–14 (26% of warm
+    (A), 54% of cold): its single session thread is the limit, ~2.5× below the server's (B).
+  - Run `latency-slowlight-181250`:
+    - slow-clean (light): idle p95 369 (400 ✓); load 67 s, not degraded, 87% of iperf3
+      (target 95), p95 during the load 1.28 s (start transient, q max 2.2 s); 0 bad.
+    - slow-bursty (light): idle p95 6.2 s (bursty loss on 0.3 Mbit/s: multi-second live
+      stalls, probably TCP RTOs; to look at); load 128 s, 49%; 0 bad.
+    - case1: p95 during the load 307/557 ms cold/warm; 0 bad.
+  - **User decision: finish the matrix first** (ssh, then the remaining step-5 scenarios), then
+    prioritise: client throughput (parallel decode) vs slow-link tuning.
+  - **`--via ssh` matrix** (`latency-ssh-20261127-182510`, `latency-ssh-slow-184632`). All 0 bad.
+    - Clean profiles like direct:
+      - idle p95: case1 190, case2 232, case3 162, case4 314, slow-clean 378 ms;
+      - load: case1 4.7 s (p95 during 544/582), case2 5.5–5.6 s (563/681), case3 8.9–17.9 s
+        (606/647), case4 56 s (807 ms, 90% of iperf3), slow-clean 67 s (1.25 s);
+      - iperf3 through the tunnel: 1742 / 191 / 76 / 2.8 Mbit/s; it failed on the 0.3 Mbit/s
+        profiles ("unable to receive results"; `run.py` now records that and continues).
+    - Bursty: nz-hotel idle p95 675, load 114 s; slow-bursty idle 518, load 128 s.
+    - **starlink via ssh: idle p95 25.7 s, during the load 116 s.** At 14 s nothing arrived
+      for > 5 s, the client declared the link dead (as designed, §10.1), and reconnecting
+      through the tunnel took ~25 s: every connection shares ssh's one TCP connection, which
+      was in RTO backoff.
+      - Likely cause in the test model: netem's Gilbert–Elliott bursts count packets, not
+        time. On a thin stream (~10 packets/s) a "5-packet" burst also eats the
+        retransmissions, and the RTO backoff passes 5 s. Real drops are time-based.
+      - `TCP_THIN_LINEAR_TIMEOUTS` exists on this kernel (socket option and sysctl).
+        Discussed with the user as a possible server-side mitigation (not inside ssh).
+  - **User decisions after the full summary (2026-11-27):**
+    - Latencies are well within usable; only load-time latency missed, and it is far better
+      than other datasources (no updates at all during a load). **§12.3 load-latency target
+      raised to p95 < 1 s on every case**, so cases 1–3 pass as measured. Latency fixes only
+      if easy and they don't cost throughput.
+    - **Focus: link use**, loading history as fast as possible.
+    - Agreed steps:
+      1. commit (after rebuilding the plugin and running its tests);
+      2. time-based bursty loss model, and test `TCP_THIN_LINEAR_TIMEOUTS`;
+      3. finish the step 5 scenarios;
+      4. client throughput (parallel decode).
+  - Kst plugin rebuilt against the new client: testdatavectorstreaming 9 and testssdbsource 5
+    pass.
+  - **Next (resume here):** step 2 (time-based bursts), then step 3, then step 4.
 
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:
