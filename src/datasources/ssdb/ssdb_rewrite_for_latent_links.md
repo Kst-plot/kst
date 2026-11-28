@@ -1114,8 +1114,9 @@ through history pulls, showing ZOH until it arrives.
   for irregular and duplicate timestamps, huge gaps, NaN and infinity, empty and
   single-sample blocks, and every native type.
 - **Thinning test:** for bursty fields (far faster than the `rate` hint),
-  resampled output from thinned data is identical to output from the full data,
-  including after late samples arrive.
+  resampled output from thinned data is identical to output from the full data.
+  (Each field arrives in time order, §5.3; fields that lag the others are
+  covered by the routine-lateness test, §12.4.)
 - **Boundary test:** samples placed exactly on grid points, decimation-block
   boundaries and history-chunk boundaries land in the interval that ends there
   (§5.3), with no duplicates or gaps.

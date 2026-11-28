@@ -1035,7 +1035,43 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     second (the first full read of 276 windows, up to 110 ms). Telemetry 135 pass. Not
     committed.
   - Not covered: repaint time (the log stops at Kst's read), timer mode.
-  - **Next (resume here):** Phase 8 steps 7–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
+- **Step 8, §12.2 coverage audit** (2026-11-28). Already covered: reference resampler,
+  chunk-boundary, resampling, back-fill, decimation, interval cache, frame-count rules, grid at
+  3 Hz and epoch scale, multi-consumer dirty ranges, codec fuzzing, boundary and virtual-field
+  tests. Gaps filled:
+  - metadata change: `history_across_metadata_changes_converts_each_side` (only gain/offset,
+    then only the rate hint; history carries each sample with its own metadata, converted on
+    both sides);
+  - wire volume: `live_mean_wire_volume_one_value_per_block_and_dropout` (one value per complete
+    block, none partial, no revisions; the last block before a dropout is sent when the field
+    resumes);
+  - subscriptions: `fixed_past_ranges_get_no_live_push`,
+    `count_from_end_load_does_not_fetch_what_scrolled_out`;
+  - two fixed-range skip vectors, same N, different phase (in `decimated_reads_match_reference`);
+  - thinning after late samples: **closed (user decision)**. Out-of-order samples within a
+    field can't happen (§5.3), and a lagging field still arrives in order, which
+    `live_thinning_is_lossless_on_the_grid` covers. Spec §12.2 reworded: the clause is gone, with
+    a pointer to the §12.4 routine-lateness test (unchanged; still to run with synth `--lag`;
+    the Phase 8 server so far has `lag_fraction` 0);
+  - compatibility and boxcar alignment, `ssdb-test/compat_boxcar.py` (`compat-*`): dirwriter
+    (old consumer protocol) runs unchanged against the new server; its 5 Hz field matches the
+    new path sample for sample (596/596). The SSDB 10-frame mean matches a Kst-style boxcar of
+    the dirfile on epoch-aligned blocks (59/59 exact; shifted one block: 0/59). **dirwriter
+    findings (user: dirwriter isn't closely tested):** medium fields are written as raw counts
+    (gain 0.01 not applied), and high-rate fields' samples are shifted within the frame (37 of
+    100 samples for 500 Hz, 75 of 200 for 1 kHz); corrected for that, 400/400 match. The probe's
+    own copy verified exactly against the synth (0 bad of 603k). Not chased.
+  - flightsim runs against the modified telemetry/database code and dirwriter reads its flight
+    database. Its "Duplicate config file all.compress" errors come from its config (the compress
+    code is unchanged from master).
+  - memory safety: valgrind on testdatavectorstreaming (one "conditional jump on uninitialised
+    value" with unsymbolised frames outside the test code, probably a system library),
+    testssdbsource (0 errors) and 90 s of the real Kst light session (0 errors). Miri: the 9
+    pure FFI tests pass (subscriber matrix buffers, consumer matrix results, error pointer); the
+    socket tests can't run under Miri, and valgrind covers those paths.
+  - Probe: `dump LABEL` command.
+  - Telemetry 139 pass (4 new tests, one extended). Not committed.
+  - **Next (resume here):** Phase 8 steps 9–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
     multi-session and multi-database runs, the 24 h soak on bee, `ssdb_rewrite_results.md`.
 
 ## Decisions (approved by the user, 2026-11-27)
