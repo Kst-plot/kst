@@ -15,7 +15,7 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | steps 1–9 done; 10–12 next, in a new session (see "Handoff") |
+| 8 | Test harness and acceptance | steps 1–9 done; 2026-11-29 bug fixes; 10–12 next (see "Handoff") |
 | 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
@@ -1090,13 +1090,47 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
   plan and its open questions; spec §12.6 records the dedicated client. The old-server worktree
   moved to `~/ssdb-phase8-store/old-583e9cd` (the scratchpad doesn't survive), and `faults.py`
   defaults to it.
-  - **Next (resume here):** read "Handoff for the rest of Phase 8" below, then follow the plan's
+  - (superseded by the 2026-11-29 entry) Next: read "Handoff for the rest of Phase 8" below, then follow the plan's
     "Order for the rest of Phase 8" (user decision, 2026-11-28): short tests that could change
     code first (routine lateness, memory budget), then the remaining measurements, step 12 and
     the kits, a 2–4 h shakedown soak, the 24 h soak on a frozen build, step 11, Phase 9. Ask the
     user step 10's open questions before the shakedown.
   - (older:) Phase 8 steps 10–11: Kst `SSDB_TIMING`, the §12.2 coverage audit,
     multi-session and multi-database runs, the 24 h soak on bee, `ssdb_rewrite_results.md`.
+
+- **2026-11-29: bugs from the user's manual testing (before resuming Phase 8).**
+  - **Frame-rate change stopped the vectors** (fixed, kst-plot `37a46dd0`). Changing the rate in
+    the configuration dialog restarted the client and dropped its consumers, but each
+    `DataVector` kept its consumer id: `DataVector::reset()` (from `resetDataSourceDependents`)
+    doesn't release it, so `syncConsumer()` saw an unchanged spec and never re-registered. The
+    vectors read NaN until their range changed (the user's "Back one screen" or a restart). Also:
+    the new client numbers consumer ids and serials from the start again (a stale id could match
+    another consumer; a stale serial hid dirty ranges), and samples per frame weren't recomputed.
+    Fix, in the plugin only (libkst API unchanged): the source hands Kst its own stable consumer
+    ids mapped to the client's (`Consumer::cid`); `startClient()` registers every consumer again
+    under the same ids; the serial Kst sees is `_serialBase` + the client's, kept increasing
+    across restarts; spf follows the new rate. New test `frameRateChangeKeepsVectorsLive`
+    (5 → 2.5 Hz: new spf, exact values, a decimated vector, live after the change); it fails on
+    the old code both ways (spf, and NaN with spf fixed). testssdbsource 6/6, testdatavectorstreaming
+    10/10. The user tested it in Kst.
+  - **Test pitfall:** fields are discovered when a source opens (spec §5.6), so a test that opens
+    a source while the synth is still creating its fields sees a short list. The new test waits
+    for the synth's `--ready-file`; the older `liveHistoryDecimationMatricesAndStatus` passes by
+    timing.
+  - **"Fields missing on bee" was not SSDB.** sc (gigabit-flightcode) never sent StatusTelem or
+    LisTelem until a mode change: its first sends fell inside two 1 s limits (sc's send timers
+    and `TelemeteredContributor`, which connects only on a `process` ≥ 1 s after creation), and
+    status isn't sent while tracking (by design). The laptop seemed fine only because
+    `--read-from-disk` served those fields from older runs (their newest data was a day old).
+    Fixed and committed by the user in gigabit-flightcode: startup sends with `reinit()`, NaN for
+    "no solution", status at every mode change. Lesson: an old store can hide a contributor that
+    has stopped writing; check the newest data, not just the field list.
+  - No §12.3 measurements this session (targets unchanged from the earlier entries).
+  - **Next (resume here):** read "Handoff for the rest of Phase 8" below, then follow the plan's
+    "Order for the rest of Phase 8": (1) routine lateness (synth `--lag-fraction 0.33`, 0.5–2 s;
+    back-fill exact, SSDB time per update < 10 ms) and the memory-budget run; (2) the remaining
+    measurements, step 12 and the kits; (3) a 2–4 h shakedown soak (ask step 10's open questions
+    first); (4) the 24 h soak on a frozen build; (5) step 11, then Phase 9.
 
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:
@@ -1136,7 +1170,8 @@ All reflected in the spec and plan:
 
 ### Where things stand
 - Branch `ssdb-server-claude` in both repos. Last commits: cmd-tlm `68f1bab`, kst-plot `28ac4b25`;
-  the handoff commit follows them. Commit only when the user asks.
+  the handoff commit follows them. 2026-11-29: kst-plot `37a46dd0` (frame-rate fix), then the
+  progress-log entry. Commit only when the user asks.
 - Phase 8 steps 1–9 are done (see the session log). Left, in the order set in the plan
   ("Order for the rest of Phase 8"): routine lateness and the memory-budget run; the remaining
   measurements, step 12 and the kits; a 2–4 h shakedown soak; the 24 h soak; step 11
@@ -1215,6 +1250,8 @@ All reflected in the spec and plan:
 - simple_logger writes to **stdout**; `RUST_LOG` module filters aren't parsed (use
   `--log-attempts`).
 - A field that stops writing never has its final decimated block pushed live (§5.4).
+- Fields are discovered when a source opens (§5.6): tests must wait for the synth's `--ready-file`.
+  A `--read-from-disk` store keeps serving fields a contributor no longer writes.
 - Headless Kst: after `UpdateManager::doUpdates`, call `viewItemUpdateFinished()`.
 - dirwriter (not closely tested, per the user) writes medium fields as raw counts and shifts
   high-rate samples within the frame; don't use it as an oracle for those.
