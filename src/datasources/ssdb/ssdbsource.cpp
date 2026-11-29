@@ -422,7 +422,7 @@ void SsdbSource::timingUpdateStart(qint64 wallNs) {
     QJsonObject o{{"src", _address}, {"t", double(_tWall) / 1e9}, {"fc", double(_frameCount)},
                   {"new", double(_tNew)}, {"ssdb_ms", double(_tNs) / 1e6},
                   {"upd_ms", double(_tUpdNs) / 1e6}, {"max_ms", double(_tMaxNs) / 1e6},
-                  {"calls", _tCalls}, {"consumers", int(_consumers.size())}};
+                  {"calls", _tCalls}, {"dirty_ranges", double(_tDirty)}, {"consumers", int(_consumers.size())}};
     QJsonObject by;
     for (int k = 0; k < T_N; ++k) {
       if (_tBy[k].calls) by[timingNames[k]] = QJsonArray{_tBy[k].calls, double(_tBy[k].ns) / 1e6};
@@ -438,6 +438,7 @@ void SsdbSource::timingUpdateStart(qint64 wallNs) {
   _tWall = wallNs;
   _tNs = _tMaxNs = _tUpdNs = 0;
   _tCalls = 0;
+  _tDirty = 0;
   for (auto &b : _tBy) b = {};
   _tNew = 0;
   _tLatNewest = _tLatOldest = -1;
@@ -905,6 +906,7 @@ QList<QPair<qint64, qint64>> SsdbSource::dirtyFrameRanges(qint64 id, quint64 sin
   uint64_t s = clientSince;
   if (ssdb_dirty_ranges(_client, c, clientSince, ranges, 64, &n, &s) != SSDB_OK) return out;
   for (size_t i = 0; i < n; ++i) out << qMakePair(qint64(ranges[i].first), qint64(ranges[i].last));
+  if (_timing) _tDirty += qint64(n);
   if (serialOut) *serialOut = _serialBase + s;
   return out;
 }

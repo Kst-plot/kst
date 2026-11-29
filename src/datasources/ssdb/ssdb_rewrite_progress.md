@@ -15,7 +15,7 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | steps 1–9 done; 2026-11-29 bug fixes; 10–12 next (see "Handoff") |
+| 8 | Test harness and acceptance | steps 1–9 done; order items 1–2 done 2026-11-29 (questions answered; four 30 Hz Kst runs left); soak.py written, untested; shakedown and 24 h soak next |
 | 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
@@ -1126,11 +1126,215 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     "no solution", status at every mode change. Lesson: an old store can hide a contributor that
     has stopped writing; check the newest data, not just the field list.
   - No §12.3 measurements this session (targets unchanged from the earlier entries).
-  - **Next (resume here):** read "Handoff for the rest of Phase 8" below, then follow the plan's
+  - (superseded by the next entry) Next: read "Handoff for the rest of Phase 8" below, then follow the plan's
     "Order for the rest of Phase 8": (1) routine lateness (synth `--lag-fraction 0.33`, 0.5–2 s;
     back-fill exact, SSDB time per update < 10 ms) and the memory-budget run; (2) the remaining
     measurements, step 12 and the kits; (3) a 2–4 h shakedown soak (ask step 10's open questions
     first); (4) the 24 h soak on a frozen build; (5) step 11, then Phase 9.
+
+- **2026-11-29 (night, user away): Phase 8 order items 1 and 2.** Results in
+  `~/ssdb-phase8-results/` (`lateness-*`, `measure-*`, `kst-seq-20261128-221410`). Server: heavy
+  mix on disk, 1 h backfill, `--synth-args '--lag-fraction 0.33 --lag-ms 500 --lag-max-ms 2000'`
+  (459 of 1402 fields late by 0.5–2 s). Nothing committed.
+  - **Instrumentation (no behaviour change):** client `Status` now has `cache_bytes` (in use,
+    allocated), `live_window` (H) and `cache_byte_rate`; the probe logs them (`cache_b`,
+    `cache_alloc_b`, `h_s`, `cache_bps`), plus dirty ranges per metrics period split by late and
+    on-time fields (`dirty_n`, `dirty_depth`), `--trace-dirty LABEL`, and `lag_ms` in `sub`
+    events. The plugin's `SSDB_TIMING` record counts the dirty ranges handed to Kst
+    (`dirty_ranges`). `run.py server up --synth-args`.
+  - **Routine lateness (§12.4): pass.** `ssdb-test/lateness.py late`: a heavy probe (276
+    vectors, ~⅓ late) with 11 exact verifies, all 0 bad (5.1 M values), 0 dropped as too late,
+    0 out of order; the real Kst heavy session alongside: SSDB time per update p50 2.5 ms, p95
+    2.96–3.09 ms, max 3.9 ms after the first second (the first two updates, registration and the
+    first full read, 55–73 ms), with ≈272 dirty ranges per update. Run before and after the
+    eviction fix below, same figures.
+    - Where the dirty ranges come from (`--trace-dirty`): on-time 5 Hz fields get one range per
+      update, `[fc−1, fc−1]`, the frame being exposed in that same update (a redundant re-read,
+      ~0.8 ms of the 3 ms; it explains `read_vector` ≈ 2 × 276 per update, as in step 7 without
+      lag). 500 Hz / 1 kHz fields get `[fc−2, fc−1]`: the newest frame's samples are often still
+      in transit when it is exposed (first read: up to ~13 samples wrong at its tail, and the
+      whole frame in ~13% of updates), held values until the next update patches them. This is
+      §5.3's "live edge, data still in transit: ZOH, revised by back-fill", so by design. Late
+      fields' ranges start ~12 frames back (2 s lag).
+  - **Memory budget (§8, §12.3): failed, fixed, pass.** `lateness.py budget`: heavy probes,
+    3000-frame window, budgets 64 MB (binds H: 243 s) and 4 MB (H at the 60 s floor). H was
+    right, but the cache stayed far above max(budget, 60 s × byte rate): eviction ran only now
+    and then (4 MB budget: 157 MB held for 30 s after the load, then a sawtooth up to 3× the
+    bound). Cause: `Cache::evict` required every consumer of a series to have read the latest
+    batch (`last_serial >= serial`), and live batches arrive faster than Kst updates. Also the
+    columns never gave memory back (458 MB allocated for 16–50 MB in use).
+    - Fix (cmd-tlm `client/cache.rs`): a consumer blocks eviction only while it has an unread
+      dirty entry that reaches the evicted part (the frame before the entry's first starts before
+      the cut); `Col::drain_front` compacts once the dead front is at least the data (≥ 4096
+      items) and shrinks capacity above 2× the data. Test
+      `eviction_waits_only_for_unread_changes_it_would_drop` (fails on the old rule).
+    - After: 64 MB → cache 63.7–64.3 MiB (bound 64.0; the overshoot is ≤ 1 s of live data between
+      the once-a-second evictions, 0.4%), allocated 112–220 MiB; 4 MB → 15.7 MiB (bound 15.8),
+      allocated 28–67 MiB. Both exact (10.2 M values each). Probe RSS 180–290 MB (includes its
+      own copies of the vectors).
+  - **Subscription change → live data (§12.3): pass on case 1 and 3; case 4 open.**
+    `ssdb-test/measure.py sub` (light probe; `add` of 5 Hz, 500 Hz, 1 kHz fields and ten-frame
+    means; time to the newest frame that should be final shown exactly, at its first sample, the
+    field's lag back for late fields):
+    - case1-veth 85–99 ms, case3-uoft 82–99 ms (targets 250 / 270 ms);
+    - case4-clean (RTT 300 ms): probe at 5 Hz, 5 Hz fields 400–489 ms but 500 Hz / 1 kHz fields
+      mostly 601 ms (target 551); probe at 30 Hz (target 384 ms): 5 Hz fields 329–336 ms, 500 Hz
+      / 1 kHz 436–503 ms. A field with several samples per frame waits up to one frame period
+      longer: the subscribe reply carries only the latest sample, and the newest frame's first
+      sample comes from history or the next frame's live data. **Question for the user** below.
+    - The first version of the criterion (the vector's very last output exact) never passed for
+      those fields (the newest frame's tail is in transit) and measured lagged fields by luck;
+      replaced.
+  - **Opening the 276-field session (§12.3): pass.** `measure.py open` (heavy, 2900-frame
+    window): connected 0.11–0.7 s; first live frame shown 0.21 s on case 1 and 3 (the 200 ms
+    update period dominates), 1.52 s = 5 RTTs on case4-clean; filled in 2.1 s (case 1), 3.3 s
+    (case 3), 52 s at 2.72 Mbit/s (case 4, link-limited); all exact (9.9 M values).
+  - **Wire bytes per sample (§12.3, recorded):** `measure.py wire`, noise-bits 8, clean path:
+    | type | live B/sample | history B/sample |
+    |---|---|---|
+    | 5 Hz f64 (100 fields) | 7.93 | 2.38 |
+    | 500 Hz u16 (24) | 2.00 | 2.10 |
+    | 1 kHz f32 (6) | 2.04–2.21 | 1.70 |
+    | 8×8 u16 matrix (2) | 52.5 per matrix | ≈ 25 per matrix |
+    Live includes framing and heartbeats (a 5 Hz field sends ~1 sample per batch, so the
+    per-field header dominates). History is net of the handshake and field list (57.7 kB for
+    1402 fields, measured; idle traffic ≈ 230 B/s).
+  - **Disk-limited server doesn't inflate the window (§12.4): scripted, pass.** In the flow
+    simulator (`server/flow.rs`, `simulate_full` with a history read rate): 200 Mbit/s LAN, 6 ms
+    RTT, history read at 2 MB/s → W within ±50% of 2 MB/s × (RTT + Q_ALLOW) ≈ 1 MB (link-limited
+    on the same link: > 4 MB). Test `disk_limited_server_does_not_inflate_the_window`. Not run
+    against a real slow disk (no way to throttle reads without root).
+  - **`steps` scenario rerun (step 12): pass.** 0 bad of 61.8 M; per phase 91–96% of the netem
+    rate; live latency p95 841–1163 ms (max 1.62 s) against the 1.2 s target; no overload
+    warning, no disconnects.
+  - **Kst update modes (update-mode test):** `kst_timing.py --update-type timer|file` writes a
+    vectors-only session file (the command line always gives file mode). Timer and file mode at
+    200 ms (= the 5 Hz frame period): 5.0 updates/s, frames per update 0/1/2 (98% one), SSDB
+    time p95 3.0 ms, exposure p95 215 ms. Pass for "update rate equal to the frame rate".
+  - **Found: Kst's update-period setting never takes effect when read from its config file
+    (pre-existing Kst bug, not SSDB).** Qt's INI format writes the group `general` as
+    `[%General]` and reads that back as `General`; Kst reads `general/minimumupdateperiod`
+    (case-sensitive), so after a restart every `general/*` setting falls back to its default
+    (checked with a 10-line Qt program; the user's own `~/.config/kst/application.conf` has
+    `minimumupdateperiod=10` under `[%General]`, which Kst ignores). **So every "33 ms / 30 Hz"
+    Kst run in this project (step 7, step 9, and tonight's) actually ran at 200 ms.** The probe's
+    30 Hz runs are unaffected. The §12.3 "file mode at a 30 Hz Kst update rate" with the real
+    Kst is therefore still unmeasured; it needs this fixed (or a way to set the period) first.
+  - **Heavy loads on the netem profiles, real Kst at 200 ms (meant as 30 Hz, see above):**
+    case3-uoft 2900-frame load: SSDB time p95 18.4 ms during the 3 s load (11 of 74 updates
+    over 10 ms, up to 30 ms), 3.2 ms after; case4-clean (52 s load): p95 5.2 ms, 8 of 330 over
+    10 ms (10–19 ms), 3.3 ms after. Two causes besides the first update: `read_vector` time
+    proportional to the history handed over in that update, and `dirty_ranges` calls taking
+    9–16 ms for 276 (normally 1–2 ms), probably the GUI thread waiting on the cache lock while
+    the connection thread inserts a large chunk. Exposure delay during the case-4 load p95
+    829 ms. **Question for the user** below.
+  - **Step 12, old regression tests:** `tests/regressions/testwizardssdb.cpp` revived as
+    `tests/core/testwizardssdb.cpp` (in CMake): refused and silent endpoints, edit-away and
+    Cancel, late replies after Cancel and an empty database now run against the real database
+    on an empty store behind a forwarding proxy (no protocol fixture). 7 pass. The wizard's probe
+    and the adopted source connect once each (the prepared state carries the field list, not
+    the connection). `legacyDialogsSafelyRejectFailedLoads` is skipped: the matrix / scalar /
+    string dialogs now accept an unreachable SSDB address (the rewritten plugin creates it
+    disconnected and retrying, §9 item 6) where the old test expected rejection. **Question for
+    the user** below. `testdatasourcepreparation` (8) and `testmatrixframecount` (6), which need
+    no plugin, also build and pass from `tests/core`. `testssdbmatrix` (old adapter internals
+    through a stub of the old C API) is not ported: its cases (failed opening, empty database,
+    cancellation, matrices) are covered by `testssdbsource` and the wizard test.
+  - **Kits (step 10):** `src/datasources/ssdb/test-kit/`: `README.md` (logs to capture),
+    `server.sh` (database + synth: mixes, backfill, lateness, sync period; tested here with a
+    probe verify: 0 bad), `make_session.py` (session with three plots and a label showing STATUS,
+    CONNECTED and the link scalars; loads and renders with `kst --png`; names need Kst's `\_`
+    escaping, and hand-written plot XML fails to load, so it uses Kst's own plot block),
+    `checklist-remote.md`, `checklist-interactive.md`.
+  - Tests: telemetry 141 (2 ignored), telemetry_c 15, ssdb-synth 3; Kst testdatavectorstreaming 10,
+    testssdbsource 6, testwizardssdb 7 (+1 skipped), testdatasourcepreparation 8,
+    testmatrixframecount 6.
+  - The test server was stopped at the end (`run.py server down`); the heavy store (3 GB) is
+    in `~/ssdb-phase8-store/server-heavy`.
+  - **Questions for the user (nothing changed for these):**
+    1. Subscription latency on case 4 for fields with several samples per frame: up to one frame
+       period over the §12.3 target (436–503 ms vs 384 at 30 Hz; 601 vs 551 at 5 Hz). Accept,
+       widen the target to "+ one frame period for spf > 1", or change the subscribe reply?
+    2. Kst's `general/*` settings bug: fix it in Kst (e.g. read both `general/` and `General/`,
+       or rename the group), or leave it out of this project? The 30 Hz real-Kst measurement
+       waits on it.
+    3. SSDB time per update during heavy loads: 10–30 ms in a few percent of updates (history
+       copies, and probably cache-lock waits). Accept for loads, or look at finer locking /
+       capping the history handed over per update?
+    4. Legacy matrix / scalar / string dialogs with an unreachable SSDB address: accept it as a
+       disconnected source (current), or reject like the wizard (old behaviour)?
+  - **Next (resume here):** the user's answers to the four questions; then the 30 Hz real-Kst
+    run if question 2 is fixed; then order item 3: step 10's open questions to the user (code to
+    bee and the client computer, disk on bee, restart period, fsync spikes), `soak.py`, and the
+    2–4 h shakedown soak. *(Superseded by the next entry.)*
+- **2026-11-29 (day): the user's answers; Kst settings fix; legacy dialogs; `soak.py` started.**
+  Paused at the user's request (offline until Monday).
+  - **Answers:** (1) case-4 subscription latency for spf > 1 fields: **accepted**. (2) Kst's
+    `general/*` settings bug: **fix it** (done, below). (3) SSDB time 10–30 ms during heavy
+    loads: **acceptable during loads**. (4) Legacy dialogs: **reject** an unreachable SSDB
+    address (done, below). Step 10: code to bee and the client computer by **rsync of the
+    working trees**; **heavy mix for the shakedown**, the 24 h mix after checking bee's disk;
+    database restart **about every 3 h** (TERM / kill -9 alternately); fsync-stall spikes
+    **reported, not failed** (recorded in the plan, step 10).
+  - **Kst settings fix** (`src/libkstapp/applicationsettings.cpp`): the settings now live in the
+    group `application`; reads fall back to `General/…` (what Qt returns for an old `[%General]`
+    file) and `general/…` (non-INI backends), so existing settings carry over (the user's 10 ms
+    update period now takes effect). Also fixed: the reference view size and minimum font size
+    were saved under `general` but read from `fonts` (old `fonts/` values still read). A
+    hand-written `[general]` group is Qt's top-level group, so `kst_timing.py` now writes
+    `[application]`. New test `tests/core/testapplicationsettings` (old file read, new values
+    saved under `application`).
+  - **Tests wrote to the user's own Kst config (found and fixed):** `testssdbsource`
+    (`QTEST_MAIN`) and `testwizardssdb` (INI path only, but Kst uses the native format) used
+    `~/.config/kst/`. Both now set `XDG_CONFIG_HOME` and the native/INI paths to a temporary
+    directory; the new settings test checks its file is in the temporary directory before
+    running. `application.conf` was never written (checked by mtime). **`~/.config/kst/data.conf`
+    `[SSDB]` holds ~40 leftover test entries** (`127.0.0.1%3APORT\fields=@Invalid()`,
+    `localhost%3APORT\fields=…slow_0000…`, random ports) from earlier test runs: harmless, not
+    deleted; ask the user before cleaning.
+  - **Legacy dialogs reject an unreachable SSDB address:** new `src/libkstapp/dialogsourceloader.
+    {h,cpp}` loads a dialog's source by the wizard's rule (a source already in the store is
+    reused; a new source of a preparation plugin must prepare, so a refused or silent SSDB
+    address is rejected; other sources as before; only the latest request answered). Used by
+    the vector, matrix, scalar and string dialogs (vector included for consistency; editing an
+    object whose source is loaded but disconnected still works, by reuse). Not changed: the
+    change-file and bad-data-source dialogs (still the old path). `legacyDialogsSafelyReject
+    FailedLoads` un-skipped (now covers the vector dialog too); new `legacyDialogsAccept
+    ReachableDatabase` (prepare, then reuse). testwizardssdb 9 pass; all 6 ctest suites pass.
+  - **30 Hz real-Kst runs (now really 33 ms), `kst30-20261129-150241`, partly done:** light,
+    command line: 27.3 updates/s, SSDB ms p50 0.07 / p95 0.13 / max 2.8, exposure p95 56 ms.
+    Heavy (276 curves), command line: 9.6 updates/s (Kst's own drawing of 276 curves limits
+    the rate, not SSDB), SSDB ms p50 1.9 / p95 3.5, 3 of 95 load updates over 10 ms (max 38.5,
+    first second), exposure p95 126 ms. **Stopped at the pause:** heavy from a session file
+    (file and timer mode) and the case3-uoft / case4-clean heavy loads at 33 ms are still to
+    run: `sh` the script `kst_seq3.sh` (copy below) with the heavy server up.
+  - **`ssdb-test/soak.py` written, not yet run** (compiles only). `--server local` (the
+    `run.py server`) or `--server USER@HOST` (bee: `server.sh` over ssh; the manifest is fetched
+    with scp). Probe A heavy direct, 1 h window, verify every 5 min; probe B light via autossh
+    (`-M 0`, ServerAlive 5 s × 3) on local port 47201; Kst offscreen heavy (3000 frames,
+    200 ms, private config kept across restarts, SSDB_TIMING appended). Faults in rotation
+    every `--fault-every-min` (20): sleep, reload, tunnel (ssh child of autossh killed), Kst
+    restart; database restarts at `--db-first-h` (1) then every `--db-every-h` (3), TERM / kill
+    -9 alternately, lost span [stop − lag − 2 s, stop + 1 s] excluded in every probe. RSS each
+    minute (local /proc; `server.sh rss` remotely); summary.json/md with memory first/last
+    half hour after warm-up and trend, verifies, latency and spikes (reported), per-fault
+    recovery against §10.2 times, deaths. For the shakedown: `--hours 3 --db-every-h 1.5`
+    gives restarts at 1 h (TERM) and 2.5 h (kill -9).
+  - **`test-kit/server.sh`:** new `restart-db [-k] [-w S]` (database only, same arguments, kept
+    in STORE/db.args; prints stop/exit/start ns as JSON) and `rss` (one JSON line). Syntax
+    checked only, not yet run.
+  - `kst_timing.py`: `source_args(…, host=)` for a remote server.
+  - **Next (resume here):** (1) a short local `soak.py --server local --hours 0.5
+    --fault-every-min 4 --db-first-h 0.25` to debug it (server `run.py server up --mix heavy
+    --synth-args '--lag-fraction 0.33 --lag-ms 500 --lag-max-ms 2000'`); test `server.sh
+    restart-db`/`rss` on a local store; (2) finish the 30 Hz Kst runs (`kst_seq3.sh` items 3–6);
+    (3) rsync to bee, `server.sh start -m heavy -l`, the 2–4 h shakedown from the laptop at a
+    time that suits the user (tell the user when it starts and stops). Nothing committed.
+  - `kst_seq3.sh` (was in the session scratchpad): six `kst_timing.py` runs, all
+    `--update-ms 33 --load-s 10 --seconds 90` unless stated: light w1500; heavy w1500; heavy
+    w1500 `--update-type file`; heavy w1500 `--update-type timer`; heavy w2900 `--profile
+    case3-uoft --seconds 120 --load-s 15`; heavy w2900 `--profile case4-clean --seconds 150
+    --load-s 70`.
 
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:
@@ -1259,10 +1463,12 @@ All reflected in the spec and plan:
   `countLines.py`, `devel-docs/*` (2 files), `sample_data/gyrodata.dat`, `src/datasources/ssdb_old/`.
   cmd-tlm: `commands_lib/cmdlist1.json`, `ssdb-test/__pycache__/`.
 
-### Open items (step 12)
-- Revive the old SSDB regression tests against a C API stub.
-- Script the §12.4 "disk-limited server doesn't inflate the window" check.
-- Kst timer mode in the update-mode test.
-- Rerun the `steps` scenario after the mean-series dirty-range exemption.
+### Open items
+- Step 12 items done on 2026-11-29 (regression tests revived in `tests/core`, disk-limited
+  check in the flow simulator, timer mode, `steps` rerun). See that entry's four questions.
+- The 30 Hz real-Kst update-mode run (blocked on Kst's `general/*` settings bug, question 2).
 - valgrind's one unsymbolised "uninitialised value" in `testdatavectorstreaming` (probably a
   system library; not traced).
+- New tools since this handoff: `ssdb-test/lateness.py` (late, budget), `ssdb-test/measure.py`
+  (sub, open, wire), `kst_timing.py --update-type timer|file`, the kits in
+  `src/datasources/ssdb/test-kit/`.

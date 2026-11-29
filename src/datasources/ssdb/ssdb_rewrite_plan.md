@@ -373,6 +373,10 @@ because any code change invalidates it and it should run once, on a frozen build
      at a time that suits the user, or from the dedicated client computer once it is ready.
   4. Freeze the code; the **24 h soak** from the dedicated client computer.
   5. Step 11 (`ssdb_rewrite_results.md`), then Phase 9.
+  Status 2026-11-29: items 1 and 2 done (progress log, 2026-11-29 night entry) except the 30 Hz
+  Kst runs on session files and netem (day entry); questions answered; `soak.py` written, not
+  yet run. Was: items 1 and 2 done, with four
+  questions for the user; item 3 next.
 The user is setting up the dedicated client computer meanwhile.
 
 10. **24 h soak over the internet** (spec §12.4, §12.6), plus the routine-lateness test, the manual
@@ -400,10 +404,11 @@ The user is setting up the dedicated client computer meanwhile.
     - **Pass:** RSS flat after warm-up (hour 2 vs hour 24 within ~±10%, no trend); 0 wrong values
       outside the lost spans in every verify; each fault recovered within the §10.2 times; no
       crash; late providers' data correct after back-fill.
-    - **Open questions for the user:** how the code gets to bee and to the client computer (rsync
-      of the working tree, or a pushed branch); disk on bee (the heavy mix stores ≈ 0.3 MB/s, ≈
-      26 GB a day: confirm the space or use a lighter mix); how often to restart the database
-      (≈ every 3 h proposed); whether fsync-stall latency spikes are reported rather than failed.
+    - **Decided (user, 2026-11-29):** the code goes to bee and the client computer by rsync of
+      the working trees (no commit needed; the 24 h soak's frozen build is an rsync snapshot);
+      heavy mix for the 2–4 h shakedown, the 24 h mix decided after checking bee's disk; the
+      database restarted about every 3 h (SIGTERM and `kill -9` alternately); fsync-stall
+      latency spikes reported (time and size), not failed.
     - Write `ssdb-test/soak.py` (orchestrator; reuse `faults.py` helpers and the probe's
       `exclude`/`dump` commands) with a summary at the end.
 11. `ssdb_rewrite_results.md` against §12.3; progress log. Any change to a default or design rule

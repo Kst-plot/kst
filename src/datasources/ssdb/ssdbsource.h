@@ -157,6 +157,7 @@ class SsdbSource : public Kst::DataSource {
     qint64 _tMaxNs = 0;      // the longest single call
     qint64 _tUpdNs = 0;      // of which internalDataSourceUpdate()
     int _tCalls = 0;
+    qint64 _tDirty = 0;      // dirty ranges handed to Kst in that update
     int _tDepth = 0;
     enum { T_internalDataSourceUpdate, T_registerVectorConsumer, T_registerMatrixConsumer, T_unregisterConsumer,
            T_dirtyFrameRanges, T_readDecimated, T_readVector, T_readMatrix, T_N };
