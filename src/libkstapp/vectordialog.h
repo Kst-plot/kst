@@ -26,6 +26,8 @@
 
 namespace Kst {
 
+class DialogSourceLoader;
+
 class ObjectStore;
 
 class VectorTab : public DataTab, Ui::VectorTab {
@@ -86,7 +88,7 @@ class VectorTab : public DataTab, Ui::VectorTab {
     void generateClicked();
     void fileNameChanged(const QString &file);
     void showConfigWidget();
-    void sourceValid(QString filename, int requestID);
+    void sourceLoaded(Kst::DataSourcePtr source);
     void updateTypeActivated(int);
     void clearIndexList();
 
@@ -95,7 +97,7 @@ class VectorTab : public DataTab, Ui::VectorTab {
     ObjectStore *_store;
     DataSourcePtr _dataSource;
     QString _initField;
-    int _requestID;
+    DialogSourceLoader *_loader;
     void updateUpdateBox();
     bool _valid;
 };

@@ -25,6 +25,8 @@
 
 namespace Kst {
 
+class DialogSourceLoader;
+
 class ScalarTab : public DataTab, Ui::ScalarTab {
   Q_OBJECT
   public:
@@ -68,14 +70,14 @@ class ScalarTab : public DataTab, Ui::ScalarTab {
     void entryChanged();
     void fileNameChanged(const QString &file);
     void showConfigWidget();
-    void sourceValid(QString filename, int requestID);
+    void sourceLoaded(Kst::DataSourcePtr source);
 
   private:
     void updateDataSource();
     ScalarMode _mode;
     ObjectStore *_store;
     DataSourcePtr _dataSource;
-    int _requestID;
+    DialogSourceLoader *_loader;
     QString _current_field;
     QString _current_rvfield;
 };

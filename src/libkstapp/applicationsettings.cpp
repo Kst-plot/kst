@@ -26,6 +26,31 @@
 
 namespace Kst {
 
+// These settings used to live in a group called "general". Qt's INI format reserves that name:
+// it saves the group as [%General] and reads it back as "General", so "general/..." was never
+// found again and every setting in it (the minimum update period among them) silently reverted
+// to its default. They now live in "application"; values saved the old way are still read.
+// The reference view size and minimum font size were saved under "general" but read from
+// "fonts"; both of those are read too.
+static QString appKey(const char *key) {
+  return QString("application/") + key;
+}
+
+static QVariant appValue(QSettings &settings, const char *key, const QVariant &def,
+                         const char *oldGroup = 0) {
+  QStringList keys;
+  keys << appKey(key) << QString("General/") + key << QString("general/") + key;
+  if (oldGroup) {
+    keys << QString(oldGroup) + '/' + key;
+  }
+  Q_FOREACH(const QString &k, keys) {
+    if (settings.contains(k)) {
+      return settings.value(k);
+    }
+  }
+  return def;
+}
+
 
 static ApplicationSettings *settings_self = 0;
 void ApplicationSettings::cleanup() {
@@ -60,16 +85,16 @@ ApplicationSettings::~ApplicationSettings() {
 }
 
 void ApplicationSettings::_readFromQSettings() {
-  _transparentDrag = _settings.value("general/transparentdrag", false).toBool();
-  _useRaster = _settings.value("general/raster", false).toBool();
+  _transparentDrag = appValue(_settings, "transparentdrag", false).toBool();
+  _useRaster = appValue(_settings, "raster", false).toBool();
 
-  _maxUpdate = _settings.value("general/minimumupdateperiod", QVariant(200)).toInt();
+  _maxUpdate = appValue(_settings, "minimumupdateperiod", QVariant(200)).toInt();
 
   _showGrid = _settings.value("grid/showgrid", QVariant(false)).toBool();
   _snapToGrid = _settings.value("grid/snaptogrid", QVariant(false)).toBool();
   _gridHorSpacing = _settings.value("grid/horizontalspacing", 20.0).toDouble();
   _gridVerSpacing = _settings.value("grid/verticalspacing", 20.0).toDouble();
-  _antialiasPlots = _settings.value("general/antialiasplots", QVariant(true)).toBool();
+  _antialiasPlots = appValue(_settings, "antialiasplots", QVariant(true)).toBool();
 
   Qt::BrushStyle style = (Qt::BrushStyle)_settings.value("fill/style", "0").toInt();
   if (style < Qt::LinearGradientPattern) {
@@ -88,9 +113,9 @@ void ApplicationSettings::_readFromQSettings() {
     _backgroundBrush = QBrush(gradient);
   }
 
-  _refViewWidth = _settings.value("fonts/referenceviewwidth", QVariant(A4Width)).toDouble();
-  _refViewHeight = _settings.value("fonts/referenceviewheight", QVariant(A4Height)).toDouble();
-  _minFontSize = _settings.value("fonts/minimumfontsize", QVariant(4.0)).toDouble();
+  _refViewWidth = appValue(_settings, "referenceviewwidth", QVariant(A4Width), "fonts").toDouble();
+  _refViewHeight = appValue(_settings, "referenceviewheight", QVariant(A4Height), "fonts").toDouble();
+  _minFontSize = appValue(_settings, "minimumfontsize", QVariant(4.0), "fonts").toDouble();
 
   _layoutMargins.setHeight(_settings.value("layout/marginheight", QVariant(3.0)).toDouble());
   _layoutMargins.setWidth(_settings.value("layout/marginwidth", QVariant(3.0)).toDouble());
@@ -104,7 +129,7 @@ bool ApplicationSettings::transparentDrag() const {
 
 void ApplicationSettings::setTransparentDrag(bool transparent_drag) {
   _transparentDrag = transparent_drag;
-  _settings.setValue("general/transparentdrag",transparent_drag);
+  _settings.setValue(appKey("transparentdrag"),transparent_drag);
   emit modified();
 }
 
@@ -115,7 +140,7 @@ bool ApplicationSettings::useRaster() const {
 
 void ApplicationSettings::setUseRaster(bool val) {
   _useRaster = val;
-  _settings.setValue("general/raster", _useRaster);
+  _settings.setValue(appKey("raster"), _useRaster);
   emit modified();
 }
 
@@ -136,7 +161,7 @@ qreal ApplicationSettings::referenceViewWidthCM() const {
 
 void ApplicationSettings::setReferenceViewWidthCM(const qreal width) {
   _refViewWidth = width;
-  _settings.setValue("general/referenceviewwidth", width);
+  _settings.setValue(appKey("referenceviewwidth"), width);
   emit modified();
 }
 
@@ -157,7 +182,7 @@ qreal ApplicationSettings::referenceViewHeightCM() const {
 
 void ApplicationSettings::setReferenceViewHeightCM(const qreal height) {
   _refViewHeight = height;
-  _settings.setValue("general/referenceviewheight", height);
+  _settings.setValue(appKey("referenceviewheight"), height);
   emit modified();
 }
 
@@ -168,7 +193,7 @@ qreal ApplicationSettings::minimumFontSize() const {
 
 void ApplicationSettings::setMinimumFontSize(qreal points) {
   _minFontSize = points;
-  _settings.setValue("general/minimumfontsize", points);
+  _settings.setValue(appKey("minimumfontsize"), points);
   emit modified();
 }
 
@@ -180,7 +205,7 @@ int ApplicationSettings::minimumUpdatePeriod() const {
 
 void ApplicationSettings::setMinimumUpdatePeriod(const int period) {
   _maxUpdate = period;
-  _settings.setValue("general/minimumupdateperiod", period);
+  _settings.setValue(appKey("minimumupdateperiod"), period);
 
   UpdateManager::self()->setMinimumUpdatePeriod(period);
 }
@@ -205,7 +230,7 @@ bool ApplicationSettings::antialiasPlots() const {
 
 void ApplicationSettings::setAntialiasPlots(bool antialias) {
   _antialiasPlots = antialias;
-  _settings.setValue("general/antialiasplots", antialias);
+  _settings.setValue(appKey("antialiasplots"), antialias);
   emit modified();
 }
 

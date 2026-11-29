@@ -16,6 +16,7 @@
 
 #include <QtTest>
 #include <QProcess>
+#include <QSettings>
 #include <QTcpServer>
 #include <QTemporaryDir>
 
@@ -318,5 +319,21 @@ private Q_SLOTS:
   }
 };
 
-QTEST_MAIN(TestSsdbSource)
+// Kst's and the plugin's settings (native format: $XDG_CONFIG_HOME/kst/*.conf on Linux) go to a
+// temporary directory, never the user's own.
+int main(int argc, char **argv) {
+  QTemporaryDir settings;
+  qputenv("XDG_CONFIG_HOME", settings.path().toLocal8Bit());
+  QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settings.path());
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+#if defined(QT_WIDGETS_LIB)
+  QApplication app(argc, argv);
+#elif defined(QT_GUI_LIB)
+  QGuiApplication app(argc, argv);
+#else
+  QCoreApplication app(argc, argv);
+#endif
+  TestSsdbSource test;
+  return QTest::qExec(&test, argc, argv);
+}
 #include "testssdbsource.moc"

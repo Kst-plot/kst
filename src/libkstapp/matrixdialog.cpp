@@ -13,6 +13,7 @@
 #define NO_GENERATED_OPTIONS
 
 #include "matrixdialog.h"
+#include "dialogsourceloader.h"
 #include "application.h"
 
 // #include "dialogpage.h"
@@ -40,7 +41,9 @@
 namespace Kst {
 
 MatrixTab::MatrixTab(ObjectStore *store, QWidget *parent)
-  : DataTab(parent), validating(false), _mode(DataMatrix), _store(store), _initField(QString()), _requestID(0) {
+  : DataTab(parent), validating(false), _mode(DataMatrix), _store(store), _initField(QString()) {
+  _loader = new DialogSourceLoader(_store, this);
+  connect(_loader, &DialogSourceLoader::loaded, this, &MatrixTab::sourceLoaded);
 
   setupUi(this);
   _frame->setValidator(new QRegularExpressionValidator(
@@ -550,11 +553,8 @@ void MatrixTab::setMatrixMode(MatrixMode mode) {
 }
 
 
-void MatrixTab::sourceValid(QString filename, int requestID) {
-  if (_requestID != requestID) {
-    return;
-  }
-  _dataSource = DataSourcePluginManager::findOrLoadSource(_store, filename);
+void MatrixTab::sourceLoaded(DataSourcePtr source) {
+  _dataSource = source;
 
   if (!_dataSource || !_dataSource->isValid()) {
     _dataSource = nullptr;
@@ -597,11 +597,8 @@ void MatrixTab::fileNameChanged(const QString &file) {
   _configure->setEnabled(false);
   emit sourceChanged();
 
-  _requestID += 1;
-  ValidateDataSourceThread *validateDSThread = new ValidateDataSourceThread(file, _requestID);
-  connect(validateDSThread, SIGNAL(dataSourceValid(QString,int)), this, SLOT(sourceValid(QString,int)));
   validating = true;
-  QThreadPool::globalInstance()->start(validateDSThread);
+  _loader->load(file);
 }
 
 
