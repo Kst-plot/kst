@@ -1329,7 +1329,13 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     --synth-args '--lag-fraction 0.33 --lag-ms 500 --lag-max-ms 2000'`); test `server.sh
     restart-db`/`rss` on a local store; (2) finish the 30 Hz Kst runs (`kst_seq3.sh` items 3–6);
     (3) rsync to bee, `server.sh start -m heavy -l`, the 2–4 h shakedown from the laptop at a
-    time that suits the user (tell the user when it starts and stops). Nothing committed.
+    time that suits the user (tell the user when it starts and stops).
+  - **Committed at the pause (user request):** kst-plot `def4896f` (Kst settings fix, dialog
+    loader, tests) and the commit after it (this log, plan, plugin timing, test kit); cmd-tlm
+    `00d1887` (cache eviction fix, probe, scripts, `soak.py`). Not committed (not this
+    project's): kst-plot `.github/`, `.vscode/`, `countLines.py`, `devel-docs/*`,
+    `sample_data/gyrodata.dat`, `src/datasources/ssdb_old/`; cmd-tlm `commands_lib/cmdlist1.json`.
+    Server stopped; heavy store kept in `~/ssdb-phase8-store/server-heavy`.
   - `kst_seq3.sh` (was in the session scratchpad): six `kst_timing.py` runs, all
     `--update-ms 33 --load-s 10 --seconds 90` unless stated: light w1500; heavy w1500; heavy
     w1500 `--update-type file`; heavy w1500 `--update-type timer`; heavy w2900 `--profile
