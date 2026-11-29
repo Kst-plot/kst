@@ -196,6 +196,81 @@ private Q_SLOTS:
     Kst::UpdateManager::self()->setStore(nullptr);
   }
 
+  // Changing the frame rate restarts the client: the vectors registered before must come back at
+  // the new samples per frame and keep following the end (they used to stop updating until
+  // their range changed, since their consumer ids belonged to the old client).
+  void frameRateChangeKeepsVectorsLive() {
+    QTemporaryDir dir;
+    const quint16 port = freePort();
+    Proc db, synth;
+    startDatabase(db, dir.path(), port);
+    QTest::qWait(300);
+    synth.p.start(bin("ssdb-synth"), {"-t", QString("127.0.0.1:%1").arg(port), "--slow", "2",
+                                      "--medium", "1", "--fast", "0", "--matrices", "0",
+                                      "--backfill", "120", "--ready-file", dir.filePath("ready")});
+    QVERIFY(synth.p.waitForStarted(5000));
+    // fields are discovered at open (spec §5.6): open once the synth has written its back-fill
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath("ready")), 20000);
+
+    Kst::ObjectStore store;
+    Kst::UpdateManager::self()->setStore(&store);
+    Kst::DataSourcePtr src = Kst::DataSourcePluginManager::findOrLoadSource(
+        &store, QString("ssdb://localhost:%1").arg(port));
+    QVERIFY(src);
+    QVERIFY2(pump([&] { return src->vector().isValid("slow_0000") && src->vector().isValid("med_0000"); }, 10000),
+             qPrintable(string(src, "STATUS")));
+
+    auto slow = store.createObject<Kst::DataVector>();
+    slow->writeLock();
+    slow->change(src, "slow_0000", 0, true, 100, false, 1, false, false);
+    slow->unlock();
+    auto med = store.createObject<Kst::DataVector>();
+    med->writeLock();
+    med->change(src, "med_0000", 0, true, 20, false, 1, false, false);
+    med->unlock();
+    auto box = store.createObject<Kst::DataVector>();
+    box->writeLock();
+    box->change(src, "slow_0001", 0, true, 200, false, 10, true, false);
+    box->unlock();
+
+    // exact values at `spf` samples per frame of a 5 Hz field (5/spf Hz frames), and med (500 Hz)
+    QString why;
+    const auto exact = [&](int slowSpf, int medSpf, int slowFrames) {
+      why.clear();
+      // Kst keeps only the first sample of the last frame
+      if (slow->length() != (slowFrames - 1) * slowSpf + 1) { why =QString("slow length %1").arg(slow->length()); return false; }
+      const double s0 = slow->startFrame() * slowSpf;
+      for (int k = 0; k < slow->length(); ++k) {
+        if (slow->value(k) != s0 + k) { why = QString("slow[%1]=%2 want %3").arg(k).arg(slow->value(k)).arg(s0 + k); return false; }
+      }
+      const double m0 = med->startFrame() * medSpf;
+      for (int k = 0; k < med->length(); ++k) {
+        const double want = std::fmod(m0 + k, 65536.0) * 0.01;
+        if (std::abs(med->value(k) - want) > 1e-9) { why = QString("med[%1]=%2 want %3").arg(k).arg(med->value(k)).arg(want); return false; }
+      }
+      return true;
+    };
+    QVERIFY2(pump([&] { return exact(1, 100, 100); }, 20000), qPrintable(why));
+
+    // 5 Hz → 2.5 Hz frames, as the configuration dialog does
+    src->writeLock();
+    QXmlStreamAttributes a;
+    a.append("frameRateMilliHz", "2500");
+    src->parseProperties(a);
+    src->unlock();
+    QCOMPARE(src->vector().dataInfo("slow_0000").samplesPerFrame, 2);
+    QCOMPARE(src->vector().dataInfo("med_0000").samplesPerFrame, 200);
+    QVERIFY2(pump([&] { return exact(2, 200, 100); }, 20000), qPrintable(why + " / " + string(src, "STATUS")));
+    QVERIFY2(pump([&] { return box->length() == 20; }, 20000), qPrintable(QString::number(box->length())));
+
+    // and live after the change: the vectors follow the end of data
+    const double end0 = slow->startFrame() + slow->length() / 2;
+    const double boxEnd0 = box->startFrame();
+    QVERIFY(pump([&] { return slow->startFrame() + slow->length() / 2 >= end0 + 3 && exact(2, 200, 100); }, 8000));
+    QVERIFY2(pump([&] { return box->startFrame() > boxEnd0; }, 10000), qPrintable(QString::number(box->startFrame())));
+    Kst::UpdateManager::self()->setStore(nullptr);
+  }
+
   void sessionWithServerDownLoadsAndConnectsLater() {
     QTemporaryDir dir;
     const quint16 port = freePort();

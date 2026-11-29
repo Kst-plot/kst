@@ -94,8 +94,12 @@ class SsdbSource : public Kst::DataSource {
     void prepareForSleep(bool sleeping);
 
   private:
+    // Kst sees the source's own consumer ids, each mapped to the client's id (cid). A frame-rate
+    // change replaces the client and registers every consumer again, so Kst's ids stay valid.
     struct Consumer {
       QString field;
+      quint64 cid = 0;     // the client's id; 0 if registration with the current client failed
+      VectorConsumer spec; // vectors
       bool matrix = false;
       int skip = 0;
       bool mean = false;
@@ -113,6 +117,9 @@ class SsdbSource : public Kst::DataSource {
     void configure(QSettings *cfg, const QDomElement &element, const Kst::PreparedDataSourceOptions *options);
     void startClient();
     void stopClient();
+    quint64 clientRegister(const Consumer &k) const;
+    quint64 cid(qint64 id) const;
+    quint64 serial() const;
     void adoptFields(const ssdb_field_list *list);
     void loadCachedFields(QSettings *cfg);
     void saveCachedFields();
@@ -130,6 +137,8 @@ class SsdbSource : public Kst::DataSource {
     bool _fieldsFromServer = false;
     qint64 _frameCount = 0;
     quint64 _lastSerial = 0;
+    quint64 _serialBase = 0; // added to the client's serial: kept increasing across client restarts
+    qint64 _nextId = 1;
     int _updatePeriodMs = 0;
     QString _status;
     int _state = -1;

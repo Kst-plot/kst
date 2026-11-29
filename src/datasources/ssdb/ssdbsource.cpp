@@ -518,8 +518,16 @@ void SsdbSource::configure(QSettings *cfg, const QDomElement &element,
   }
 }
 
+// (Re)start the client. Consumers already registered (a frame-rate change) are registered again
+// with the new client under the same Kst ids, and the serial Kst sees keeps increasing, so the
+// vectors' consumer ids and serials stay valid.
 void SsdbSource::startClient() {
+  _serialBase = serial() + 1;
   stopClient();
+  _frameCount = 0;
+  _lastSerial = 0;
+  _matrixCache.clear();
+  for (Consumer &k : _consumers) k.cid = 0;
   _updatePeriodMs = UpdateManager::self()->minimumUpdatePeriod();
   const QByteArray host = _host.toUtf8();
   _client = ssdb_client_new(host.constData(), _port, "kst", _mhz, uint32_t(qMax(1, _updatePeriodMs)), _budgetMb);
@@ -531,14 +539,39 @@ void SsdbSource::startClient() {
   ssdb_set_notifier(_client, ssdbNotify, this);
   _status = "connecting";
   _state = -1;
-  _frameCount = 0;
-  _lastSerial = 0;
-  _consumers.clear();
-  _rawReaders.clear();
-  _matrixCache.clear();
-  _matrixConsumers.clear();
+  for (Consumer &k : _consumers) {
+    k.cid = clientRegister(k);
+    if (!k.cid) Kst::Debug::warning(QString("SSDB: registering %1: %2").arg(k.field, lastError()));
+  }
   _linkRefresh.start();
 }
+
+quint64 SsdbSource::clientRegister(const Consumer &k) const {
+  if (!_client) return 0;
+  const QByteArray name = k.field.toUtf8();
+  if (k.matrix) return ssdb_register_matrix(_client, name.constData(), k.frame);
+  const Field *f = field(k.field);
+  if (!f || f->structure != 0) return 0;
+  const VectorConsumer &c = k.spec;
+  ssdb_vector_spec spec;
+  spec.field = name.constData();
+  spec.spf = uint32_t(f->samplesPerFrame);
+  spec.range = c.range == VectorConsumer::CountFromEnd ? SSDB_RANGE_COUNT_FROM_END
+               : c.range == VectorConsumer::ReadToEnd  ? SSDB_RANGE_READ_TO_END
+                                                       : SSDB_RANGE_FIXED;
+  spec.first = uint64_t(qMax<qint64>(0, c.first));
+  spec.frames = uint64_t(qMax<qint64>(1, c.frames));
+  spec.skip = uint64_t(qMax(0, c.skip));
+  spec.mean = c.mean ? 1 : 0;
+  return ssdb_register_vector(_client, &spec);
+}
+
+quint64 SsdbSource::cid(qint64 id) const {
+  auto it = _consumers.constFind(id);
+  return it == _consumers.cend() ? 0 : it->cid;
+}
+
+quint64 SsdbSource::serial() const { return _serialBase + (_client ? ssdb_serial(_client) : 0); }
 
 void SsdbSource::stopClient() {
   if (_client) {
@@ -593,7 +626,10 @@ void SsdbSource::setConfig(quint64 mhz, quint64 budgetMb) {
   _mhz = mhz;
   _budgetMb = qMax<quint64>(1, budgetMb);
   if (rateChanged) {
-    // the frame grid changed: start again and let dependents re-read
+    // the frame grid changed: samples per frame follow the new rate, the client starts again
+    // (consumers re-registered), and dependents re-read
+    for (Field &f : _fields) f.samplesPerFrame = f.structure == 0 ? spfFor(f.rate, _mhz) : 1;
+    _fieldsFromServer = false;
     startClient();
     if (store()) store()->resetDataSourceDependents(fileName());
   }
@@ -634,9 +670,9 @@ DataSource::UpdateType SsdbSource::internalDataSourceUpdate() {
     _frameCount = fc;
     changed = true;
   }
-  const quint64 serial = ssdb_serial(_client);
-  if (serial != _lastSerial) {
-    _lastSerial = serial;
+  const quint64 s = serial();
+  if (s != _lastSerial) {
+    _lastSerial = s;
     changed = true;
   }
   ssdb_status_info st;
@@ -801,27 +837,18 @@ qint64 SsdbSource::registerVectorConsumer(const VectorConsumer &c) {
   SsdbTimingScope timing(this, SsdbSource::T_registerVectorConsumer);
   const Field *f = field(c.field);
   if (!_client || !f || f->structure != 0) return 0; // INDEX/TIME and unknown fields: plain reads
-  const QByteArray name = c.field.toUtf8();
-  ssdb_vector_spec spec;
-  spec.field = name.constData();
-  spec.spf = uint32_t(f->samplesPerFrame);
-  spec.range = c.range == VectorConsumer::CountFromEnd ? SSDB_RANGE_COUNT_FROM_END
-               : c.range == VectorConsumer::ReadToEnd  ? SSDB_RANGE_READ_TO_END
-                                                       : SSDB_RANGE_FIXED;
-  spec.first = uint64_t(qMax<qint64>(0, c.first));
-  spec.frames = uint64_t(qMax<qint64>(1, c.frames));
-  spec.skip = uint64_t(qMax(0, c.skip));
-  spec.mean = c.mean ? 1 : 0;
-  const qint64 id = qint64(ssdb_register_vector(_client, &spec));
-  if (!id) {
+  Consumer k;
+  k.field = c.field;
+  k.spec = c;
+  k.cid = clientRegister(k);
+  if (!k.cid) {
     Kst::Debug::warning(QString("SSDB: registering %1: %2").arg(c.field, lastError()));
     return 0;
   }
-  Consumer k;
-  k.field = c.field;
   k.skip = c.skip > 1 ? c.skip : 0;
   k.mean = c.mean;
   k.phase = (k.skip && c.range != VectorConsumer::CountFromEnd) ? qMax<qint64>(0, c.first) % k.skip : 0;
+  const qint64 id = _nextId++;
   _consumers.insert(id, k);
   if (!k.skip && !_rawReaders.contains(c.field)) _rawReaders.insert(c.field, id);
   return id;
@@ -830,13 +857,13 @@ qint64 SsdbSource::registerVectorConsumer(const VectorConsumer &c) {
 qint64 SsdbSource::registerMatrixConsumer(const QString &name, qint64 frame) {
   SsdbTimingScope timing(this, SsdbSource::T_registerMatrixConsumer);
   if (!_client || !isMatrixField(name)) return 0;
-  const QByteArray n = name.toUtf8();
-  const qint64 id = qint64(ssdb_register_matrix(_client, n.constData(), frame < 0 ? -1 : frame));
-  if (!id) return 0;
   Consumer k;
   k.field = name;
   k.matrix = true;
   k.frame = frame < 0 ? -1 : frame;
+  k.cid = clientRegister(k);
+  if (!k.cid) return 0;
+  const qint64 id = _nextId++;
   _consumers.insert(id, k);
   _matrixConsumers.insert(qMakePair(name, k.frame), id);
   return id;
@@ -848,7 +875,7 @@ void SsdbSource::unregisterConsumer(qint64 id) {
   if (it == _consumers.end()) return;
   const Consumer k = it.value();
   _consumers.erase(it);
-  if (_client) ssdb_unregister(_client, uint64_t(id));
+  if (_client && k.cid) ssdb_unregister(_client, k.cid);
   _matrixCache.remove(id);
   if (k.matrix) {
     _matrixConsumers.remove(qMakePair(k.field, k.frame));
@@ -863,19 +890,22 @@ void SsdbSource::unregisterConsumer(qint64 id) {
   }
 }
 
-quint64 SsdbSource::dirtySerial(qint64) const { return _client ? ssdb_serial(_client) : 0; }
+quint64 SsdbSource::dirtySerial(qint64) const { return serial(); }
 
-QList<QPair<qint64, qint64>> SsdbSource::dirtyFrameRanges(qint64 id, quint64 since, quint64 *serial) {
+QList<QPair<qint64, qint64>> SsdbSource::dirtyFrameRanges(qint64 id, quint64 since, quint64 *serialOut) {
   SsdbTimingScope timing(this, SsdbSource::T_dirtyFrameRanges);
   QList<QPair<qint64, qint64>> out;
-  if (serial) *serial = since;
-  if (!_client || !_consumers.contains(id)) return out;
+  if (serialOut) *serialOut = since;
+  const quint64 c = cid(id);
+  if (!_client || !c) return out;
   ssdb_frame_range ranges[64];
   size_t n = 0;
-  uint64_t s = since;
-  if (ssdb_dirty_ranges(_client, uint64_t(id), since, ranges, 64, &n, &s) != SSDB_OK) return out;
+  // a serial from before the client restarted: everything the new client has is newer
+  const uint64_t clientSince = since > _serialBase ? since - _serialBase : 0;
+  uint64_t s = clientSince;
+  if (ssdb_dirty_ranges(_client, c, clientSince, ranges, 64, &n, &s) != SSDB_OK) return out;
   for (size_t i = 0; i < n; ++i) out << qMakePair(qint64(ranges[i].first), qint64(ranges[i].last));
-  if (serial) *serial = s;
+  if (serialOut) *serialOut = _serialBase + s;
   return out;
 }
 
@@ -888,7 +918,7 @@ int SsdbSource::readDecimated(qint64 id, const QString &, double *out, qint64 fi
   if (firstFrame < it->phase) return -1;
   // output k is the block starting at frame phase + k·skip
   const qint64 block = (firstFrame - it->phase) / skip;
-  if (ssdb_read_vector(_client, uint64_t(id), uint64_t(block), out, size_t(n)) != SSDB_OK) return -1;
+  if (!it->cid || ssdb_read_vector(_client, it->cid, uint64_t(block), out, size_t(n)) != SSDB_OK) return -1;
   return n;
 }
 
@@ -936,9 +966,9 @@ int SsdbSource::readVector(double *data, const QString &name, const DataVector::
   const qint64 spf = f->samplesPerFrame;
   const double values = one ? 1.0 : frames * double(spf);
   if (values > INT_MAX) return -1;
-  const qint64 id = rawReader(name, first, qint64(frames));
-  if (!id) return -1;
-  if (ssdb_read_vector(_client, uint64_t(id), uint64_t(first * spf), data, size_t(values)) != SSDB_OK) return -1;
+  const quint64 c = cid(rawReader(name, first, qint64(frames)));
+  if (!c) return -1;
+  if (ssdb_read_vector(_client, c, uint64_t(first * spf), data, size_t(values)) != SSDB_OK) return -1;
   return int(values);
 }
 
@@ -956,14 +986,15 @@ qint64 SsdbSource::matrixConsumer(const QString &name, qint64 frame) const {
 }
 
 const SsdbSource::CachedMatrix *SsdbSource::matrix(qint64 id) const {
-  if (!_client || !id) return nullptr;
-  const qint64 version = ssdb_matrix_version(_client, uint64_t(id));
+  const quint64 c = cid(id);
+  if (!_client || !c) return nullptr;
+  const qint64 version = ssdb_matrix_version(_client, c);
   auto it = _matrixCache.find(id);
   if (it != _matrixCache.end() && it->version == version) return &it.value();
   CachedMatrix m;
   m.version = version;
   ssdb_matrix *raw = nullptr;
-  if (version != LLONG_MIN && ssdb_read_matrix(_client, uint64_t(id), &raw) == SSDB_OK && raw) {
+  if (version != LLONG_MIN && ssdb_read_matrix(_client, c, &raw) == SSDB_OK && raw) {
     const quint64 total = quint64(raw->rows) * raw->cols;
     if (raw->rows <= uint32_t(INT_MAX) && raw->cols <= uint32_t(INT_MAX) && total <= quint64(INT_MAX)) {
       m.rows = int(raw->rows);
