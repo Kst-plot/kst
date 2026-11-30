@@ -15,7 +15,7 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | steps 1–9 done; order items 1–2 done 2026-11-29 (questions answered; four 30 Hz Kst runs left); soak.py written, untested; shakedown and 24 h soak next |
+| 8 | Test harness and acceptance | steps 1–9 and order items 1–2 done (2026-11-30); soak.py debugged locally; bee shakedown and 24 h soak next |
 | 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
@@ -1341,6 +1341,49 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     w1500 `--update-type file`; heavy w1500 `--update-type timer`; heavy w2900 `--profile
     case3-uoft --seconds 120 --load-s 15`; heavy w2900 `--profile case4-clean --seconds 150
     --load-s 70`.
+- **2026-11-30: `soak.py` debugged locally; the 30 Hz Kst runs finished.** The test namespace
+  was gone after a reboot: `sudo -n ssdb-netem setup` restores it (do this first after any
+  reboot). Server: `run.py server up --mix heavy --synth-args '--lag-fraction 0.33 --lag-ms
+  500 --lag-max-ms 2000'`, stopped at the end.
+  - **`server.sh restart-db` and `rss`** tested on a local light store: SIGTERM and kill -9
+    restarts work, the synth reconnects after ~2 s, JSON output as designed.
+  - **Soak runs** (`soak-local-20261130-0941` 36 min, `-1018` and `-1035` 15 min; probe A heavy
+    1 h window, probe B light via autossh, Kst heavy; faults every 2–4 min):
+    - Every fault recovered within its §10.2 time: database SIGTERM / kill -9: probes connected
+      in 1.9–4.1 s, Kst live in 1.4–3.4 s; tunnel (autossh): 0.8–1.2 s; reload: probe A's 1 h
+      heavy window refilled in 3.7–4.8 s; Kst restart: live 0.5–5.5 s after start (fast when
+      warm, cached field list); sleep: probe A stayed connected through a 30 s SIGSTOP (the
+      server did not drop it, unlike `faults.py`'s light-session row) and was live at once.
+    - Exact: 0 wrong values in every verify of the first and third runs (A: 495 M and 247 M
+      values). The second run's 387 k "wrong" values were all inside the first run's lost-write
+      spans, which it did not know about (soak bug, fixed below).
+    - Latency outside faults and verifies: p50 107–149 ms, p95 188–217 ms; 0 spikes over 1 s
+      not explained by a fault or a verify.
+    - Memory: probe A's cache sits at its 256 MB budget (H ≈ 973 s, as predicted); probe A RSS
+      ~1.7–2.3 GB is the probe's own copies of 62 M values and allocator retention. Kst
+      540–630 MB, probe B 41–75 MB, synth 5 MB. The restarted database grows 55 → 260 MB over
+      12 min (cache warm-up): the shakedown's first 3 h cycle will show whether it levels off.
+  - **`soak.py` fixes:** pass checks treated 0.0 s as missing (`x or 99`); sleep no longer
+    requires a seen disconnect; exposures timed by the following metrics sample, and "live"
+    counted only after a reconnection; Kst restart timed from the new process (the old one
+    writes records while stopping); lost-write spans kept with the store (`losses.json`
+    locally, as `faults.py`; on bee via ssh) and excluded by every later run; spikes split into
+    fault / verify / other (the probe's verify runs on its update thread and stalls it ~7 s per
+    62 M values: a probe artefact); memory judged by restart cycle for the database, Kst and
+    probe A (end-of-cycle levels, first vs last, and trend), by first/last half hour otherwise.
+  - **30 Hz real-Kst runs finished** (`kst30-20261130-105152`, server with routine lateness):
+    heavy session file, file mode and timer mode: 18.5 updates/s (Kst's own per-update work
+    limits it), SSDB ms p50 0.62, p95 1.2 after the load; during the load 5 and 2 updates over
+    10 ms (max 32). Heavy with plots, 2900 frames: case3-uoft 6.7 updates/s (drawing 276 curves),
+    p95 1.35 ms after the load, 11.3 during it (6 of 102 over 10 ms, max 51); case4-clean 6.6
+    updates/s, p95 1.41 after, 2 of 499 over 10 ms during it; exposure p95 165 ms (case 3), 309
+    ms (case 4). Over 10 ms only during loads (accepted, question 3). With the light session
+    (Saturday) Kst ran at 27.3 updates/s. **Order item 2 is complete.**
+  - **Next (resume here):** order item 3: rsync both working trees to bee (the user chose
+    rsync), build `database` and `ssdb-synth` there, `server.sh start -m heavy -l` (port
+    47123), then from the laptop `soak.py --server cbn@bee.astro.utoronto.ca --hours 3
+    --db-every-h 1.5` (restarts at 1 h and 2.5 h), at a time that suits the user. Not yet
+    committed: today's `soak.py` fixes and this entry.
 
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:
