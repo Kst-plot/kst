@@ -15,7 +15,7 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | steps 1–9 and order items 1–2 done (2026-11-30); soak.py debugged locally; bee shakedown and 24 h soak next |
+| 8 | Test harness and acceptance | steps 1–9 and order items 1–2 done (2026-11-30); bee set up and smoke-soaked; 8 h bee run (night of 2026-11-30), then McMurdo debs, 24 h soak |
 | 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
@@ -1382,8 +1382,39 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
   - **Next (resume here):** order item 3: rsync both working trees to bee (the user chose
     rsync), build `database` and `ssdb-synth` there, `server.sh start -m heavy -l` (port
     47123), then from the laptop `soak.py --server cbn@bee.astro.utoronto.ca --hours 3
-    --db-every-h 1.5` (restarts at 1 h and 2.5 h), at a time that suits the user. Not yet
-    committed: today's `soak.py` fixes and this entry.
+    --db-every-h 1.5` (restarts at 1 h and 2.5 h), at a time that suits the user. (Committed
+    later that day: 65b987e5, cmd-tlm 4e63775.)
+- **2026-11-30 (afternoon): bee set up; smoke soak; cache byte rate by data time.**
+  - Bee: cmd-tlm git-tracked files rsynced (bee's checkout was clean, same branch), the test
+    kit to `~/programs/kst-plot/src/datasources/ssdb/test-kit/`; `database` and `ssdb-synth`
+    built (release). 33 GB free. `server.sh` start/status/rss/restart-db checked there.
+  - Smoke soak from the laptop (LAN, light store, `--no-kst`, 0.3 h, faults every 2 min,
+    `~/ssdb-phase8-results/soak-bee-smoke-20261130-1312`): all 8 faults pass (db TERM/KILL
+    2.5–3.8 s, tunnel 0.8 s, reload refill 1.7 s, sleep). Its FAIL is not a defect: memory on a
+    20-min-old store; "exact" was a manual `restart-db` before the soak (not in `losses.json`),
+    re-counted at every verify, plus one verify right after the sleep fault's SIGCONT that judged
+    the live edge's held values (§5.3, ZOH until back-fill) as final. Probe fix: a periodic
+    verify waits 15 s after the probe sees it was stalled.
+  - **Cache byte rate (§8) now per second of data time** (user approved): the wall-time EWMA read
+    a stall's catch-up as 715 kB/s (H 3600 → 375 s, half the history evicted). Now `ByteRate`
+    in `conn.rs`: decaying sums of live bytes and of the advance of the newest live-pushed
+    sample (`Cache::live_newest`), divided; wall time is the span only when bytes come with no
+    advance; one sample's span ≤ 600 s; kept across reconnects, a connection's first sample
+    only sets the baseline (the first version reset per connection, and a reconnect's first
+    second of pushes read as 720 kB/s). Spec §8 says so. Unit tests (`rate_tests`, 6); a local
+    SIGSTOP check (light, `--cache-mb 32`, 30 s and 5 s stalls): H 511 s and 33.5 MB
+    throughout (before: H to 60 s, 3.9 MB). telemetry 147 tests, Kst ctest 6/6 pass.
+  - McMurdo field test (user, 2026-11-30): if tonight's run is clean, local debs for a
+    collaborator at McMurdo (Starlink): kst and kst-datasource-ssdb at **3.1.95** (abi-4; above
+    master's 3.1.1, below a later PPA 3.2.0), built locally from this branch with UBUNTU-NOBLE's
+    `debian/` copied (that branch untouched). His Ubuntu: 24.04 (noble). Which server he uses: due
+    from the user. Open: the cache cut is anchored on the server latest time, so
+    a far-future timestamp would evict everything (pre-existing; depends on whether the database
+    accepts future writes).
+  - **Next (resume here):** tonight the user, from home: `server.sh start -m heavy -l` on bee,
+    then `soak.py --server cbn@bee.astro.utoronto.ca --hours 8` (db restarts at 1, 4, 7 h),
+    with Kst. Committed: cmd-tlm bd12f76 (probe stall fix, `ByteRate`), kst-plot (spec §8, this
+    entry). The collaborator runs Ubuntu 24.04 (noble): the debs are noble only.
 
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:

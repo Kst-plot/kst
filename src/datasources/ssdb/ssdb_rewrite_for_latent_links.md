@@ -820,7 +820,11 @@ nothing else**. There is no automatic degraded mode.
 
   The **cache byte rate** counts live-pushed data only. History and back-fill
   are not counted, so a history load does not shrink H and evict what it just
-  loaded.
+  loaded. It is bytes per second of **data time** (the advance of the newest
+  live-pushed sample), not wall time, and carries over reconnects: a backlog
+  that lands in a burst after a stall (suspend, SIGSTOP) covers as much data
+  time as it took to produce, so it does not shrink H either. (Added 2026-11-30
+  after the bee smoke soak: by wall time a 30 s stall cut H from 3600 s to 375 s.)
 
   - The **longest live span** is the longest span among the source's
     count-from-end and read-to-end vectors (a read-to-end vector's span is from
