@@ -95,8 +95,15 @@ start)
     echo "live. Store: $STORE"
     ;;
 stop)
+    # waits for each to exit (the database flushes on TERM), so a `start` straight after works
     for k in synth db; do
-        if alive "$STORE/$k.pid"; then kill "$(cat "$STORE/$k.pid")"; echo "stopped $k"; fi
+        if alive "$STORE/$k.pid"; then
+            kill "$(cat "$STORE/$k.pid")"
+            n=0
+            while alive "$STORE/$k.pid" && [ $n -lt 300 ]; do sleep 0.1; n=$((n + 1)); done
+            if alive "$STORE/$k.pid"; then echo "$k did not exit in 30 s" >&2; exit 1; fi
+            echo "stopped $k"
+        fi
     done
     ;;
 status)
