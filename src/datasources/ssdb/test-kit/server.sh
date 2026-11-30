@@ -52,7 +52,13 @@ done
 alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
 
 # The database, with the arguments of `start` (kept in STORE/db.args), logging to STORE/$1.
+# It keeps files open per field: the heavy mix needs more than the usual soft limit of 1024
+# (an ssh session on bee), so raise it (to 65536, or the hard limit if lower).
 start_db() {
+    ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
+    if [ "$(ulimit -n)" != unlimited ] && [ "$(ulimit -n)" -lt 8192 ]; then
+        echo "warning: open-file limit $(ulimit -n); the heavy mix needs more" >&2
+    fi
     # shellcheck disable=SC2046
     nohup "$BIN/database" $(cat "$STORE/db.args") > "$STORE/$1" 2>&1 &
     echo $! > "$STORE/db.pid"
