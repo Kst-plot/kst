@@ -1445,6 +1445,99 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     noble debs (kst and kst-datasource-ssdb, abi-4); which server the McMurdo collaborator
     uses. The database sync redesign is a separate session (`cmd-tlm/database/disk_sync_problem.md`).
 
+- **2026-12-01: 8 h soak on bee, store in RAM** (`soak-bee-8h-shm-20261130-2206`, 22:06–06:06
+  EST; heavy, lateness, `-s 30`, `/dev/shm/ssdb-shm`, Kst; bee's sources = cmd-tlm 86f640c).
+  Judged FAIL (exact, memory); faults ok, no crash.
+  - Faults 26/26 pass (db TERM 1.6–3.6 s, kill -9 3.6–5.5 s, tunnel 0.8–1.3 s, Kst 0.5 s, reload
+    refill ≤ 6.4 s). No process died.
+  - Latency with the store in RAM: A p50/p95/p99 133/224/236 ms, B 142/235/255 ms; 0 spikes
+    outside faults and verifies (disk run: p95 5.6 s). Kst 143,021 updates, SSDB p50 1.4 ms,
+    p95 1.8 ms, max 52 ms. The db's 6 "live overload" warnings are the 6 sleep faults.
+  - **Correction (later on 2026-12-01): every wrong value checked is the value of the previous
+    sample** (`got` = raw(index − 1), from the synth's formula): the first bad value of each of
+    verifies A47, A52, B44, B61, B93. It is one bug: a one-sample shift at a stall or reconnect,
+    seen mostly in late fields (B's only late field is `slow_0000`, 502 ms; all A47 fields are
+    late). (Second correction: A47 cannot be told apart from lost writes. A write the database
+    never got also reads as the previous sample (ZOH), and A47 lies inside the kill's lost span,
+    so it may be lost writes, the shift, or both. For the same reason, "report shifted values
+    inside lost spans" was dropped from the harness fixes.) The "partial mean" guess below is wrong: B's bad vectors are
+    the plain vectors, not `#mean10`. The notes below are as first written.
+  - Wrong values, all at a connection break (slow index / 5 Hz = time):
+    - A, verify 47 (2,315): 02:06:28.6–29.6, inside the kill -9 lost span. The periodic verify
+      (every 5 min from 22:06:30) fell due at 02:06:30, the kill's moment, before `f_db` sent
+      `exclude`. Harness race; fix: send `exclude` before the restart, or no verify during one.
+    - A, verify 52 (8,522, all field kinds): 02:31:33–34, the instant of the SIGSTOP; this verify
+      (due 02:31:30) overlapped the sleep fault. Gone at the next verify without any exclusion,
+      so the cache was repaired. A harness overlap, or the client briefly holding wrong values
+      after a stall; needs a targeted test (verify during SIGSTOP).
+    - B (2, 219, 3): at 3 of the 6 tunnel kills (01:51:25, 03:12:12, 05:53:54), `slow_0000`
+      (and once fast_0000, med_0000/1). Each stays wrong until it leaves B's 10 min window: never
+      repaired. Same signature as the 1 h run's 4. Wrong values (index + other noise, or a partial
+      mean), not gaps. **Real client bug, most likely the last (partial) mean block before a
+      disconnect being kept as final.** Reproduce locally with a light means session and a
+      tunnel kill.
+  - Memory: db goes down at restarts (judge bug, known). probe A 1.3 GB → 2.4 GB in the first
+    hour, flat to 4.5 h, a step to 2.78 GB at 5 h, 2.59 GB at the end (+7.6% after warm-up,
+    "trend" 52 MB/h): steps, not a steady leak; look at what the steps coincide with.
+  - bee: database and synth stopped at 06:08 EST. logind then deleted the store and its logs
+    (`RemoveIPC`, see Pitfalls), so the planned check of the stored values at B's bad instants
+    could not be run. The db log warnings had been read before: 6 "live overload" (the sleep
+    faults), the soak's start-up registration check and the stop.
+  - **Next:** the one-sample shift: local repro (late field, repeated tunnel kills, link drops and
+    SIGSTOPs, `--trace-dirty` on it; a fresh client's read of the same span shows whether the
+    server's data is right), then a client unit test and the fix; the probe labels a wrong value
+    that equals a neighbour ("shift −1"); the soak harness fixes (exclude before restart and
+    still report shifted values inside lost spans, keep verifies off faults, alert on bad > 0,
+    memory judge growth only); a 2 h fault-dense confirmation soak (a tunnel kill every 5 min);
+    probe A's RSS steps; then the 3.1.95 noble debs and the McMurdo server question.
+  - **Step 1 done (same day): reproduced and found.** Locally (`run.py server up --mix light
+    --store tmpfs` with the soak's lateness; a light probe through a TCP forwarder killed and
+    restarted; scripts in the session scratchpad `repro/`): 4 of 20 kills at 25 s gave the shift,
+    all in `slow_0000` (the only late field), 1–2 samples before the kill; 40 kills at 6 s gave 12
+    bad samples. Cause (client): while live, a series' coverage runs to +∞, and `dirty_ranges`
+    records what a vector was handed as coverage ∩ need, so frames past a late field's newest
+    sample (still in transit, read as ZOH) count as handed. `close()` and the unsubscribe path
+    cut coverage back to `newest_live` but not the vectors' `delivered`, and `missing()`
+    subtracts `delivered`: the gap (newest_live, subscribe point) was requested only from the
+    end of `delivered`, so the late samples were never fetched and those frames never dirtied.
+    Same path for the resume event (sleep fault) and db restarts. Fix (cmd-tlm working tree, not
+    committed): `Cache::end_live` cuts `delivered` back with coverage, used at both sites. With
+    it, 40 kills at 6 s: 0 bad (trace: the gap request starts at `newest_live`). telemetry 147
+    and telemetry_c 15 tests pass. Unit test `cache::tests::
+    end_live_withdraws_frames_handed_past_the_newest_sample` (fails without the cut-back: the
+    gap is not missing); telemetry 148, telemetry_c 15, ssdb-synth 3 pass. Release `ssdb-probe`
+    and Kst (plugin, `libtelemetry_c.a`) rebuilt; Kst tests pass (testdatavectorstreaming 10,
+    testssdbsource 6, testwizardssdb 9). Left: the harness fixes; the fault-dense confirmation
+    soak.
+  - Harness fixes (`ssdb-test/soak.py`, not committed): the probes run with `--verify-every 0`
+    and the soak sends `verify` itself, never within 60 s after a fault ends
+    (`VERIFY_SETTLE_S`) or 90 s before one is due (`VERIFY_CLEAR_S`), and a fault waits for a
+    running verify to finish; so no verify falls between a db stop and its `exclude` either. A
+    `BAD:` line is logged as soon as a verify finds wrong values, and the 10-minute status line
+    adds "BAD so far". The memory judge fails only growth over 10%. Note: with faults less than
+    ~2.5 min apart no verify can run (60 + 90 s); use `--fault-every-min` ≥ 4.
+    Local shakedown (`soak-local-harness-check`, 20 min, light mix with lateness, faults every
+    4 min, db-term at 7 min, Kst, fixed probe): all 5 faults pass; A and B 10 verifies each,
+    0 bad; every periodic verify ≥ 60 s after a fault and ≥ 95 s before the next. Its memory
+    FAIL (probe A +28%) is the cache filling toward its 256 MB budget in a run too short to
+    warm up, not a judgement. The `BAD:` line was checked with a fake verify record. The local server was then taken down and its store deleted.
+  - **2 h fault-dense confirmation soak on bee: PASS** (`soak-bee-2h-fix-20261201-0831`,
+    08:31–10:31 EST; heavy mix with lateness, `-s 30`, store `/dev/shm/ssdb-shm`; fixed probe
+    and Kst; `--fault-every-min 4 --db-first-h 0.5 --db-every-h 1 --verify-every-s 120`). 30 of
+    30 faults pass: 7 sleep, 7 reload, 7 tunnel kill, 7 Kst restart, db-term at 0.5 h, db-kill9
+    at 1.5 h. **0 bad** over 30 verifies each: A 1.86e9 values checked, B 3.6e7 (the 8 h run had
+    bad values after 3 of 6 tunnel kills; 7 clean kills at that rate is ~1%). Latency outside
+    faults and verifies p50/p95/p99 A 123/222/233 ms, B 133/232/255 ms; 1 unexplained spike over
+    1 s. Kst 35,741 updates, 8 starts, SSDB p50 1.42 ms, p95 1.82 ms. Memory (growth only): db
+    −12%, Kst +5%, probe A +1.4% across cycle ends, but A's RSS still steps (1.95 GB at 1.34 and
+    1.5 h, 2.51 GB at 1.67 h, 2.22 GB at 1.84 h); still to look at. Database logs copied to
+    `bee/` in the results directory before `server.sh stop` (the logind pitfall). They show a
+    `live overload: queueing delay ~4.0 s` warning at each sleep fault (the stopped probe A,
+    expected), one `Registrar: Cannot receive registration ... end of buffer` at startup, and
+    losses.json holds two 5 s spans, one per db restart. synth held 24,858 samples/s, 0 ticks
+    over 20 ms. The bee server is stopped.
+
+
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:
 - Chunk floor 4 kB, not 8 kB (spec §7.4, §14).
@@ -1551,6 +1644,11 @@ All reflected in the spec and plan:
 
 ### Pitfalls met
 - `pkill -f` can match the invoking shell: use PID files.
+- A store in `/dev/shm` on bee vanishes when the server stops: logind's `RemoveIPC=yes` (Ubuntu
+  default) deletes a user's `/dev/shm` files once the user has no sessions left, and the sessions
+  of the nohup'd database and synth (and the soak's tunnel) are what keep `cbn` present. Lost the
+  8 h soak's store and db logs on 2026-12-01. Before `server.sh stop`, copy the logs (and do any
+  checks on the store), or `loginctl enable-linger cbn` on bee, or use a tmpfs outside `/dev/shm`.
 - Contributor writes are asynchronous: wait for the field's latest stored sample before
   history checks (`wait_for_latest` in `server/tests.rs`).
 - A database stop loses the contributor writes in flight (0.2–0.8 s; no acknowledgement in the
