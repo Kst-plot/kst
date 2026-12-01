@@ -15,7 +15,7 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | steps 1–9 and order items 1–2 done (2026-11-30); bee set up and smoke-soaked; 8 h bee run (night of 2026-11-30), then McMurdo debs, 24 h soak |
+| 8 | Test harness and acceptance | steps 1–9 and order items 1–2 done (2026-11-30); bee 1 h soak done; 8 h bee run, store in RAM (night of 2026-11-30), then McMurdo debs, 24 h soak |
 | 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
@@ -1411,10 +1411,39 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     from the user. Open: the cache cut is anchored on the server latest time, so
     a far-future timestamp would evict everything (pre-existing; depends on whether the database
     accepts future writes).
-  - **Next (resume here):** tonight the user, from home: `server.sh start -m heavy -l` on bee,
-    then `soak.py --server cbn@bee.astro.utoronto.ca --hours 8` (db restarts at 1, 4, 7 h),
-    with Kst. Committed: cmd-tlm bd12f76 (probe stall fix, `ByteRate`), kst-plot (spec §8, this
-    entry). The collaborator runs Ubuntu 24.04 (noble): the debs are noble only.
+  - Committed: cmd-tlm bd12f76 (probe stall fix, `ByteRate`), kst-plot (spec §8, this entry).
+    The collaborator runs Ubuntu 24.04 (noble): the debs are noble only.
+- **2026-11-30 (evening): 1 h heavy soak on bee (LAN) and three database problems.**
+  - Open-file limit: under ssh, bee's soft limit is 1024, and the 1,402-field store failed
+    every write with EMFILE (1.4 M log lines, data lost). The database now raises its soft limit
+    to the hard limit and rate-limits disk error logs (cmd-tlm 3c6d939); `server.sh` raises it
+    too, and `stop` waits for exit (kst-plot e3795df2, 373144da).
+  - Framing: `DataStream::recv` lost a partly read frame on the contributor's 50 ms read timeout,
+    so the database read junk as a length ("Invalid size: 3221226059") and dropped the contributor.
+    It is now resumable, with 3 tests (cmd-tlm 781e85e). A contributor on a lossy link would
+    hit this too. The earlier "Invalid size: 34551842" may have been the same bug.
+  - Disk sync: one `fdatasync` per field file per period is about 560/s for this mix; bee's
+    2012 SSD can't keep up at the default 5 s (backfill at about real time). `-s 30` works
+    around it. **Write-up for a new session: `cmd-tlm/database/disk_sync_problem.md`** (not
+    committed). Not decided; the user wants to discuss options.
+  - 1 h soak (`soak-bee-1h-20261130-1538`, heavy with lateness, `-s 30`, Kst, faults every 10
+    min): all 7 faults passed (0.9–4.7 s); A 0 bad of 514 M; Kst 15,067 updates, SSDB ms p50
+    1.4, p95 1.8. FAIL parts:
+    - Latency p95 5.6 s (disk: the same server with the store in `/dev/shm` gives p95 212 ms
+      and no spikes).
+    - B had 4 bad values in `slow_0000` in two periodic checks; its final check passed.
+      Unexplained, to look at.
+    - Memory: `soak.py` flags any large change; the db went *down* across restarts. Fix the
+      judge to flag growth only.
+  - **Next (resume here, in a new session):** the 8 h run tonight with the store **in RAM**
+    (user's decision): on bee `sh ~/programs/kst-plot/src/datasources/ssdb/test-kit/server.sh
+    start -m heavy -l -s 30 -d /dev/shm/ssdb-shm -p 47123` (about 9 GB of bee's 16 GB
+    `/dev/shm`; only a reboot of bee loses it); then from the laptop `cd ~/programs/ss/cmd-tlm/ssdb-test
+    && python3 soak.py --server cbn@bee.astro.utoronto.ca --store /dev/shm/ssdb-shm --hours 8`
+    (with Kst; db restarts at 1, 4, 7 h; faults every 20 min). Tell the user when it starts and
+    stops. Afterwards: summarise; B's 4 bad values; the memory judge (growth only); the 3.1.95
+    noble debs (kst and kst-datasource-ssdb, abi-4); which server the McMurdo collaborator
+    uses. The database sync redesign is a separate session (`cmd-tlm/database/disk_sync_problem.md`).
 
 ## Decisions (approved by the user, 2026-11-27)
 All reflected in the spec and plan:
