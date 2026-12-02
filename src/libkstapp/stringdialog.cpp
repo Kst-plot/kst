@@ -10,6 +10,7 @@
  *                                                                         *
  ***************************************************************************/
 #include "stringdialog.h"
+#include "dialogsourceloader.h"
 
 #include "application.h"
 #include "datasourceconfiguredialog.h"
@@ -26,7 +27,9 @@
 namespace Kst {
 
 StringTab::StringTab(ObjectStore *store, QWidget *parent)
-  : DataTab(parent),  _mode(DataString), _store(store), _requestID(0) {
+  : DataTab(parent),  _mode(DataString), _store(store) {
+  _loader = new DialogSourceLoader(_store, this);
+  connect(_loader, &DialogSourceLoader::loaded, this, &StringTab::sourceLoaded);
 
   setupUi(this);
   setTabTitle(tr("String"));
@@ -176,11 +179,8 @@ void StringTab::updateDataSource() {
 }
 
 
-void StringTab::sourceValid(QString filename, int requestID) {
-  if (_requestID != requestID) {
-    return;
-  }
-  _dataSource = DataSourcePluginManager::findOrLoadSource(_store, filename);
+void StringTab::sourceLoaded(DataSourcePtr source) {
+  _dataSource = source;
 
   if (!_dataSource || !_dataSource->isValid()) {
     _dataSource = nullptr;
@@ -222,10 +222,7 @@ void StringTab::fileNameChanged(const QString &file) {
   _configure->setEnabled(false);
   emit sourceChanged();
 
-  _requestID += 1;
-  ValidateDataSourceThread *validateDSThread = new ValidateDataSourceThread(file, _requestID);
-  connect(validateDSThread, SIGNAL(dataSourceValid(QString,int)), this, SLOT(sourceValid(QString,int)));
-  QThreadPool::globalInstance()->start(validateDSThread);
+  _loader->load(file);
 }
 
 void StringTab::fieldChanged(const QString &field) {

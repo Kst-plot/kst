@@ -32,6 +32,8 @@
 #include <QRunnable>
 #include <QDialog>
 #include <QMap>
+#include <QList>
+#include <QPair>
 
 class QSettings;
 class QXmlStreamWriter;
@@ -129,7 +131,10 @@ class KSTCORE_EXPORT DataSource : public Object
     enum UpdateCheckType { Timer, File, None };
     virtual void setUpdateType(UpdateCheckType updateType);
     UpdateCheckType updateType() const;
-    void startUpdating(UpdateCheckType updateType, const QString& file = QString());
+    /** Start the update mechanism. Virtual so that a source whose "file mode" is not a file
+        (e.g. a network stream that triggers updates itself) can select it without a file
+        watcher. */
+    virtual void startUpdating(UpdateCheckType updateType, const QString& file = QString());
 
 
     virtual UpdateType objectUpdate(qint64 newSerial);
@@ -147,6 +152,65 @@ class KSTCORE_EXPORT DataSource : public Object
     /** Frames at the end of a field that must be reread after this update.
       Streaming sources can use this to repair samples that arrived late. */
     virtual int framesToRecheck(const QString &field) const { Q_UNUSED(field) return 0; }
+
+    /************************************************************/
+    /* Optional consumer API for streaming sources              */
+    /* (dirty frame ranges, decimated reads, progress).          */
+    /* Defaults keep the behaviour of existing datasources.      */
+    /************************************************************/
+
+    /** What a vector shows: lets a streaming source decide what to fetch and push. */
+    struct KSTCORE_EXPORT VectorConsumer {
+      enum Range { CountFromEnd, ReadToEnd, Fixed };
+      QString field;
+      Range range = Fixed;
+      qint64 first = 0;   // first frame (ReadToEnd, Fixed)
+      qint64 frames = 1;  // number of frames (CountFromEnd, Fixed)
+      int skip = 0;       // frames per output; <= 1 for none
+      bool mean = false;  // boxcar mean (with skip)
+      bool operator==(const VectorConsumer &o) const {
+        return field == o.field && range == o.range && first == o.first &&
+               frames == o.frames && skip == o.skip && mean == o.mean;
+      }
+      bool operator!=(const VectorConsumer &o) const { return !(*this == o); }
+    };
+
+    /** Register a vector as a consumer of `c.field`. Returns a consumer id, or 0 if the source
+        does not support consumers (then nothing else in this section is used for it). A new
+        consumer starts at the current dirty serial; the vector does a full read. */
+    virtual qint64 registerVectorConsumer(const VectorConsumer &c) { Q_UNUSED(c) return 0; }
+
+    /** Register a matrix as a consumer of `field` showing `frame` (< 0: the last frame).
+        Returns a consumer id, or 0 if unsupported. */
+    virtual qint64 registerMatrixConsumer(const QString &field, qint64 frame) { Q_UNUSED(field) Q_UNUSED(frame) return 0; }
+
+    /** Forget a consumer (vector or matrix). */
+    virtual void unregisterConsumer(qint64 id) { Q_UNUSED(id) }
+
+    /** The current dirty serial for consumer `id`: pass it to dirtyFrameRanges next time. */
+    virtual quint64 dirtySerial(qint64 id) const { Q_UNUSED(id) return 0; }
+
+    /** Frame ranges (first, last; inclusive) whose values changed for consumer `id` since serial
+        `since`. Several consumers of one field each see every range. `*serial` receives the
+        serial to pass next time. */
+    virtual QList<QPair<qint64, qint64>> dirtyFrameRanges(qint64 id, quint64 since, quint64 *serial) {
+      Q_UNUSED(id) if (serial) *serial = since; return {};
+    }
+
+    /** Decimated read: `n` outputs of consumer `id` (field `field`), output k for the block of
+        `skip` frames starting at frame `firstFrame + k·skip`: the value at the block start, or
+        with `mean` the block mean. Returns the number of outputs read, or -1 if unsupported (the
+        caller then reads sample by sample). */
+    virtual int readDecimated(qint64 id, const QString &field, double *out, qint64 firstFrame, int n, int skip, bool mean) {
+      Q_UNUSED(id) Q_UNUSED(field) Q_UNUSED(out) Q_UNUSED(firstFrame) Q_UNUSED(n) Q_UNUSED(skip) Q_UNUSED(mean)
+      return -1;
+    }
+
+    /** Loading progress, for a future progress display. */
+    struct LoadProgress {
+      qint64 pending = 0; // outstanding requests; 0 when nothing is loading
+    };
+    virtual LoadProgress loadProgress() const { return LoadProgress(); }
 
     /** some constructors create their datasource with their updates disabled
         because it may be expensive to parse the whole file.

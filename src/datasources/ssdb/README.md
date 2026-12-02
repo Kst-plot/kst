@@ -1,96 +1,115 @@
 # SSDB datasource
 
-Open `ssdb://127.0.0.1:43234` (or `127.0.0.1:43234`) in Kst while the
-SSDB server is running. Each SSDB scalar **time series** is a Kst vector;
-enter the address directly into the datasource field in the New Vector or
-Change File dialog (the file-browser button browses local files only).
-`localhost` is mapped to `127.0.0.1`: the current Rust consumer tries only
-the first resolved address, which may otherwise be IPv6 `::1` even if the
-server is listening only on IPv4.
-The synthetic Kst vector `INDEX` has one sample per frame, equal to that
-frame's number, and can be used as an X axis. Reads extending past the last
-frame return only the available frames. The name `INDEX` is reserved and takes
-precedence over an SSDB field of the same name.
-SSDB matrix streams are available as indexed Kst matrices; SSDB vector streams
-are not supported yet. `FRAMES` is a Kst
-scalar, and `FILE` is the server address string. Field units, quantity, nominal
-rate and samples-per-frame are available as vector metadata.
+Open `ssdb://host:port` (or `host:port`) in Kst, e.g. `ssdb://localhost:43234`.
+Enter the address directly into the datasource field of the data wizard, New
+Vector or Change File dialog (the file-browser button browses local files only).
+The address may be a host name: every resolved address is tried, IPv6 and IPv4.
 
-## Opening a source in the data wizard
+The datasource uses the database's subscriber protocol, built for
+high-latency links. Live data is pushed by the server and history is fetched in
+the background, newest first, under server-side flow control. Kst never waits
+on the network: a vector reads only the local cache. Data not yet loaded is NaN
+and fills in as it arrives.
 
-The data wizard opens SSDB connections in the background after a short input
-debounce. Hostname resolution, connection, registration, field discovery, and
-the initial timestamp share a five-second opening budget. Connection refusal
-or timeout leaves the page incomplete, with Next and configuration disabled,
-just like entering a missing local filename. Diagnostics are logged without a
-popup on each edit. An empty but healthy database is a valid source.
+## What it provides
 
-Editing the address or closing the wizard cancels acceptance of the old request;
-late replies cannot publish a datasource or change the wizard. A successful
-connection is transferred to the GUI thread without reconnecting. Subsequent
-client operations have finite five-second budgets, but ordinary plotting and
-legacy dialogs have not been converted to asynchronous I/O.
+- **Vectors:** each SSDB scalar time series. Each field has
+  round(`rate` hint ÷ frame rate) samples per frame, at least 1. Values are
+  zero-order hold: the latest sample at or before each grid time, NaN before a
+  field's first sample.
+- **Synthetic vectors:** `INDEX` (frame number) and `TIME` (Unix seconds at the
+  frame boundary).
+- **Matrices:** SSDB matrix streams as indexed Kst matrices. A matrix that
+  follows the last frame is pushed live; a fixed frame is fetched on demand.
+  No known matrix is 0×0.
+- **Scalars:**
+  - `FRAMES`;
+  - `CONNECTED` (1/0);
+  - `QUEUE_DELAY` (s, extra delay live data currently waits);
+  - `LINK_RATE` (bit/s, estimated path bandwidth);
+  - `THROUGHPUT` (bit/s now);
+  - `RTT` (s).
+- **Strings:** `FILE` (the address), and `STATUS` (connected / connecting /
+  disconnected and why, and the live queueing delay; when live data doesn't
+  fit the link, it says so). If the link can't carry the live data, thin the
+  vectors ("read 1 sample per N frames" in the data range dialog), use fewer
+  fields, or lower the frame rate.
+- **Vector metadata:** units, quantity, rate and samples per frame.
 
-Frame 0 is the Unix epoch. The datasource configuration dialog sets the frame
-rate (default 5 Hz) and an end delay (default 100 ms); both are saved in the
-Kst session and per-server settings. Each field's samples per frame is fixed at
-connection time to round(nominal field rate / frame rate), at least one. All
-fields share the same frame boundaries. The latest frame is the last boundary
-not later than the latest timestamp **across all SSDB streams** minus the end
-delay. New field registrations become visible on reopening the datasource.
+Decimated vectors ("read 1 sample per N frames", with or without boxcar
+averaging) are computed by the server: about one value per block crosses the
+link. Boxcar blocks line up with Kst's own.
 
-Matrix samples use zero-order hold at the requested frame boundary. A missing
-matrix is represented as an empty (0x0) matrix, not a matrix filled with zeros.
-Retrieval failures are logged separately. Stream-length queries use the cached
-frame count without fetching an epoch-time matrix; navigation does not need a
-sample at frame 0. Actual frame-specific dimension and data requests still read
-the selected sample.
+## Frames
 
-**Choose a recent starting frame or count from the end.** Reading from epoch
-frame 0 to the present would require billions of frames; Kst rejects such a
-request before allocation. At 5 Hz, a starting frame for a Unix timestamp in
-seconds is approximately `timestamp * 5`.
+Frame 0 is the Unix epoch. The frame rate is an exact number of millihertz; the
+default is 5 Hz. The frame count is the number of frame boundaries at or before
+the latest **sample timestamp** stored in the database, so displayed data lags
+by up to one frame. Late-arriving samples are back-filled into frames already
+shown.
 
-For historical data, start the **SSDB database server** with
-`--read-from-disk`. By default it reads only the most recent data retained in
-RAM (about 60 seconds, or roughly 300 frames at 5 Hz), even though older
-samples may already be stored on disk. Kst cannot change this server setting;
-without it, older requests return zero-valued samples while `INDEX` still
-returns valid frame numbers. Restart the database server with the flag to read
-older data; restarting Kst alone does not enable historical reads.
-If older ranges still contain inconsistent zero gaps with disk reads enabled,
-rebuild and restart the database server: older server binaries could over-read
-the final disk chunk in a time-window request and silently return zeros for
-the whole window. The Kst plugin alone cannot repair that server-side read.
+**Choose a recent starting frame, or count from the end.** Reading from frame 0
+would mean billions of frames. At 5 Hz, the frame for a Unix time t seconds is
+about t × 5.
 
-## Limitations of the current C API
+## Settings
 
-The API returns resampled values without raw sample timestamps. It currently
-performs zero-order hold for *all* scalar types, including floating point. It
-cannot reliably distinguish a missing sample before the first measurement from
-a genuine zero, so NaN-before-first and linear interpolation are not yet
-possible. After a field's last reported sample, the datasource attempts to
-hold that value. The C API also does not report the actual length or error
-status of returned scalar arrays, so empty intervals and transport failures
-cannot always be distinguished. Correct boundary behavior and float-linear
-interpolation require a future timestamped-sample API with explicit status
-and memory-management functions.
+The datasource configuration dialog sets:
+- **Frame rate:** changing it reloads the source.
+- **Cache budget (MB):** caps how much recent data is kept for live vectors.
+  Applies on the next reload.
 
-To build the optional plugin, configure Kst with `SSDB_WORKSPACE_ROOT` set to
-the cmd-tlm workspace containing the `telemetry_c` crate. By default Kst
-looks for a sibling `ss/cmd-tlm` workspace. The build uses Cargo and the
-corresponding generated C header from that workspace.
-Opening also requires the additive `consumer_new_numeric`,
-`consumer_finish_opening`, `consumer_get_latest_time_checked`, and consumer/token
-destruction APIs. Rebuild the client library and plugin together.
-The linked `telemetry_c` must return typed scalar tokens from
-`consumer_register_scalar`; older builds boxed a generic token instead,
-causing scalar reads to return zeros. Rebuild the plugin when updating the
-Rust library and restart Kst to load the new module.
+Both are saved per server address and in the Kst session. Old sessions'
+`frameRateHz` is rounded to millihertz; their end-delay and repair-window
+settings are ignored, since back-fill replaces them. The field list is cached
+per address, so a session opened while the server is down still loads. Its
+vectors fill in when the server appears.
 
-Matrix reads also require the hardened `consumer_get_selected_matrix`: successful
-reads return exactly the requested number of valid entries (including empty
-matrices for missing samples), while failures return NULL. Rebuild Kst and all
-datasource plugins together after updating the shared datasource API. The current
-datasource ABI IID is `com.kst.DataSourcePluginInterface/3`; asynchronous opening
-adds a separate optional preparation interface and does not change that base ABI.
+**Reload** (Kst's "Reload all datasources") clears the cache and fetches the
+field list again: fields added to the database since opening appear only after
+a Reload.
+
+## Connection behaviour
+
+- **Live updates:** the source requests a Kst update whenever new data,
+  back-fill or a status change arrives (the SSDB default, "file" update mode).
+  For the smoothest live display, use a fast Kst update rate (e.g. 30 Hz).
+- **Dropouts:** while disconnected, the frame count freezes and plots keep their
+  data. Reconnection is automatic (0.5–5 s backoff), and the gap is fetched
+  after reconnecting.
+- **Network changes and resume:** a network change and resume from sleep
+  (via logind, when Kst is built with Qt DBus) reconnect at once.
+- **Different database:** reconnecting to a different database (a different
+  database id) resets the source automatically; `STATUS` says why.
+- **Data wizard:** it probes the server in the background within a 5 s budget.
+
+## Server side (for sysadmins)
+
+- **History reads:** run the database server with `--read-from-disk`. Without
+  it, only about the last 60 s held in RAM can be loaded; older ranges show NaN
+  with `STATUS` reachable.
+- **ssh tunnels:** to Kst the database is a plain TCP connection. Use autossh
+  with `ServerAliveInterval` / `ServerAliveCountMax`, so that a dead tunnel is
+  replaced quickly. `STATUS` distinguishes "connection refused (database not
+  running, or tunnel down?)" from "closed during handshake: database
+  unreachable behind tunnel?" and "handshake timeout".
+- **Database id:** keep the `ssdb_database_id` file with the data when moving
+  or copying a database. A copy with the same id looks like the same database;
+  a store recreated without it gets a new id, and clients reset.
+- **Old servers:** an old database server (without the subscriber protocol)
+  shows `STATUS` "protocol unsupported (old server?)". Upgrade the server.
+
+## Building
+
+Configure Kst with `SSDB_WORKSPACE_ROOT` pointing at the cmd-tlm workspace
+that contains the `telemetry_c` crate; by default it looks for a sibling
+`ss/cmd-tlm`. The build runs Cargo to build `libtelemetry_c.a`, and uses the
+C header (`telemetry_c/c/flightapi.h`, `ssdb_*` functions) that it generates.
+
+The datasource ABI is `com.kst.DataSourcePluginInterface/4`: rebuild Kst and
+every datasource plugin together.
+
+Tests: configure with `-DKST_BUILD_TESTS=ON` and run `ctest`.
+`testssdbsource` runs the plugin end to end. It needs the `database` and
+`ssdb-synth` binaries; build them with
+`cargo build --release -p database -p ssdb-synth`.

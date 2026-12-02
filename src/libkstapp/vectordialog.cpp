@@ -10,6 +10,7 @@
  *                                                                         *
  ***************************************************************************/
 #include "vectordialog.h"
+#include "dialogsourceloader.h"
 
 #include "application.h"
 #include "dialogpage.h"
@@ -33,7 +34,9 @@
 namespace Kst {
 
 VectorTab::VectorTab(ObjectStore *store, QWidget *parent)
-  : DataTab(parent), validating(false), _mode(DataVector), _store(store), _initField(QString()), _requestID(0), _valid(false) {
+  : DataTab(parent), validating(false), _mode(DataVector), _store(store), _initField(QString()), _valid(false) {
+  _loader = new DialogSourceLoader(_store, this);
+  connect(_loader, &DialogSourceLoader::loaded, this, &VectorTab::sourceLoaded);
 
   setupUi(this);
   setTabTitle(tr("Vector"));
@@ -257,11 +260,8 @@ void VectorTab::enableSingleEditOptions(bool enabled) {
 }
 
 
-void VectorTab::sourceValid(QString filename, int requestID) {
-  if (_requestID != requestID) {
-    return;
-  }
-  _dataSource = DataSourcePluginManager::findOrLoadSource(_store, filename);
+void VectorTab::sourceLoaded(DataSourcePtr source) {
+  _dataSource = source;
   if (!_dataSource || !_dataSource->isValid()) {
     _dataSource = nullptr;
     _valid = false;
@@ -305,11 +305,8 @@ void VectorTab::fileNameChanged(const QString &file) {
   clearIndexList();
   emit sourceChanged();
 
-  _requestID += 1;
-  ValidateDataSourceThread *validateDSThread = new ValidateDataSourceThread(file, _requestID);
-  connect(validateDSThread, SIGNAL(dataSourceValid(QString,int)), this, SLOT(sourceValid(QString,int)));
   validating = true;
-  QThreadPool::globalInstance()->start(validateDSThread);
+  _loader->load(file);
 }
 
 

@@ -86,6 +86,13 @@ add_subdirectory(src)
 #     add_subdirectory(tests/regressions)
 # endif()
 
+# Core tests (DataVector with growing and streaming sources).
+option(KST_BUILD_TESTS "Build the core tests" OFF)
+if(KST_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests/core)
+endif()
+
 if (NOT APPLE)
     add_subdirectory(misc)
 endif()

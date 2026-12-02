@@ -26,6 +26,8 @@
 
 namespace Kst {
 
+class DialogSourceLoader;
+
 class ObjectStore;
 
 class MatrixTab : public DataTab, Ui::MatrixTab {
@@ -154,7 +156,7 @@ class MatrixTab : public DataTab, Ui::MatrixTab {
     void readFromSourceChanged();
     void fileNameChanged(const QString &file);
     void showConfigWidget();
-    void sourceValid(QString filename, int requestID);
+    void sourceLoaded(Kst::DataSourcePtr source);
 
     void updateEnables();
     void xStartCountFromEndClicked();
@@ -167,7 +169,7 @@ class MatrixTab : public DataTab, Ui::MatrixTab {
     DataSourcePtr _dataSource;
     ObjectStore *_store;
     QString _initField;
-    int _requestID;
+    DialogSourceLoader *_loader;
 };
 
 class MatrixDialog : public DataDialog {

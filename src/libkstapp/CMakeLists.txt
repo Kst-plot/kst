@@ -139,6 +139,7 @@ target_sources(Kst6App PRIVATE
     datasourcepluginfactory.h
     datatab.h
     datawizard.h
+    dialogsourceloader.h
     debugdialog.h
     debugnotifier.h
     defaultlabelpropertiestab.h
@@ -266,6 +267,7 @@ target_sources(Kst6App PRIVATE
     datasourcepluginfactory.cpp
     datatab.cpp
     datawizard.cpp
+    dialogsourceloader.cpp
     debugdialog.cpp
     debugnotifier.cpp
     defaultlabelpropertiestab.cpp

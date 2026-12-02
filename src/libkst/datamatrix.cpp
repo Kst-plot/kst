@@ -86,6 +86,38 @@ void DataMatrix::save(QXmlStreamWriter &xml) {
 }
 
 DataMatrix::~DataMatrix() {
+  releaseConsumer();
+}
+
+void DataMatrix::syncConsumer() {
+  DataSource *ds = dataSource().data();
+  if (!ds || _consumerUnsupported == ds) {
+    return;
+  }
+  // a streaming source pushes the live edge only to matrices that follow it
+  const qint64 frame = _frame < 0 ? -1 : _frame;
+  if (_consumerId && _consumerSource.data() == ds && _consumerField == _field &&
+      _consumerFrame == frame) {
+    return;
+  }
+  releaseConsumer();
+  const qint64 id = ds->registerMatrixConsumer(_field, frame);
+  if (id == 0) {
+    _consumerUnsupported = ds;
+    return;
+  }
+  _consumerId = id;
+  _consumerSource = dataSource();
+  _consumerField = _field;
+  _consumerFrame = frame;
+}
+
+void DataMatrix::releaseConsumer() {
+  if (_consumerId && _consumerSource) {
+    _consumerSource->unregisterConsumer(_consumerId);
+  }
+  _consumerId = 0;
+  _consumerSource = 0L;
 }
 
 ScriptInterface* DataMatrix::createScriptInterface() {
@@ -472,6 +504,8 @@ void DataMatrix::internalUpdate() {
   } else {
     return;
   }
+
+  syncConsumer();
 
   // see if we can turn off skipping (only check if skipping enabled)
   if (_doSkip && _skip < 2) {
