@@ -104,6 +104,12 @@ if(CARGO_EXECUTABLE AND SSDB_RUST_WORKSPACE_READY)
 
 	include_directories(${SSDB_RUST_DIR}/c)
 	kst_add_plugin(. ssdb LINK_LIBRARIES telemetry_c dl pthread m)
+	# optional: logind sleep/resume notifications trigger an immediate reconnect
+	find_package(Qt6 QUIET COMPONENTS DBus)
+	if(TARGET Qt6::DBus)
+		target_link_libraries(datasource_ssdb PRIVATE Qt6::DBus)
+		target_compile_definitions(datasource_ssdb PRIVATE KST_SSDB_HAVE_DBUS)
+	endif()
 else()
 	message(STATUS "Skipping ssdb plugin: cargo not found, workspace disabled or incomplete at ${SSDB_WORKSPACE_ROOT}")
 endif()

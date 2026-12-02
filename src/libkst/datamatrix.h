@@ -189,6 +189,15 @@ class KSTCORE_EXPORT DataMatrix : public Matrix, public DataPrimitive
     int _skip;
     qint64 _frame;
 
+    // Consumer registration with streaming sources (DataSource::registerMatrixConsumer).
+    qint64 _consumerId = 0;
+    DataSourcePtr _consumerSource;
+    QString _consumerField;
+    qint64 _consumerFrame = 0;
+    DataSource *_consumerUnsupported = nullptr;
+    void syncConsumer(); // must be called with the source locked
+    void releaseConsumer();
+
     int readMatrix(MatrixData* data, const QString& matrix, int xStart, int yStart, int xNumSteps, int yNumSteps, int skip, qint64 frame);
 
     QHash<QString, ScalarPtr> _fieldScalars;

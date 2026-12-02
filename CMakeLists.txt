@@ -3,8 +3,8 @@ cmake_minimum_required(VERSION 3.22)
 set(QT_MIN_VERSION "6.4.0")
 
 set(kst_version_major 3)
-set(kst_version_minor 1)
-set(kst_version_patch 1)
+set(kst_version_minor 2)
+set(kst_version_patch 0)
 set(kst_version ${kst_version_major}.${kst_version_minor}.${kst_version_patch})
 set(kst_version_string ${kst_version})
 
@@ -85,6 +85,13 @@ add_subdirectory(src)
 # if(BUILD_TESTING)
 #     add_subdirectory(tests/regressions)
 # endif()
+
+# Core tests (DataVector with growing and streaming sources).
+option(KST_BUILD_TESTS "Build the core tests" OFF)
+if(KST_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests/core)
+endif()
 
 if (NOT APPLE)
     add_subdirectory(misc)
