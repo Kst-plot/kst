@@ -21,6 +21,7 @@
 #include <qdebug.h>
 #include <QPolygonF>
 #include <QXmlStreamWriter>
+#include <cmath>
 
 // application specific includes
 #include "dialoglauncher.h"
@@ -1271,7 +1272,8 @@ qDebug() << "y not in bounds"
 
         pt.setX(m_X * rX + b_X);
         pt.setY(m_Y * rY + b_Y);
-        if (rect.contains(pt) && pt != lastPt &&
+        if (std::isfinite(pt.x()) && std::isfinite(pt.y()) &&
+            rect.contains(pt) && pt != lastPt &&
             (lastPt.isNull() || (fabs(pt.x() - lastPt.x()) > size) || ((size==0) && (fabs(pt.y() - lastPt.y()) > 0)))) {
 #ifdef BENCHMARK
           ++numberOfPointsDrawn;
@@ -1300,7 +1302,7 @@ qDebug() << "y not in bounds"
 
       _head.setX(m_X * rX + b_X);
       _head.setY(m_Y * rY + b_Y);
-      if (rect.contains(_head)) {
+      if (std::isfinite(_head.x()) && std::isfinite(_head.y()) && rect.contains(_head)) {
         _head_valid = true;
       }
     }
