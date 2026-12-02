@@ -15,7 +15,7 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
 | 5 | `telemetry_c` API | done |
 | 6 | Kst core changes | done |
 | 7 | Plugin rewrite | done |
-| 8 | Test harness and acceptance | steps 1–9 and order items 1–2 done (2026-11-30); bee 1 h soak done; 8 h bee run, store in RAM (night of 2026-11-30), then McMurdo debs, 24 h soak |
+| 8 | Test harness and acceptance | steps 1–9 and order items 1–2 done (2026-11-30); one-sample shift and disk-sync fixes done; 8 h bee soak on disk PASS (2026-12-02); then probe A's RSS steps, McMurdo debs, 24 h soak |
 | 9 | Wrap-up (spec box removal, final log; packaging is separate) | not started |
 
 ## Session log
@@ -1536,6 +1536,52 @@ Branch in both repos (kst-plot, ss/cmd-tlm): `ssdb-server-claude`.
     expected), one `Registrar: Cannot receive registration ... end of buffer` at startup, and
     losses.json holds two 5 s spans, one per db restart. synth held 24,858 samples/s, 0 ticks
     over 20 ms. The bee server is stopped.
+  - Committed (cmd-tlm): `c29e2a9` (the shift fix, `Cache::end_live`, and its unit test),
+    `81df29a` (the soak harness fixes above).
+
+- **2026-12-01: database disk sync redesigned** (cmd-tlm `3c5ce92`; design discussion and full
+  results in `cmd-tlm/database/disk_sync_problem.md`, "Outcome"). Cause of the disk runs' 5 s
+  latency spikes and of bee's store not keeping up: each chunk write did an `fdatasync` per field
+  file (≈ 2,800 per 5 s period with 1,400 fields), each forcing a jbd2 commit and a SATA cache
+  flush (≈ 2 ms on the 840, serial on the contributor thread). Decided with the user: no sync on
+  the write path; a background `DiskSyncer` (`telemetry/src/disksync.rs`) calls `syncfs()` on
+  the store once per `--disk-sync-period` (default 5 s, min 0.1 s), logs slow syncs, errors and
+  a 10 min summary, and syncs once more on stop. SIGTERM now shuts down cleanly (`ctrlc`
+  `termination` feature): writers closed ("Closed N field(s)"), then the final sync.
+  - bee, 840: 600 s backfill 11.8 s (old code could not keep up); disk 1.5% busy (old 93–95%);
+    `syncfs` mean 114 ms, max 256 ms; 5 min probe p95 202 ms, 0 bad (RAM store: 212 ms).
+  - Laptop `/home` NVMe: the old code fails there too (17% of a 600 s backfill, disk 96% busy).
+    The earlier "fine on the laptop" runs used `run.py`'s default `--sync-period 86400` or a
+    tmpfs store, so sync never ran. New code: 112 s, CPU-bound.
+  - 1 h bee soak on disk (`soak-bee-1h-syncfs-20261201-1823`): PASS, 0 bad, 7/7 faults, 0
+    unexplained spikes (the old code's 1 h disk soak had ≈ 4,200).
+  - Not addressed (found while reviewing power-loss behaviour; see the doc): the new database id
+    file is not synced; a partial trailing index entry fails the whole file; decoded lengths and
+    checksums are not checked.
+
+- **2026-12-02: 8 h soak on bee, store on disk: PASS** (`soak-bee-8h-disk-20261201-2129`,
+  21:30–05:30 EST; heavy mix with lateness, `-b 3600`, store `~/ssdb-phase8-store/remote` on
+  the 840, default 5 s sync; bee's sources = cmd-tlm `3c5ce92`; Kst; faults every 20 min, db
+  SIGTERM at 1 h and 7 h, kill -9 at 4 h). Backfill of 93.9 M samples took 179 s.
+  - **0 bad**: A 5.88e9 values checked over 95 verifies, B 1.15e8 over 95 (the RAM-store 8 h
+    run, before the shift fix: 10,837 and 448).
+  - Faults 26/26 pass; db restarts: clients back in 2.3–3.8 s; losses: three ≈ 5 s spans, one
+    per restart.
+  - Latency outside faults and verifies, p50/p95/p99/max: A 132/221/237/248 ms, B
+    140/234/254/286 ms, the same as the RAM-store run (133/224/236/263, 142/235/255/288); 0
+    unexplained spikes. Kst 142,986 updates, 6 starts, SSDB p50 2.9 ms, p95 3.3 ms, max 65 ms
+    (RAM store: 1.4/1.8 ms).
+  - `syncfs` per 10 min window: mean 68–134 ms, max 488 ms (under 10% of the period), 0 errors.
+    Each SIGTERM: "Closed 1402 field(s)", final sync, "Database closed" in ≈ 0.1 s.
+  - Memory (growth only): db −24%, Kst +9%, probe A +6% (34 MB/h; RAM run 52 MB/h), B and
+    synth flat. A's RSS still steps (1.30 → 2.25 GB in the first hour, 2.10–2.57 GB after).
+  - db logs (copied to `bee/` in the results directory): 6 "live overload" warnings, one per
+    sleep fault (expected), and the start-up `Registrar: Cannot receive registration ... end of
+    buffer` (also in the 2 h run; most likely the harness's port check). bee server stopped.
+  - The store no longer needs to be in RAM for soaks; the `/dev/shm` pitfall below applies only
+    to RAM-store runs.
+  - **Next:** probe A's RSS steps; the data-integrity gaps above (if the user wants them now);
+    the 3.1.95 noble debs and the McMurdo server question; the 24 h soak; step 11; Phase 9.
 
 
 ## Decisions (approved by the user, 2026-11-27)
