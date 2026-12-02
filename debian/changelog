@@ -1,3 +1,22 @@
+kst (3.2.0) noble; urgency=medium
+
+  * New release 3.2.0.
+  * Datasource plugin API: optional streaming interface so sources can
+    push data to vectors and matrices as it arrives (used by the ssdb
+    datasource, which is packaged separately). The plugin interface ID
+    is now /4, so datasource plugins built for 3.1 must be rebuilt.
+  * Provide kst-datasource-abi-4.
+  * Fix count-from-end vectors with skip: they now end at the last
+    complete block and no longer relabel samples (affects all
+    datasources).
+  * Application settings, including the minimum update period, are now
+    kept across restarts (they were written but never read back).
+  * Vector, matrix, scalar and string dialogs load data sources the
+    same way the data wizard does, so an unreachable source is
+    rejected instead of being added disconnected.
+
+ -- Barth Netterfield <netterfield@astro.utoronto.ca>  Wed, 02 Dec 2026 15:31:13 -0500
+
 kst (3.1.1) noble; urgency=medium
 
   * Keep Datawizard responsive with unavailable sources
