@@ -666,7 +666,7 @@ void Vector::internalUpdate() {
       _scalars["minpos"]->setValue(_minPos);
       _scalars["last"]->setValue(last);
       _scalars["first"]->setValue(first);
-      if (store()->sessionVersion>20000) {
+      if (store() && store()->sessionVersion>20000) {
         _scalars["imax"]->setValue(_imax);
         _scalars["imin"]->setValue(_imin);
       }

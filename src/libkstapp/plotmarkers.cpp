@@ -23,6 +23,7 @@ PlotMarkers::PlotMarkers(bool xAxis) :
   _xAxis(xAxis),
   _lineStyle(Qt::SolidLine),
   _lineWidth(1.0),
+  _curveMode(RisingEdge),
   _vector(0), 
   _curve(0) {
 }
@@ -129,7 +130,12 @@ bool PlotMarkers::configureFromXml(QXmlStreamReader &xml, ObjectStore *store) {
   }
   av = attrs.value("curvemode");
   if (!av.isNull()) {
-    _curveMode = (CurveMarkerMode)QVariant(av.toString()).toInt();
+    const int mode = QVariant(av.toString()).toInt();
+    if (mode >= RisingEdge && mode <= BothEdges) {
+      _curveMode = static_cast<CurveMarkerMode>(mode);
+    } else {
+      _curveMode = RisingEdge;
+    }
   }
 
   QString expectedEnd;

@@ -247,6 +247,7 @@ public Q_SLOTS:
     QLabel *_messageLabel;
 
     bool _highlightPoint;
+    bool _openingFile;
 
     QMenu *_fileMenu;
     QMenu *_editMenu;

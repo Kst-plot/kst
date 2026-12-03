@@ -45,6 +45,9 @@ Document::Document(MainWindow *window)
 
 
 Document::~Document() {
+  if (UpdateManager::self()->store() == objectStore()) {
+    UpdateManager::self()->setStore(0);
+  }
   delete _session;
   _session = 0;
 }

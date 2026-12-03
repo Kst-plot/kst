@@ -34,7 +34,10 @@ class KSTCORE_EXPORT UpdateManager : public QObject
     void setPaused(bool paused) { _paused = paused;}
     bool paused() { return _paused; }
 
+    bool inDoUpdates() const { return _inDoUpdates; }
+
     void setStore(ObjectStore *store) {_store = store;}
+    ObjectStore *store() const { return _store; }
 
 
   public Q_SLOTS:
@@ -57,6 +60,7 @@ class KSTCORE_EXPORT UpdateManager : public QObject
     bool _paused;
     bool _delayedUpdateScheduled;
     bool _updateInProgress;
+    bool _inDoUpdates;
     qint64 _serial;
     ObjectStore *_store;
 };

@@ -107,6 +107,7 @@ MainWindow::MainWindow() :
     _shortcutDialog(0),
     _viewVectorDialog(0),
     _highlightPoint(false),
+    _openingFile(false),
     _statusBarTimeout(0),
 #if defined(__QNX__)
     qnxToolbarsVisible(true),
@@ -321,14 +322,35 @@ void MainWindow::newDoc(bool force) {
   }
 
   if (clearApproved) {
-    cleanup();
     delete _dataManager;
     _dataManager = 0;
+    delete _viewVectorDialog;
+    _viewVectorDialog = 0;
+    delete _changeDataSampleDialog;
+    _changeDataSampleDialog = 0;
+    delete _changeFileDialog;
+    _changeFileDialog = 0;
+    delete _chooseColorDialog;
+    _chooseColorDialog = 0;
+    delete _differentiateCurvesDialog;
+    _differentiateCurvesDialog = 0;
+    delete _filterMultipleDialog;
+    _filterMultipleDialog = 0;
+    delete _exportVectors;
+    _exportVectors = 0;
+    if (_debugDialog) {
+      _debugDialog->setObjectStore(0);
+    }
+
+    tabWidget()->clear();
+    cleanup();
     delete _doc;
     resetNameIndexes();
     _doc = new Document(this);
     _scriptServer->setStore(_doc->objectStore());
-    tabWidget()->clear();
+    if (_debugDialog) {
+      _debugDialog->setObjectStore(_doc->objectStore());
+    }
     tabWidget()->createView();
     return;
   } else {
@@ -473,7 +495,7 @@ void MainWindow::updateRecentFiles(const QString& key ,QMenu* menu, QList<QActio
   }
   foreach(QAction* it, actions) {
     menu->removeAction(it);
-    delete it;
+    it->deleteLater();
   }
   actions.clear();
   QStringList recentFiles = _settings.value(key).toStringList();
@@ -580,12 +602,23 @@ bool MainWindow::initFromCommandLine() {
 }
 
 void MainWindow::openFile(const QString &file) {
+  if (_openingFile || UpdateManager::self()->inDoUpdates()) {
+    QTimer::singleShot(0, this, [this, file]() { openFile(file); });
+    return;
+  }
+
+  _openingFile = true;
+  const bool wasPaused = UpdateManager::self()->paused();
+  UpdateManager::self()->setPaused(true);
+
   QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
-  cleanup();
   newDoc(true); // Does all the init stuff, but does not ask for override as it's supposed to be done elsewhere
   bool ok = _doc->open(file);
   updateProgress(100, "");
   QApplication::restoreOverrideCursor();
+
+  UpdateManager::self()->setPaused(wasPaused);
+  _openingFile = false;
 
   if (!ok) {
     QString lastError = _doc->lastError();
@@ -2094,11 +2127,11 @@ void MainWindow::forward(double scale) {
   }
 
   foreach (VScalarPtr vs, vScalars) {
-    int  new_frame;
-    int filelength = vs->fileLength();
+    qint64 new_frame;
+    qint64 filelength = vs->fileLength();
     if (most_popular_lastF>=0) {
       if (most_popular_lastF < filelength) {
-        new_frame = most_popular_lastF;
+        new_frame = qint64(most_popular_lastF);
       } else {
         new_frame = filelength-1;
       }
@@ -2242,11 +2275,11 @@ void MainWindow::back(double scale) {
   }
 
   foreach (VScalarPtr vs, vScalars) {
-    int  new_frame;
-    int filelength = vs->fileLength();
+    qint64 new_frame;
+    qint64 filelength = vs->fileLength();
     if (most_popular_lastF>=0) {
       if (most_popular_lastF < filelength) {
-        new_frame = most_popular_lastF;
+        new_frame = qint64(most_popular_lastF);
       } else {
         new_frame = filelength-1;
       }
@@ -2361,7 +2394,9 @@ void Kst::MainWindow::updateViewItems(qint64 serial)
 
 
   if (changed) {
-    _tabWidget->currentView()->update();
+    if (View *currentView = _tabWidget->currentView()) {
+      currentView->update();
+    }
     if (_viewVectorDialog) {
       _viewVectorDialog->update();
     }

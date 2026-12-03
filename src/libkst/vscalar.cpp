@@ -20,6 +20,7 @@
 #include <QDebug>
 #include <QTextDocument>
 #include <QXmlStreamWriter>
+#include <cmath>
 
 
 #include "debug.h"
@@ -34,7 +35,7 @@ const QString VScalar::staticTypeTag = "vscalar";
 
 /** Create a VScalar: a scalar from a single sample of a vector field */
 VScalar::VScalar(ObjectStore *store)
-: Scalar(store), DataPrimitive(this) {
+: Scalar(store), DataPrimitive(this), _f0(0) {
 
   _field.clear();
 
@@ -59,7 +60,7 @@ ScriptInterface* VScalar::createScriptInterface() {
   return new ScalarVectorSI(this);
 }
 
-void VScalar::change(DataSourcePtr in_datasource, const QString &in_field, int in_f0) {
+void VScalar::change(DataSourcePtr in_datasource, const QString &in_field, qint64 in_f0) {
   Q_ASSERT(myLockStatus() == KstRWLock::WRITELOCKED);
 
   _field = in_field;
@@ -95,15 +96,18 @@ const QString& VScalar::field() const {
 }
 
 /** return the sample number */
-int VScalar::F0() const {
+qint64 VScalar::F0() const {
   return _f0;
 }
 
 
-int VScalar::fileLength() {
+qint64 VScalar::fileLength() {
 
   if (dataSource()) {
-    return dataSource()->vector().dataInfo(_field).frameCount-1;
+    const double fc = dataSource()->vector().dataInfo(_field).frameCount;
+    if (std::isfinite(fc) && fc > 0.0) {
+      return qint64(fc) - 1;
+    }
   }
 
   return 0;

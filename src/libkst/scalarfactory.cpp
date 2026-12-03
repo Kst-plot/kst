@@ -171,7 +171,7 @@ PrimitivePtr VScalarFactory::generatePrimitive(ObjectStore *store, QXmlStreamRea
   Q_ASSERT(store);
 
   QString provider, file, field;
-  int f0=0;
+  qint64 f0=0;
 
   while (!xml.atEnd()) {
     const QString n = xml.name().toString();
@@ -186,7 +186,7 @@ PrimitivePtr VScalarFactory::generatePrimitive(ObjectStore *store, QXmlStreamRea
         }
 
         field = attrs.value("field").toString();
-        f0 = attrs.value("f0").toString().toInt();
+        f0 = attrs.value("f0").toString().toLongLong();
         if (attrs.value("descriptiveNameIsManual").toString() == "true") {
           descriptiveName = attrs.value("descriptiveName").toString();
         }
