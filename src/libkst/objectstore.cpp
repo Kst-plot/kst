@@ -82,6 +82,15 @@ bool ObjectStore::removeObject(Object *o) {
   return true;
 }
 
+// Descriptive names may or may not carry label escapes (a\_b for a_b):
+// compare them without.
+static QString unescapedName(QString name) {
+  name.replace("\\_", "_");
+  name.replace("\\[", "[");
+  name.replace("\\]", "]");
+  return name;
+}
+
 ObjectPtr ObjectStore::retrieveObject(const QString &name,
                                       bool enforceUnique) const {
 
@@ -108,6 +117,7 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
       if (descriptiveName.endsWith(' ')) {
         descriptiveName.chop(1);
       }
+      descriptiveName = unescapedName(descriptiveName);
     }
 
     // 1) search for short names.  If the reference also carries a descriptive
@@ -118,7 +128,7 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
     for (int i = 0; i < size; ++i) {
       if (_list.at(i)->shortName() == shortName) {
         if (descriptiveName.isEmpty() ||
-            _list.at(i)->descriptiveName() == descriptiveName) {
+            unescapedName(_list.at(i)->descriptiveName()) == descriptiveName) {
           return _list.at(i);
         }
         if (!shortNameMatch) {
@@ -134,7 +144,7 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
       ObjectPtr descriptiveMatch;
       bool unique = true;
       for (int i = 0; i < size; ++i) {
-        if (_list.at(i)->descriptiveName() == descriptiveName) {
+        if (unescapedName(_list.at(i)->descriptiveName()) == descriptiveName) {
           if (descriptiveMatch) {
             unique = false;
             break;

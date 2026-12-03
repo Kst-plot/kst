@@ -74,6 +74,17 @@ private Q_SLOTS:
     QVERIFY(!store.retrieveObject("z (X9)"));
   }
 
+  // label escapes in descriptive names (automatic names escape '_') do not matter
+  void testRetrieveEscapedDescriptiveName() {
+    ObjectStore store;
+    ScalarPtr a = makeScalar(store, "dsc:x\\_blob:Last", 1);
+    ScalarPtr b = makeScalar(store, "other", 1);
+    QCOMPARE(store.retrieveObject("dsc:x_blob:Last (X1)").data(), a.data());
+    QCOMPARE(store.retrieveObject("dsc:x\\_blob:Last (X1)").data(), a.data());
+    QCOMPARE(store.retrieveObject("dsc:x_blob:Last (X7)").data(), a.data());
+    QCOMPARE(store.retrieveObject("other (X1)").data(), b.data());
+  }
+
   // a descriptive name that is not unique does not override the short name
   void testRetrieveAmbiguousDescriptiveName() {
     ObjectStore store;
