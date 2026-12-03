@@ -59,6 +59,12 @@ class KSTCORE_EXPORT ObjectStore
     };
     QList<ShortNameRepair> repairDuplicateShortNames();
 
+    /** Update the short names in references like "[name (X12)]" in label
+     ** text, where the short name now belongs to a different object but the
+     ** descriptive name identifies one object unambiguously (see
+     ** retrieveObject).  Returns the updated text. */
+    QString updateReferences(const QString &text) const;
+
     bool isEmpty() const;
     void clear();
 

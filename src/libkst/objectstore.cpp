@@ -138,13 +138,16 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
     }
 
     // 2) the short name and descriptive name disagree, or the short name no
-    // longer exists: use the descriptive name if it is unique, otherwise fall
-    // back to the short name.
+    // longer exists: use the descriptive name if it is unique among objects
+    // of the short name's type (a field's vector and scalar often share a
+    // name), otherwise fall back to the short name.
     if (!descriptiveName.isEmpty()) {
+      const NamedObject::ShortNameIndex type = NamedObject::shortNameType(shortName);
       ObjectPtr descriptiveMatch;
       bool unique = true;
       for (int i = 0; i < size; ++i) {
-        if (unescapedName(_list.at(i)->descriptiveName()) == descriptiveName) {
+        if (NamedObject::shortNameType(_list.at(i)->shortName()) == type &&
+            unescapedName(_list.at(i)->descriptiveName()) == descriptiveName) {
           if (descriptiveMatch) {
             unique = false;
             break;
@@ -237,6 +240,32 @@ QList<ObjectStore::ShortNameRepair> ObjectStore::repairDuplicateShortNames() {
   }
 
   return repairs;
+}
+
+QString ObjectStore::updateReferences(const QString &text) const {
+  // innermost [...] ending in a short name, eg "[dsc:x (X12)]" or in "[=[a (X1)]*2]"
+  static const QRegularExpression rx("\\[([^\\[\\]]*) \\(([A-Z]+\\d+)\\)\\]");
+
+  QString updated;
+  qsizetype last = 0;
+  QRegularExpressionMatchIterator it = rx.globalMatch(text);
+  while (it.hasNext()) {
+    const QRegularExpressionMatch m = it.next();
+    const QString descriptiveName = m.captured(1);
+    const QString shortName = m.captured(2);
+    ObjectPtr o = retrieveObject(descriptiveName + " (" + shortName + ')');
+    if (o && o->shortName() != shortName &&
+        unescapedName(o->descriptiveName()) == unescapedName(descriptiveName)) {
+      updated += text.mid(last, m.capturedStart() - last);
+      updated += '[' + descriptiveName + " (" + o->shortName() + ")]";
+      last = m.capturedEnd();
+    }
+  }
+  if (last == 0) {
+    return text;
+  }
+  updated += text.mid(last);
+  return updated;
 }
 
 void ObjectStore::resetDataSourceDependents(QString filename) {

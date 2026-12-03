@@ -21,6 +21,9 @@
 #include <primitivefactory.h>
 #include <relationfactory.h>
 #include <viewitem.h>
+#include "labelitem.h"
+#include "legenditem.h"
+#include "plotitem.h"
 #include <commandlineparser.h>
 #include "debug.h"
 #include "objectstore.h"
@@ -469,12 +472,40 @@ bool Document::open(const QString& file) {
                        .arg(repair.oldName, repair.object->Name()), Debug::Warning);
   }
 
+  // Text that refers to objects by name (labels, plot labels, legend titles)
+  // is kept as written.  Where a short name in it now belongs to another
+  // object, but the descriptive name identifies the one meant, update it.
+  int updatedTexts = 0;
+  auto updateText = [&](const QString &text, auto setText) {
+    const QString updated = objectStore()->updateReferences(text);
+    if (updated != text) {
+      setText(updated);
+      Debug::self()->log(QObject::tr("Updated references in \"%1\" to \"%2\".").arg(text, updated), Debug::Warning);
+      ++updatedTexts;
+    }
+  };
+  foreach (LabelItem *label, ViewItem::getItems<LabelItem>(true)) {
+    updateText(label->labelText(), [label](const QString &t) { label->setLabelText(t); });
+  }
+  foreach (PlotItem *plot, ViewItem::getItems<PlotItem>(true)) {
+    const QList<PlotLabel *> plotLabels = {plot->leftLabelDetails(), plot->bottomLabelDetails(),
+                                           plot->rightLabelDetails(), plot->topLabelDetails()};
+    foreach (PlotLabel *plotLabel, plotLabels) {
+      if (plotLabel && !plotLabel->isAuto()) {
+        updateText(plotLabel->text(), [plotLabel](const QString &t) { plotLabel->setText(t); });
+      }
+    }
+  }
+  foreach (LegendItem *legend, ViewItem::getItems<LegendItem>(true)) {
+    updateText(legend->title(), [legend](const QString &t) { legend->setTitle(t); });
+  }
+
   if (_win->tabWidget()->count() > currentTab) {
     _win->tabWidget()->setCurrentIndex(currentTab);
   }
 
   UpdateManager::self()->doUpdates(true);
-  setChanged(!repairs.isEmpty());
+  setChanged(!repairs.isEmpty() || updatedTexts > 0);
   // Restore current app path
   QDir::setCurrent(restorePath);
 

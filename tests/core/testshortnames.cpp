@@ -85,6 +85,29 @@ private Q_SLOTS:
     QCOMPARE(store.retrieveObject("other (X1)").data(), b.data());
   }
 
+  // stale short names in label text are updated when the descriptive name is unambiguous
+  void testUpdateReferences() {
+    ObjectStore store;
+    ScalarPtr a = makeScalar(store, "dsc:x\\_blob:Last");
+    ScalarPtr c = makeScalar(store, "c");
+    ScalarPtr d1 = makeScalar(store, "d");
+    ScalarPtr d2 = makeScalar(store, "d");
+    QCOMPARE(c->shortName(), QString("X2"));
+
+    QCOMPARE(store.updateReferences("A [dsc:x_blob:Last (X7)]{%.1f} B [c (X1)] C [=[c (X1)]*2]"),
+             QString("A [dsc:x_blob:Last (X1)]{%.1f} B [c (X2)] C [=[c (X2)]*2]"));
+    // a vector of the same name does not make the scalar's name ambiguous
+    VectorPtr v = store.createObject<Vector>();
+    v->setDescriptiveName("c");
+    QCOMPARE(store.retrieveObject("c (X1)").data(), c.data());
+    QCOMPARE(store.retrieveObject("c (V9)").data(), v.data());
+    QCOMPARE(store.updateReferences("[c (X1)]"), QString("[c (X2)]"));
+
+    // already right, unknown, or ambiguous: unchanged
+    const QString same = "[c (X2)] [zz (X1)] [d (X1)] [d (X9)] [c] plain";
+    QCOMPARE(store.updateReferences(same), same);
+  }
+
   // a descriptive name that is not unique does not override the short name
   void testRetrieveAmbiguousDescriptiveName() {
     ObjectStore store;
