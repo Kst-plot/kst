@@ -13,9 +13,14 @@
 
 #include <QtTest>
 
+#include <QXmlStreamReader>
+
+#include "builtinprimitives.h"
 #include "namedobject.h"
 #include "objectstore.h"
+#include "primitivefactory.h"
 #include "scalar.h"
+#include "vector.h"
 
 using namespace Kst;
 
@@ -79,6 +84,80 @@ private Q_SLOTS:
     QVERIFY(!store.retrieveObject("d (X9)"));
     QVERIFY(!store.retrieveObject("d"));
     QCOMPARE(store.retrieveObject("a").data(), a.data());
+  }
+
+  // Load a session file's <variables> in which a generated vector creates more
+  // automatic scalars than the file expected (it claims X1..X4, but creates
+  // X1..X13), so its X5 and X6 collide with saved scalars that claim them.
+  // This is what happens when a data source gains meta scalars.
+  void testRepairOverflowingSlaves() {
+    Builtins::initPrimitives();
+    ObjectStore store;
+
+    const QString variables =
+        "<variables>"
+        "<generatedvector first=\"0\" last=\"1\" count=\"10\" initialVNum=\"1\" initialXNum=\"1\"/>"
+        "<scalar value=\"5\" descriptiveNameIsManual=\"true\" descriptiveName=\"mine\" initialXNum=\"5\"/>"
+        "<scalar value=\"6\" descriptiveNameIsManual=\"true\" descriptiveName=\"other\" initialXNum=\"6\"/>"
+        "</variables>";
+
+    NamedObject::beginSessionLoad();
+    QXmlStreamReader xml(variables);
+    while (!xml.atEnd()) {
+      if (xml.isStartElement() && xml.name() != QLatin1String("variables")) {
+        QVERIFY(PrimitiveFactory::parse(&store, xml));
+      }
+      xml.readNext();
+    }
+    QVERIFY(!xml.hasError());
+
+    VectorPtr v = kst_cast<Vector>(store.retrieveObject("V1"));
+    QVERIFY(v);
+    ScalarPtr mean = v->scalars()["mean"];
+    ScalarPtr sigma = v->scalars()["sigma"];
+    ScalarPtr mine = kst_cast<Scalar>(store.retrieveObject("mine (X5)"));
+    ScalarPtr other = kst_cast<Scalar>(store.retrieveObject("other (X6)"));
+    QVERIFY(mine && other && mean && sigma);
+    QCOMPARE(mean->shortName(), QString("X5"));
+    QCOMPARE(sigma->shortName(), QString("X6"));
+    QCOMPARE(max_scalarnum, 13);
+
+    const QList<ObjectStore::ShortNameRepair> repairs = store.repairDuplicateShortNames();
+    NamedObject::endSessionLoad();
+
+    // the saved scalars keep the names the file gave them; the vector's extra scalars move
+    QCOMPARE(repairs.size(), 2);
+    QCOMPARE(repairs.at(0).object.data(), mean.data());
+    QCOMPARE(repairs.at(1).object.data(), sigma.data());
+    QVERIFY(repairs.at(0).oldName.endsWith("(X5)"));
+    QCOMPARE(mine->shortName(), QString("X5"));
+    QCOMPARE(other->shortName(), QString("X6"));
+    QCOMPARE(mean->shortName(), QString("X14"));
+    QCOMPARE(sigma->shortName(), QString("X15"));
+    QCOMPARE(store.retrieveObject("X5").data(), mine.data());
+    QCOMPARE(store.retrieveObject("X14").data(), mean.data());
+
+    // new objects continue past the renamed ones
+    ScalarPtr next = store.createObject<Scalar>();
+    QCOMPARE(next->shortName(), QString("X16"));
+
+    // nothing left to repair
+    NamedObject::beginSessionLoad();
+    QVERIFY(store.repairDuplicateShortNames().isEmpty());
+    NamedObject::endSessionLoad();
+  }
+
+  // without a record of the file's claims, the first object keeps its short name
+  void testRepairWithoutSessionInfo() {
+    ObjectStore store;
+    ScalarPtr a = makeScalar(store, "a", 3);
+    ScalarPtr b = makeScalar(store, "b", 3);
+    const QList<ObjectStore::ShortNameRepair> repairs = store.repairDuplicateShortNames();
+    QCOMPARE(repairs.size(), 1);
+    QCOMPARE(repairs.at(0).object.data(), b.data());
+    QCOMPARE(repairs.at(0).oldName, QString("b (X3)"));
+    QCOMPARE(a->shortName(), QString("X3"));
+    QCOMPARE(b->shortName(), QString("X4"));
   }
 };
 

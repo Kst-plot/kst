@@ -17,6 +17,7 @@
 #include "objectstore.h"
 
 #include <QHash>
+#include <algorithm>
 #include <QList>
 #include <QRegularExpression>
 #include <QString>
@@ -163,6 +164,69 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
     return _list.at(match);
 
   return NULL;
+}
+
+QList<ObjectStore::ShortNameRepair> ObjectStore::repairDuplicateShortNames() {
+  QList<ShortNameRepair> repairs;
+  advanceNameIndexesPastMax();
+
+  QList<ObjectPtr> objects;
+  foreach (DataSourcePtr ds, _dataSourceList) {
+    objects.append(ObjectPtr(ds));
+  }
+  objects.append(_list);
+
+  QHash<QString, QList<ObjectPtr> > byShortName;
+  foreach (const ObjectPtr &o, objects) {
+    byShortName[o->shortName()].append(o);
+  }
+
+  // repair in order of short name, so the new names come out in a stable order
+  QStringList duplicated;
+  for (auto it = byShortName.constBegin(); it != byShortName.constEnd(); ++it) {
+    if (it.value().size() > 1) {
+      duplicated.append(it.key());
+    }
+  }
+  std::sort(duplicated.begin(), duplicated.end(), [](const QString &a, const QString &b) {
+    const int ta = NamedObject::shortNameType(a), tb = NamedObject::shortNameType(b);
+    return ta != tb ? ta < tb : NamedObject::shortNameNumber(a) < NamedObject::shortNameNumber(b);
+  });
+
+  foreach (const QString &shortName, duplicated) {
+    const QList<ObjectPtr> &holders = byShortName[shortName];
+
+    // keep the object that claimed the short name itself; then one created
+    // within the range of short names its file element claimed; then the
+    // first, which is the one retrieveObject finds by short name.
+    int keep = -1, keepRank = -1;
+    for (int i = 0; i < holders.size(); ++i) {
+      bool ownStart = false;
+      const bool inRange = holders.at(i)->shortNameInLoadedRange(&ownStart);
+      const int rank = ownStart ? 2 : (inRange ? 1 : 0);
+      if (rank > keepRank) {
+        keep = i;
+        keepRank = rank;
+      }
+    }
+
+    for (int i = 0; i < holders.size(); ++i) {
+      if (i == keep) {
+        continue;
+      }
+      ObjectPtr o = holders.at(i);
+      ShortNameRepair repair;
+      repair.object = o;
+      repair.oldName = o->Name();
+      o->renewShortName();
+      repairs.append(repair);
+#if NAMEDEBUG > 0
+      qDebug() << "renamed duplicate" << repair.oldName << "to" << o->Name();
+#endif
+    }
+  }
+
+  return repairs;
 }
 
 void ObjectStore::resetDataSourceDependents(QString filename) {

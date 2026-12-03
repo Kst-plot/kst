@@ -67,6 +67,8 @@ struct SizeCache {
 };
 
 KSTCORE_EXPORT void resetNameIndexes();
+// Set every name index past the largest short name number used
+KSTCORE_EXPORT void advanceNameIndexesPastMax();
 
 class KSTCORE_EXPORT NamedObject 
 {
@@ -108,6 +110,28 @@ public:
     // Reset all name indexes.  Should only be used by ObjectStore when clearing the store entirely.
     static void resetNameIndex();
 
+    // Session loading.  A session file saves only the first short name index
+    // each object used; objects that create a variable number of automatic
+    // primitives (eg, data source meta scalars) can then reuse an index that
+    // belongs to a later object in the file.  While loading, record the index
+    // ranges the file claims so duplicates can be repaired (see
+    // ObjectStore::repairDuplicateShortNames).
+    static void beginSessionLoad();
+    static void endSessionLoad();
+
+    // Short name type (eg SCALARNUM) and number from a short name like "X12"
+    static ShortNameIndex shortNameType(const QString &shortName);
+    static int shortNameNumber(const QString &shortName);
+
+    // True if, in the session file being loaded, this object's short name
+    // number lies within the range claimed by the file element that created it
+    // (unknown: true).  Set isOwnStart if the element saved exactly this
+    // number, ie the object explicitly claimed it.
+    bool shortNameInLoadedRange(bool *isOwnStart = 0) const;
+
+    // Give this object a new, unused short name
+    void renewShortName();
+
   protected:
     virtual QString _automaticDescriptiveName() const= 0;
     virtual void _initializeShortName() = 0;
@@ -133,6 +157,7 @@ public:
     int _initial_viewitemnum; // view item
     int _initial_datasourcenum; // datasource
   private:
+    int _loadSerial; // the session file element that created this object, or -1
     SizeCache *_sizeCache;
 };
 

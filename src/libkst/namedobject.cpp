@@ -17,11 +17,54 @@
 #include "namedobject.h"
 
 #include <QFontMetrics>
+#include <QHash>
+#include <QMap>
 #include <QWidget>
 #include <QDebug>
 
 namespace Kst {
-  
+
+namespace {
+
+// short name prefix and session file attribute for each short name type
+struct ShortNameTypeInfo {
+  NamedObject::ShortNameIndex type;
+  const char *prefix;
+  const char *attribute;
+};
+
+const ShortNameTypeInfo shortNameTypes[] = {
+  {NamedObject::DATASOURCENUM, "DS", "initialDSNum"}, // before "D"
+  {NamedObject::VECTORNUM, "V", "initialVNum"},
+  {NamedObject::PLUGINNUM, "U", "initialPNum"},
+  {NamedObject::CSDNUM, "G", "initialCSDNum"},
+  {NamedObject::CURVENUM, "C", "initialCNum"},
+  {NamedObject::EQUATIONNUM, "E", "initialENum"},
+  {NamedObject::HISTOGRAMNUM, "H", "initialHNum"},
+  {NamedObject::IMAGENUM, "I", "initialINum"},
+  {NamedObject::PSDNUM, "S", "initialPSDNum"},
+  {NamedObject::SCALARNUM, "X", "initialXNum"},
+  {NamedObject::STRINGNUM, "T", "initialTNum"},
+  {NamedObject::MATRIXNUM, "M", "initialMNum"},
+  {NamedObject::PLOTNUM, "P", "initialPlotNum"},
+  {NamedObject::LEGENDNUM, "L", "initialLNum"},
+  {NamedObject::VIEWITEMNUM, "D", "initialDNum"},
+};
+
+// The short name index ranges claimed by the session file being loaded.
+// Each element of the file that saves short name indexes gets a serial
+// number; objects remember the serial of the element that created them.
+struct SessionLoad {
+  bool active = false;
+  int serial = -1;
+  // type -> (serial -> first index the element claimed)
+  QHash<int, QMap<int, int> > startsBySerial;
+};
+
+SessionLoad sessionLoad;
+
+}
+
 NamedObject::NamedObject() : _manualDescriptiveName(QString()), _shortName(QString("FIXME - set _shortName"))
 {
 
@@ -45,6 +88,8 @@ NamedObject::NamedObject() : _manualDescriptiveName(QString()), _shortName(QStri
   _sizeCache->fontSize = 0;
   _sizeCache->nameWidthPixels = 0;
   _sizeCache->name.clear();
+
+  _loadSerial = sessionLoad.active ? sessionLoad.serial : -1;
 }
 
 NamedObject::~NamedObject() {
@@ -262,6 +307,104 @@ void NamedObject::processShortNameIndexAttributes(QXmlStreamAttributes &attrs) {
   R = attrs.value("initialDSNum");
   if (!R.isEmpty())
     _datasourcenum = R.toInt();
+
+  if (sessionLoad.active) {
+    ++sessionLoad.serial;
+    for (const ShortNameTypeInfo &info : shortNameTypes) {
+      R = attrs.value(info.attribute);
+      if (!R.isEmpty()) {
+        sessionLoad.startsBySerial[info.type].insert(sessionLoad.serial, R.toInt());
+      }
+    }
+  }
+}
+
+void NamedObject::beginSessionLoad() {
+  sessionLoad = SessionLoad();
+  sessionLoad.active = true;
+}
+
+void NamedObject::endSessionLoad() {
+  sessionLoad = SessionLoad();
+}
+
+NamedObject::ShortNameIndex NamedObject::shortNameType(const QString &shortName) {
+  for (const ShortNameTypeInfo &info : shortNameTypes) {
+    const QLatin1String prefix(info.prefix);
+    if (shortName.startsWith(prefix) && shortName.size() > prefix.size() &&
+        shortName.at(prefix.size()).isDigit()) {
+      return info.type;
+    }
+  }
+  return ShortNameIndex(0);
+}
+
+int NamedObject::shortNameNumber(const QString &shortName) {
+  int i = 0;
+  while (i < shortName.size() && !shortName.at(i).isDigit()) {
+    ++i;
+  }
+  bool ok = false;
+  const int n = shortName.mid(i).toInt(&ok);
+  return ok ? n : -1;
+}
+
+bool NamedObject::shortNameInLoadedRange(bool *isOwnStart) const {
+  if (isOwnStart) {
+    *isOwnStart = false;
+  }
+  const ShortNameIndex type = shortNameType(_shortName);
+  const int n = shortNameNumber(_shortName);
+  if (_loadSerial < 0 || type == 0 || n < 0 ||
+      !sessionLoad.startsBySerial.contains(type)) {
+    return true;
+  }
+  const QMap<int, int> &starts = sessionLoad.startsBySerial[type];
+
+  // the start claimed by the latest element at or before ours
+  QMap<int, int>::const_iterator it = starts.upperBound(_loadSerial);
+  if (it == starts.constBegin()) {
+    return true; // no element claimed a start for this type
+  }
+  --it;
+  const int start = it.value();
+
+  // the element's range ends where the next higher start claimed in the file begins
+  int end = -1;
+  for (int s : starts) {
+    if (s > start && (end < 0 || s < end)) {
+      end = s;
+    }
+  }
+
+  if (isOwnStart) {
+    *isOwnStart = (n == start);
+  }
+  return n >= start && (end < 0 || n < end);
+}
+
+void NamedObject::renewShortName() {
+  _initializeShortName();
+  const int n = shortNameNumber(_shortName);
+  switch (shortNameType(_shortName)) {
+    case VECTORNUM: _initial_vectornum = n; break;
+    case PLUGINNUM: _initial_pluginnum = n; break;
+    case CSDNUM: _initial_csdnum = n; break;
+    case CURVENUM: _initial_curvenum = n; break;
+    case EQUATIONNUM: _initial_equationnum = n; break;
+    case HISTOGRAMNUM: _initial_histogramnum = n; break;
+    case IMAGENUM: _initial_imagenum = n; break;
+    case PSDNUM: _initial_psdnum = n; break;
+    case SCALARNUM: _initial_scalarnum = n; break;
+    case STRINGNUM: _initial_stringnum = n; break;
+    case MATRIXNUM: _initial_matrixnum = n; break;
+    case PLOTNUM: _initial_plotnum = n; break;
+    case LEGENDNUM: _initial_legendnum = n; break;
+    case VIEWITEMNUM: _initial_viewitemnum = n; break;
+    case DATASOURCENUM: _initial_datasourcenum = n; break;
+  }
+  _loadSerial = -1;
+  _sizeCache->name.clear();
 }
 
 
@@ -343,6 +486,24 @@ void resetNameIndexes() {
    max_viewitemnum = 0; // view item
    max_datasourcenum = 0; // datasource
 
+}
+
+void advanceNameIndexesPastMax() {
+  _vectornum = qMax(_vectornum, max_vectornum + 1);
+  _pluginnum = qMax(_pluginnum, max_pluginnum + 1);
+  _csdnum = qMax(_csdnum, max_csdnum + 1);
+  _curvecnum = qMax(_curvecnum, max_curvenum + 1);
+  _equationnum = qMax(_equationnum, max_equationnum + 1);
+  _histogramnum = qMax(_histogramnum, max_histogramnum + 1);
+  _imagenum = qMax(_imagenum, max_imagenum + 1);
+  _psdnum = qMax(_psdnum, max_psdnum + 1);
+  _scalarnum = qMax(_scalarnum, max_scalarnum + 1);
+  _stringnum = qMax(_stringnum, max_stringnum + 1);
+  _matrixnum = qMax(_matrixnum, max_matrixnum + 1);
+  _plotnum = qMax(_plotnum, max_plotnum + 1);
+  _legendnum = qMax(_legendnum, max_legendnum + 1);
+  _viewitemnum = qMax(_viewitemnum, max_viewitemnum + 1);
+  _datasourcenum = qMax(_datasourcenum, max_datasourcenum + 1);
 }
 
 //void NamedObject::_initializeShortName() {

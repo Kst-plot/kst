@@ -47,6 +47,18 @@ class KSTCORE_EXPORT ObjectStore
 
     ObjectPtr retrieveObject(const QString& name, bool enforceUnique = true) const;
 
+    /** After loading a session file, give a new short name to every object
+     ** whose short name duplicates another's.  The object that the file
+     ** claims the short name for keeps it.  Call between
+     ** NamedObject::beginSessionLoad() and endSessionLoad(), after the name
+     ** indexes have been set past the largest used.  Returns the renamed
+     ** objects, with their old Name()s. */
+    struct ShortNameRepair {
+      ObjectPtr object;
+      QString oldName;
+    };
+    QList<ShortNameRepair> repairDuplicateShortNames();
+
     bool isEmpty() const;
     void clear();
 
