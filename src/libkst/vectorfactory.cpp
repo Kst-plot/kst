@@ -226,6 +226,7 @@ DataVectorFactory::~DataVectorFactory() {
 
 
 PrimitivePtr DataVectorFactory::generatePrimitive(ObjectStore *store, QXmlStreamReader& xml) {
+  QString slaveShortNames;
   QByteArray data;
   //QString provider;
   QString file, field;
@@ -290,6 +291,7 @@ PrimitivePtr DataVectorFactory::generatePrimitive(ObjectStore *store, QXmlStream
           descriptiveName = attrs.value("descriptiveName").toString();
         }
         Object::processShortNameIndexAttributes(attrs);
+        slaveShortNames = attrs.value(slaveShortNamesAttribute).toString();
 
       } else if (n == "data") {
 
@@ -332,6 +334,7 @@ PrimitivePtr DataVectorFactory::generatePrimitive(ObjectStore *store, QXmlStream
       (skip != -1),
       doAve);
 
+  claimSlaveShortNames(slaveShortNames, vector->fieldPrimitives());
   vector->setDescriptiveName(descriptiveName);
   vector->setStartUnits(start_units);
   vector->setRangeUnits(range_units);

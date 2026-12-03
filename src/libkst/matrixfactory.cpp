@@ -171,6 +171,7 @@ DataMatrixFactory::~DataMatrixFactory() {
 
 
 PrimitivePtr DataMatrixFactory::generatePrimitive(ObjectStore *store, QXmlStreamReader& xml) {
+  QString slaveShortNames;
   QByteArray data;
   QString descriptiveName;
 
@@ -213,6 +214,7 @@ PrimitivePtr DataMatrixFactory::generatePrimitive(ObjectStore *store, QXmlStream
           descriptiveName = attrs.value("descriptiveName").toString();
         }
         Object::processShortNameIndexAttributes(attrs);
+        slaveShortNames = attrs.value(slaveShortNamesAttribute).toString();
       } else {
         return 0;
       }
@@ -240,6 +242,7 @@ PrimitivePtr DataMatrixFactory::generatePrimitive(ObjectStore *store, QXmlStream
 
   DataMatrixPtr matrix = store->createObject<DataMatrix>();
   matrix->change(dataSource, field, requestedXStart, requestedYStart, requestedXCount, requestedYCount, doAve, doSkip, skip, frame, overrideScale, minX, minY, stepX, stepY);
+  claimSlaveShortNames(slaveShortNames, matrix->fieldPrimitives());
   matrix->setDescriptiveName(descriptiveName);
 
   matrix->writeLock();

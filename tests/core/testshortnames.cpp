@@ -14,10 +14,12 @@
 #include <QtTest>
 
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
 #include "builtinprimitives.h"
 #include "namedobject.h"
 #include "objectstore.h"
+#include "primitive.h"
 #include "primitivefactory.h"
 #include "scalar.h"
 #include "vector.h"
@@ -145,6 +147,63 @@ private Q_SLOTS:
     NamedObject::beginSessionLoad();
     QVERIFY(store.repairDuplicateShortNames().isEmpty());
     NamedObject::endSessionLoad();
+  }
+
+  // Slave short names saved with their provider are restored by slave name, even
+  // when the provider now creates its slaves in a different order or has new ones.
+  void testSavedSlaveShortNames() {
+    QString saved;
+    {
+      ObjectStore store;
+      PrimitiveList slaves;
+      foreach (const QString &key, QStringList() << "a" << "b c" << "x,y:z%") {
+        ScalarPtr s = store.createObject<Scalar>();
+        s->setSlaveName(key);
+        slaves.append(PrimitivePtr(s.data()));
+      }
+      QByteArray xml;
+      QXmlStreamWriter w(&xml);
+      w.writeStartElement("source");
+      saveSlaveShortNames(w, slaves);
+      w.writeEndElement();
+      QXmlStreamReader r(xml);
+      r.readNextStartElement();
+      saved = r.attributes().value(slaveShortNamesAttribute).toString();
+    }
+    QCOMPARE(saved, QString("X1:a,X2:b%20c,X3:x%2Cy%3Az%25"));
+
+    NamedObject::resetNameIndex();
+    ObjectStore store;
+    NamedObject::beginSessionLoad();
+    QHash<QString, ScalarPtr> byKey;
+    PrimitiveList slaves;
+    // a new key comes first, so every implicit short name shifts
+    foreach (const QString &key, QStringList() << "new" << "a" << "x,y:z%" << "b c") {
+      ScalarPtr s = store.createObject<Scalar>();
+      s->setSlaveName(key);
+      byKey[key] = s;
+      slaves.append(PrimitivePtr(s.data()));
+    }
+    claimSlaveShortNames(saved, slaves);
+    QCOMPARE(byKey["a"]->shortName(), QString("X1"));
+    QCOMPARE(byKey["b c"]->shortName(), QString("X2"));
+    QCOMPARE(byKey["x,y:z%"]->shortName(), QString("X3"));
+    QCOMPARE(byKey["new"]->shortName(), QString("X1")); // its implicit name: a duplicate
+
+    const QList<ObjectStore::ShortNameRepair> repairs = store.repairDuplicateShortNames();
+    NamedObject::endSessionLoad();
+    QCOMPARE(repairs.size(), 1);
+    QCOMPARE(repairs.at(0).object.data(), byKey["new"].data());
+    QCOMPARE(byKey["a"]->shortName(), QString("X1"));
+    QCOMPARE(byKey["new"]->shortName(), QString("X5"));
+
+    // a saved name of the wrong type is ignored
+    ScalarPtr s = store.createObject<Scalar>();
+    s->setSlaveName("t");
+    PrimitiveList one;
+    one.append(PrimitivePtr(s.data()));
+    claimSlaveShortNames("T9:t", one);
+    QCOMPARE(s->shortName(), QString("X6"));
   }
 
   // without a record of the file's claims, the first object keeps its short name

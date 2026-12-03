@@ -132,6 +132,11 @@ public:
     // Give this object a new, unused short name
     void renewShortName();
 
+    // While loading a session: take the short name the file saved for this
+    // object (eg a data source meta scalar, see saveSlaveShortNames).  It
+    // counts as claimed by the file.  Ignored if the type does not match.
+    void claimShortName(const QString &shortName);
+
   protected:
     virtual QString _automaticDescriptiveName() const= 0;
     virtual void _initializeShortName() = 0;
@@ -158,6 +163,7 @@ public:
     int _initial_datasourcenum; // datasource
   private:
     int _loadSerial; // the session file element that created this object, or -1
+    bool _shortNameClaimed; // the session file saved this object's short name
     SizeCache *_sizeCache;
 };
 

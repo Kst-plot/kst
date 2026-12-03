@@ -19,7 +19,12 @@
 //#define UPDATEDEBUG
 #include "primitive.h"
 #include <QDebug>
+#include <QHash>
 #include <QMessageBox>
+#include <QUrl>
+#include <QXmlStreamWriter>
+
+#include <algorithm>
 
 #include <limits.h>
 
@@ -49,6 +54,57 @@ QString Primitive::typeString() const {
 
 void Primitive::setProvider(Object* obj) {
   _provider = obj;
+}
+
+const char *slaveShortNamesAttribute = "slaveShortNames";
+
+// "X12:key,T3:other%20key": short name and percent encoded slave name
+void saveSlaveShortNames(QXmlStreamWriter &s, const PrimitiveList &slaves) {
+  QList<PrimitivePtr> sorted;
+  foreach (const PrimitivePtr &p, slaves) {
+    if (p && !p->slaveName().isEmpty()) {
+      sorted.append(p);
+    }
+  }
+  if (sorted.isEmpty()) {
+    return;
+  }
+  std::sort(sorted.begin(), sorted.end(), [](const PrimitivePtr &a, const PrimitivePtr &b) {
+    const QString sa = a->shortName(), sb = b->shortName();
+    const int ta = NamedObject::shortNameType(sa), tb = NamedObject::shortNameType(sb);
+    return ta != tb ? ta < tb : NamedObject::shortNameNumber(sa) < NamedObject::shortNameNumber(sb);
+  });
+  QStringList entries;
+  foreach (const PrimitivePtr &p, sorted) {
+    entries << p->shortName() + ':' + QString::fromLatin1(QUrl::toPercentEncoding(p->slaveName()));
+  }
+  s.writeAttribute(slaveShortNamesAttribute, entries.join(','));
+}
+
+void claimSlaveShortNames(const QString &saved, const PrimitiveList &slaves) {
+  if (saved.isEmpty()) {
+    return;
+  }
+  // (short name type, slave name) -> short name
+  QHash<QPair<int, QString>, QString> names;
+  foreach (const QString &entry, saved.split(',', Qt::SkipEmptyParts)) {
+    const int colon = entry.indexOf(':');
+    if (colon < 1) {
+      continue;
+    }
+    const QString shortName = entry.left(colon);
+    const QString slaveName = QUrl::fromPercentEncoding(entry.mid(colon + 1).toLatin1());
+    names.insert(qMakePair(int(NamedObject::shortNameType(shortName)), slaveName), shortName);
+  }
+  foreach (PrimitivePtr p, slaves) {
+    if (!p) {
+      continue;
+    }
+    const QPair<int, QString> key(int(NamedObject::shortNameType(p->shortName())), p->slaveName());
+    if (names.contains(key)) {
+      p->claimShortName(names.value(key));
+    }
+  }
 }
 
 void Primitive::setSlaveName(QString slaveName) {

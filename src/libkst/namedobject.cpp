@@ -63,6 +63,28 @@ struct SessionLoad {
 
 SessionLoad sessionLoad;
 
+// the largest short name number used, for each type
+int *maxIndex(NamedObject::ShortNameIndex type) {
+  switch (type) {
+    case NamedObject::VECTORNUM: return &max_vectornum;
+    case NamedObject::PLUGINNUM: return &max_pluginnum;
+    case NamedObject::CSDNUM: return &max_csdnum;
+    case NamedObject::CURVENUM: return &max_curvenum;
+    case NamedObject::EQUATIONNUM: return &max_equationnum;
+    case NamedObject::HISTOGRAMNUM: return &max_histogramnum;
+    case NamedObject::IMAGENUM: return &max_imagenum;
+    case NamedObject::PSDNUM: return &max_psdnum;
+    case NamedObject::SCALARNUM: return &max_scalarnum;
+    case NamedObject::STRINGNUM: return &max_stringnum;
+    case NamedObject::MATRIXNUM: return &max_matrixnum;
+    case NamedObject::PLOTNUM: return &max_plotnum;
+    case NamedObject::LEGENDNUM: return &max_legendnum;
+    case NamedObject::VIEWITEMNUM: return &max_viewitemnum;
+    case NamedObject::DATASOURCENUM: return &max_datasourcenum;
+  }
+  return 0;
+}
+
 }
 
 NamedObject::NamedObject() : _manualDescriptiveName(QString()), _shortName(QString("FIXME - set _shortName"))
@@ -90,6 +112,7 @@ NamedObject::NamedObject() : _manualDescriptiveName(QString()), _shortName(QStri
   _sizeCache->name.clear();
 
   _loadSerial = sessionLoad.active ? sessionLoad.serial : -1;
+  _shortNameClaimed = false;
 }
 
 NamedObject::~NamedObject() {
@@ -351,7 +374,10 @@ int NamedObject::shortNameNumber(const QString &shortName) {
 
 bool NamedObject::shortNameInLoadedRange(bool *isOwnStart) const {
   if (isOwnStart) {
-    *isOwnStart = false;
+    *isOwnStart = _shortNameClaimed;
+  }
+  if (_shortNameClaimed) {
+    return true;
   }
   const ShortNameIndex type = shortNameType(_shortName);
   const int n = shortNameNumber(_shortName);
@@ -404,6 +430,22 @@ void NamedObject::renewShortName() {
     case DATASOURCENUM: _initial_datasourcenum = n; break;
   }
   _loadSerial = -1;
+  _shortNameClaimed = false;
+  _sizeCache->name.clear();
+}
+
+void NamedObject::claimShortName(const QString &shortName) {
+  const ShortNameIndex type = shortNameType(shortName);
+  const int n = shortNameNumber(shortName);
+  if (type == 0 || n < 1 || type != shortNameType(_shortName)) {
+    return;
+  }
+  _shortName = shortName;
+  int *max = maxIndex(type);
+  if (max && n > *max) {
+    *max = n;
+  }
+  _shortNameClaimed = true;
   _sizeCache->name.clear();
 }
 

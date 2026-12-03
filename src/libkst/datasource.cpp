@@ -346,6 +346,7 @@ void DataSource::saveSource(QXmlStreamWriter &s) {
   save(s);
 
   saveNameInfo(s, DATASOURCENUM | SCALARNUM | STRINGNUM);
+  saveSlaveShortNames(s, slavePrimitives);
   s.writeEndElement();
 }
 

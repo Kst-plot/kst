@@ -41,6 +41,7 @@ DataSourcePtr DataSourcePluginFactory::generateDataSource(ObjectStore *store, QX
   //QString fileType;
   QString fileName;
   QXmlStreamAttributes propertyAttributes;
+  QString slaveShortNames;
   DataSource::UpdateCheckType updateCheckType = DataSource::Timer;
 
   while (!xml.atEnd()) {
@@ -56,6 +57,7 @@ DataSourcePtr DataSourcePluginFactory::generateDataSource(ObjectStore *store, QX
           updateCheckType = DataSource::UpdateCheckType(attrs.value("updateType").toString().toInt());
         }
         Object::processShortNameIndexAttributes(attrs);
+        slaveShortNames = attrs.value(slaveShortNamesAttribute).toString();
       } else if (n == "properties") {
         propertyAttributes = xml.attributes();
         xml.readElementText();
@@ -87,6 +89,7 @@ DataSourcePtr DataSourcePluginFactory::generateDataSource(ObjectStore *store, QX
     dataSource = 0L;
     dataSource = DataSourcePluginManager::loadSource(store, fileName); //, fileType);
     if (dataSource) {
+      claimSlaveShortNames(slaveShortNames, dataSource->slavePrimitives);
       QObject::connect(dataSource, SIGNAL(progress(int,QString)), kstApp->mainWindow(), SLOT(updateProgress(int,QString)));
       dataSource->vector().prepareRead(0);
       dataSource->parseProperties(propertyAttributes);

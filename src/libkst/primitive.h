@@ -96,6 +96,15 @@ class KSTCORE_EXPORT Primitive : public Object
 
 typedef SharedPtr<Primitive> PrimitivePtr;
 typedef ObjectList<Primitive> PrimitiveList;
+
+// Session files save only the first short name index an object uses.  The
+// short names of slave primitives whose number can change (eg data source
+// meta scalars) are saved too, as one attribute of their provider, so they
+// keep their short names when the data source changes.
+KSTCORE_EXPORT extern const char *slaveShortNamesAttribute;
+KSTCORE_EXPORT void saveSlaveShortNames(QXmlStreamWriter &s, const PrimitiveList &slaves);
+// While loading: give the slaves the short names saved for them
+KSTCORE_EXPORT void claimSlaveShortNames(const QString &saved, const PrimitiveList &slaves);
 typedef ObjectMap<Primitive> PrimitiveMap;
 
 }

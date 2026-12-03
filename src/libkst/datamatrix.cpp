@@ -80,9 +80,21 @@ void DataMatrix::save(QXmlStreamWriter &xml) {
     xml.writeAttribute("xstep", QString::number(_override_stepX));
     xml.writeAttribute("ystep", QString::number(_override_stepY));
     saveNameInfo(xml, VECTORNUM|MATRIXNUM|SCALARNUM);
+    saveSlaveShortNames(xml, fieldPrimitives());
 
     xml.writeEndElement();
   }
+}
+
+PrimitiveList DataMatrix::fieldPrimitives() const {
+  PrimitiveList list;
+  foreach (ScalarPtr p, _fieldScalars) {
+    list.append(PrimitivePtr(p.data()));
+  }
+  foreach (StringPtr p, _fieldStrings) {
+    list.append(PrimitivePtr(p.data()));
+  }
+  return list;
 }
 
 DataMatrix::~DataMatrix() {
