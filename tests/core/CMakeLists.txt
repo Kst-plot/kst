@@ -38,6 +38,14 @@ target_link_libraries(testapplicationsettings PRIVATE Kst6App Qt6::Test)
 set_target_properties(testapplicationsettings PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 add_test(NAME testapplicationsettings COMMAND testapplicationsettings)
 
+# Short names stay unique, and references find their objects, when old session files are loaded
+# after a data source changed its automatic primitives (the duplicate X574 bug, 2026-12-03)
+add_executable(testshortnames testshortnames.cpp)
+target_link_libraries(testshortnames PRIVATE Kst6Core Qt6::Test)
+set_target_properties(testshortnames PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+add_test(NAME testshortnames COMMAND testshortnames)
+set_tests_properties(testshortnames PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # Core tests from tests/regressions that need no datasource plugin (prepared datasources and
 # matrix frame counts, revived 2026-11-29)
 foreach(test_name testdatasourcepreparation testmatrixframecount)

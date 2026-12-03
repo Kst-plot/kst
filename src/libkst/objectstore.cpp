@@ -100,10 +100,53 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
   if (idx != -1) { // we found the short name pattern
     shortName = match2.captured(2);
 
-    // 1) search for short names
+    // the descriptive name part of "descriptive name (X12)", if there is one
+    QString descriptiveName;
+    if (!match2.captured(1).isEmpty()) {
+      descriptiveName = name.left(idx);
+      if (descriptiveName.endsWith(' ')) {
+        descriptiveName.chop(1);
+      }
+    }
+
+    // 1) search for short names.  If the reference also carries a descriptive
+    // name, prefer the object that matches both: short names in old session
+    // files can be duplicated or shifted when a data source's automatic
+    // primitives change.
+    ObjectPtr shortNameMatch;
     for (int i = 0; i < size; ++i) {
-      if (_list.at(i)->shortName() == shortName)
-        return _list.at(i);
+      if (_list.at(i)->shortName() == shortName) {
+        if (descriptiveName.isEmpty() ||
+            _list.at(i)->descriptiveName() == descriptiveName) {
+          return _list.at(i);
+        }
+        if (!shortNameMatch) {
+          shortNameMatch = _list.at(i);
+        }
+      }
+    }
+
+    // 2) the short name and descriptive name disagree, or the short name no
+    // longer exists: use the descriptive name if it is unique, otherwise fall
+    // back to the short name.
+    if (!descriptiveName.isEmpty()) {
+      ObjectPtr descriptiveMatch;
+      bool unique = true;
+      for (int i = 0; i < size; ++i) {
+        if (_list.at(i)->descriptiveName() == descriptiveName) {
+          if (descriptiveMatch) {
+            unique = false;
+            break;
+          }
+          descriptiveMatch = _list.at(i);
+        }
+      }
+      if (descriptiveMatch && unique) {
+        return descriptiveMatch;
+      }
+    }
+    if (shortNameMatch) {
+      return shortNameMatch;
     }
   }
   // 3) search for descriptive names: must be unique
