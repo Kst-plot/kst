@@ -171,6 +171,7 @@ DataMatrixFactory::~DataMatrixFactory() {
 
 
 PrimitivePtr DataMatrixFactory::generatePrimitive(ObjectStore *store, QXmlStreamReader& xml) {
+  QXmlStreamAttributes nameAttrs;
   QString slaveShortNames;
   QByteArray data;
   QString descriptiveName;
@@ -213,7 +214,7 @@ PrimitivePtr DataMatrixFactory::generatePrimitive(ObjectStore *store, QXmlStream
         if (attrs.value("descriptiveNameIsManual").toString() == "true") {
           descriptiveName = attrs.value("descriptiveName").toString();
         }
-        Object::processShortNameIndexAttributes(attrs);
+        nameAttrs = attrs; // applied once the data source is loaded
         slaveShortNames = attrs.value(slaveShortNamesAttribute).toString();
       } else {
         return 0;
@@ -239,6 +240,10 @@ PrimitivePtr DataMatrixFactory::generatePrimitive(ObjectStore *store, QXmlStream
   if (!dataSource) {
     return 0; //Couldn't find a suitable datasource
   }
+
+  // Set the short name indexes only now: loading the data source on demand
+  // would otherwise use up this primitive's indexes.
+  Object::processShortNameIndexAttributes(nameAttrs);
 
   DataMatrixPtr matrix = store->createObject<DataMatrix>();
   matrix->change(dataSource, field, requestedXStart, requestedYStart, requestedXCount, requestedYCount, doAve, doSkip, skip, frame, overrideScale, minX, minY, stepX, stepY);

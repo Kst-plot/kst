@@ -57,6 +57,7 @@ const ShortNameTypeInfo shortNameTypes[] = {
 struct SessionLoad {
   bool active = false;
   int serial = -1;
+  int unclaimed = 0; // depth of NamedObject::UnclaimedScope
   // type -> (serial -> first index the element claimed)
   QHash<int, QMap<int, int> > startsBySerial;
 };
@@ -111,7 +112,7 @@ NamedObject::NamedObject() : _manualDescriptiveName(QString()), _shortName(QStri
   _sizeCache->nameWidthPixels = 0;
   _sizeCache->name.clear();
 
-  _loadSerial = sessionLoad.active ? sessionLoad.serial : -1;
+  _loadSerial = (sessionLoad.active && sessionLoad.unclaimed == 0) ? sessionLoad.serial : -1;
   _shortNameClaimed = false;
 }
 
@@ -349,6 +350,20 @@ void NamedObject::beginSessionLoad() {
 
 void NamedObject::endSessionLoad() {
   sessionLoad = SessionLoad();
+}
+
+bool NamedObject::isSessionLoadActive() {
+  return sessionLoad.active;
+}
+
+NamedObject::UnclaimedScope::UnclaimedScope() {
+  ++sessionLoad.unclaimed;
+}
+
+NamedObject::UnclaimedScope::~UnclaimedScope() {
+  if (sessionLoad.unclaimed > 0) {
+    --sessionLoad.unclaimed;
+  }
 }
 
 NamedObject::ShortNameIndex NamedObject::shortNameType(const QString &shortName) {

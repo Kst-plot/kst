@@ -13,10 +13,17 @@
 
 #include <QtTest>
 
+#include <QFile>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
 #include "builtinprimitives.h"
+#include "datasourcepluginmanager.h"
+#include "nextcolor.h"
+#include "vscalar.h"
 #include "namedobject.h"
 #include "objectstore.h"
 #include "primitive.h"
@@ -25,6 +32,15 @@
 #include "vector.h"
 
 using namespace Kst;
+
+namespace {
+// data sources take a color; the application normally provides these
+class TestNextColor : public NextColor {
+public:
+  QColor next() override { return Qt::black; }
+  QColor current() override { return Qt::black; }
+};
+}
 
 class TestShortNames : public QObject {
   Q_OBJECT
@@ -41,7 +57,20 @@ private:
     return s;
   }
 
+  // parse the primitives of a <variables> fragment while a session load is active
+  void loadVariables(ObjectStore &store, const QString &variables) {
+    QXmlStreamReader xml(variables);
+    while (!xml.atEnd()) {
+      if (xml.isStartElement() && xml.name() != QLatin1String("variables")) {
+        QVERIFY(PrimitiveFactory::parse(&store, xml));
+      }
+      xml.readNext();
+    }
+    QVERIFY(!xml.hasError());
+  }
+
 private Q_SLOTS:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
   void init() { NamedObject::resetNameIndex(); }
 
   // both parts of "name (X1)" match: that object, even if the short name is duplicated
@@ -238,6 +267,102 @@ private Q_SLOTS:
     one.append(PrimitivePtr(s.data()));
     claimSlaveShortNames("T9:t", one);
     QCOMPARE(s->shortName(), QString("X6"));
+  }
+
+  // The file's numbers need not rise in load order (eg a data source added
+  // late in a session has high numbers but loads first).  Here the first
+  // element claims X20.., and the second claims X10..X19 but overflows into
+  // X20..X22.  The overflowing (later) slaves move, not the earlier ones.
+  void testRepairOverflowAgainstLoadOrder() {
+    Builtins::initPrimitives();
+    ObjectStore store;
+
+    NamedObject::beginSessionLoad();
+    loadVariables(store,
+        "<variables>"
+        "<generatedvector first=\"0\" last=\"1\" count=\"10\" initialVNum=\"2\" initialXNum=\"20\"/>"
+        "<generatedvector first=\"0\" last=\"1\" count=\"10\" initialVNum=\"1\" initialXNum=\"10\"/>"
+        "</variables>");
+
+    VectorPtr high = kst_cast<Vector>(store.retrieveObject("V2"));
+    VectorPtr low = kst_cast<Vector>(store.retrieveObject("V1"));
+    QVERIFY(high && low);
+    QList<ScalarPtr> highScalars = high->scalars().values();
+    const int perVector = highScalars.size();
+    QVERIFY(perVector > 10); // so low overflows its 10 numbers
+    const int overflow = perVector - 10;
+
+    const QList<ObjectStore::ShortNameRepair> repairs = store.repairDuplicateShortNames();
+    NamedObject::endSessionLoad();
+
+    QCOMPARE(repairs.size(), overflow);
+    for (const ObjectStore::ShortNameRepair &repair : repairs) {
+      ScalarPtr s = kst_cast<Scalar>(repair.object);
+      QVERIFY(s);
+      QCOMPARE(s->provider(), low.data());
+    }
+    // the earlier-loaded vector keeps all its numbers, from X20
+    QStringList highNames;
+    for (const ScalarPtr &s : highScalars) {
+      highNames << s->shortName();
+    }
+    for (int i = 0; i < perVector; ++i) {
+      QVERIFY2(highNames.contains(QString("X%1").arg(20 + i)), qPrintable(highNames.join(',')));
+    }
+  }
+
+  // A primitive whose data source is missing from <data> loads it on demand.
+  // The source's meta scalars must not use up the primitive's saved number.
+  void testOnDemandSourceKeepsPrimitiveNumber() {
+    Builtins::initPrimitives();
+    DataSourcePluginManager::init();
+    TestNextColor colors;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile fmt(dir.filePath("format"));
+    QVERIFY(fmt.open(QIODevice::WriteOnly));
+    fmt.write("n RAW d 1\nc CONST FLOAT64 3.5\n");
+    fmt.close();
+    QFile data(dir.filePath("n"));
+    QVERIFY(data.open(QIODevice::WriteOnly));
+    for (int i = 0; i < 10; ++i) {
+      const double x = i;
+      data.write(reinterpret_cast<const char *>(&x), sizeof x);
+    }
+    data.close();
+    {
+      ObjectStore probe;
+      DataSourcePtr src = DataSourcePluginManager::findOrLoadSource(&probe, dir.path());
+      if (!src || !src->isValid() || !src->vector().isValid("n")) {
+        QSKIP("dirfile datasource plugin not available");
+      }
+    }
+    NamedObject::resetNameIndex();
+
+    ObjectStore store;
+    NamedObject::beginSessionLoad();
+    loadVariables(store, QString(
+        "<variables>"
+        "<vscalar file=\"%1\" field=\"n\" f0=\"2\" descriptiveNameIsManual=\"true\" "
+        "descriptiveName=\"mine\" initialXNum=\"1\"/>"
+        "</variables>").arg(dir.path().toHtmlEscaped()));
+
+    QCOMPARE(store.dataSourceList().size(), 1);
+    QVERIFY(!store.dataSourceList().first()->slavePrimitives.isEmpty());
+    VScalarPtr mine;
+    foreach (const VScalarPtr &v, store.getObjects<VScalar>()) {
+      mine = v;
+    }
+    QVERIFY(mine);
+    QCOMPARE(mine->shortName(), QString("X1"));
+
+    const QList<ObjectStore::ShortNameRepair> repairs = store.repairDuplicateShortNames();
+    NamedObject::endSessionLoad();
+    for (const ObjectStore::ShortNameRepair &repair : repairs) {
+      QVERIFY(repair.object.data() != mine.data());
+    }
+    QCOMPARE(mine->shortName(), QString("X1"));
+    QCOMPARE(store.retrieveObject("X1").data(), mine.data());
   }
 
   // without a record of the file's claims, the first object keeps its short name

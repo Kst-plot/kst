@@ -118,6 +118,18 @@ public:
     // ObjectStore::repairDuplicateShortNames).
     static void beginSessionLoad();
     static void endSessionLoad();
+    static bool isSessionLoadActive();
+
+    // While one exists, objects created during a session load belong to no
+    // element of the file: their short names claim nothing.  Used for data
+    // sources that a primitive loads on demand.
+    class KSTCORE_EXPORT UnclaimedScope {
+      public:
+        UnclaimedScope();
+        ~UnclaimedScope();
+      private:
+        Q_DISABLE_COPY(UnclaimedScope)
+    };
 
     // Short name type (eg SCALARNUM) and number from a short name like "X12"
     static ShortNameIndex shortNameType(const QString &shortName);
