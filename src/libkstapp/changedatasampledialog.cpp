@@ -387,16 +387,47 @@ void ChangeDataSampleDialog::OKClicked() {
 }
 
 
+// The frame a matrix or vscalar should show: the last frame the dialog's
+// range would select for a vector reading the same field.  Read-to-end and
+// count-from-end both end at the file's last frame, which is -1 (follow the
+// end of the file as it grows).
+bool ChangeDataSampleDialog::lastSelectedFrame(DataSourcePtr dataSource,
+                                               const QString &field,
+                                               qint64 availableFrames,
+                                               qint64 *frame) const {
+  if (_dataRange->readToEnd() || _dataRange->countFromEnd()) {
+    *frame = -1;
+    return true;
+  }
+
+  double startOffset = _dataRange->start();
+  double rangeCount = _dataRange->range();
+  if (!DataRangeConversion::resolveToFrameRange(_dataRange, dataSource, field,
+                                                &startOffset, &rangeCount,
+                                                nullptr, nullptr)) {
+    return false;
+  }
+
+  qint64 start = DataRangeConversion::floorFrame(startOffset);
+  qint64 count = qMax(qint64(1), DataRangeConversion::floorFrame(rangeCount));
+  if (availableFrames > 0) {
+    start = qMin(start, availableFrames - 1);
+    count = qMin(count, availableFrames - start);
+  }
+  if (count > std::numeric_limits<qint64>::max() - start) {
+    count = std::numeric_limits<qint64>::max() - start;
+  }
+  *frame = start + count - 1;
+  return true;
+}
+
+
 void ChangeDataSampleDialog::apply() {
   _selectedVectorList->selectAll();
   QList<QListWidgetItem*> selectedItems = _selectedVectorList->selectedItems();
 
   QString start_units;
   QString range_units;
-  QHash<QString, double> f0_map;
-  QHash<QString, double> r_map;
-  QHash<QString, bool> countFromEnd_map;
-  QHash<QString, bool> readToEnd_map;
   bool custom_start_index = (!_dataRange->startIsFrame()) && (!_dataRange->countFromEnd());
 
   bool custom_range_index = (!_dataRange->rangeIsFrame()) && (!_dataRange->readToEnd());
@@ -471,91 +502,6 @@ void ChangeDataSampleDialog::apply() {
 
   start_units = _dataRange->startUnits();
   range_units = _dataRange->rangeUnits();
-
-  for (int i = 0; i < selectedItems.size(); ++i) {
-    QString filename;
-    DataSourcePtr datasource;
-    QString field;
-    bool valid = false;
-    bool isVector = false;
-    bool use_custom_start_index = false;
-    bool use_custom_range_index = false;
-    if (DataVectorPtr vector = kst_cast<DataVector>(_store->retrieveObject(selectedItems.at(i)->text()))) {
-      filename = vector->filename();
-      datasource = vector->dataSource();
-      field = vector->field();
-      valid = true;
-      isVector = true;
-      use_custom_range_index = custom_range_index;
-      use_custom_start_index = custom_start_index;
-    } else if (DataMatrixPtr matrix = kst_cast<DataMatrix>(_store->retrieveObject(selectedItems.at(i)->text()))) {
-      filename = matrix->filename();
-      datasource = matrix->dataSource();
-      valid = true;
-    } else if (VScalarPtr vscalar = kst_cast<VScalar>(_store->retrieveObject(selectedItems.at(i)->text()))) {
-      filename = vscalar->filename();
-      datasource = vscalar->dataSource();
-      valid = true;
-    }
-
-    if (valid) {
-      if (isVector) {
-        continue;
-      }
-      if (!f0_map.contains(filename)) {
-        double f0;
-        double r;
-        bool cfe = false; // countFromEnd
-        bool rte = false; // readToEnd
-
-        bool converted = false;
-
-        if (isVector && (use_custom_start_index || use_custom_range_index)) {
-          double startOffset = _dataRange->start();
-          double rangeCount = _dataRange->range();
-          converted = DataRangeConversion::resolveToFrameRange(_dataRange,
-                                                               datasource,
-                                                               field,
-                                                               &startOffset,
-                                                               &rangeCount,
-                                                               0,
-                                                               0);
-          if (converted) {
-            f0 = _dataRange->countFromEnd() ? -1 : startOffset;
-            r = _dataRange->readToEnd() ? -1 : rangeCount;
-            cfe = _dataRange->countFromEnd();
-            rte = _dataRange->readToEnd();
-          }
-        }
-
-
-        if (!converted) {
-          if (use_custom_start_index) {
-
-            f0 = datasource->indexToFrame(_dataRange->start(), start_units);
-          } else if (_dataRange->countFromEnd()) {
-            f0 = -1; // keep -1 for matrix/vscalar backward compat
-            cfe = true;
-          } else {
-            f0 = _dataRange->start();
-          }
-          if (use_custom_range_index) {
-            r = _dataRange->range()*datasource->framePerIndex(range_units);
-          } else if (_dataRange->readToEnd()) {
-            r = -1; // keep -1 for matrix/vscalar backward compat
-            rte = true;
-          } else {
-            r = _dataRange->range();
-          }
-        }
-
-        f0_map.insert(filename, f0);
-        r_map.insert(filename, r);
-        countFromEnd_map.insert(filename, cfe);
-        readToEnd_map.insert(filename, rte);
-      }
-    }
-  }
 
   bool anyChanges = false;
   QStringList conversionFailures;
@@ -635,26 +581,56 @@ void ChangeDataSampleDialog::apply() {
       vector->unlock();
       anyChanges = true;
     } else if (DataMatrixPtr matrix = kst_cast<DataMatrix>(_store->retrieveObject(selectedItems.at(i)->text()))) {
-      matrix->writeLock();
-      double from = f0_map.value(matrix->filename());
-      double range = r_map.value(matrix->filename());
-      if (from < 0) {
-        matrix->setFrame(-1);
-      } else {
-        matrix->setFrame((int)(from+range-1));
+      matrix->readLock();
+      const DataSourcePtr dataSource = matrix->dataSource();
+      const QString field = matrix->field();
+      const qint64 currentFrame = matrix->frame();
+      const qint64 availableFrames = matrix->fileLength();
+      matrix->unlock();
+
+      qint64 frame = -1;
+      if (!lastSelectedFrame(dataSource, field, availableFrames, &frame)) {
+        conversionFailures.append(matrix->Name());
+        continue;
       }
+      if (frame == currentFrame && matrix->startUnits() == start_units &&
+          matrix->rangeUnits() == range_units) {
+        continue;
+      }
+
+      matrix->writeLock();
+      matrix->setFrame(frame);
       matrix->setStartUnits(start_units);
       matrix->setRangeUnits(range_units);
       matrix->registerChange();
       matrix->unlock();
       anyChanges = true;
     } else if (VScalarPtr vscalar = kst_cast<VScalar>(_store->retrieveObject(selectedItems.at(i)->text()))) {
+      vscalar->readLock();
+      const DataSourcePtr dataSource = vscalar->dataSource();
+      const QString field = vscalar->field();
+      const qint64 currentFrame = vscalar->F0();
+      vscalar->unlock();
+
+      qint64 availableFrames = 0;
+      if (dataSource) {
+        dataSource->readLock();
+        const double fc = dataSource->vector().dataInfo(field).frameCount;
+        dataSource->unlock();
+        availableFrames = DataRangeConversion::floorFrame(fc);
+      }
+
+      qint64 frame = -1;
+      if (!lastSelectedFrame(dataSource, field, availableFrames, &frame)) {
+        conversionFailures.append(vscalar->Name());
+        continue;
+      }
+      if (frame == currentFrame) {
+        continue;
+      }
+
       vscalar->writeLock();
-      double from = f0_map.value(vscalar->filename());
-      double range = r_map.value(vscalar->filename());
-      vscalar->changeFrame(qint64(from+range-1));
-      //vscalar->setStartUnits(start_units);
-      //vscalar->setRangeUnits(range_units);
+      vscalar->changeFrame(frame);
       vscalar->registerChange();
       vscalar->unlock();
       anyChanges = true;
@@ -669,7 +645,7 @@ void ChangeDataSampleDialog::apply() {
   if (!conversionFailures.isEmpty()) {
     QMessageBox::warning(
         this, tr("Unable to Convert Range"),
-        tr("The selected index range could not be converted for these vectors; they were left unchanged:\n%1")
+        tr("The selected index range could not be converted for these objects; they were left unchanged:\n%1")
             .arg(conversionFailures.join(QLatin1Char('\n'))));
   }
 

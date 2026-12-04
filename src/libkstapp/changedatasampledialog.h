@@ -55,6 +55,8 @@ class ChangeDataSampleDialog : public QDialog, Ui::ChangeDataSampleDialog
   private:
 
     void updateIndexEntries();
+    bool lastSelectedFrame(DataSourcePtr dataSource, const QString &field,
+                           qint64 availableFrames, qint64 *frame) const;
 
     ObjectStore *_store;
     QString _rangeSourceName;
