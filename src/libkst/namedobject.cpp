@@ -16,6 +16,10 @@
  ***************************************************************************/
 #include "namedobject.h"
 
+#include <QHash>
+#include <QMap>
+#include <QSet>
+
 #include <QFontMetrics>
 #include <QHash>
 #include <QMap>
@@ -53,13 +57,19 @@ const ShortNameTypeInfo shortNameTypes[] = {
 
 // The short name index ranges claimed by the session file being loaded.
 // Each element of the file that saves short name indexes gets a serial
-// number; objects remember the serial of the element that created them.
+// number; the objects created while loading are mapped to the serial of the
+// element that created them.  (Kept here rather than in NamedObject so its
+// layout does not change.)
 struct SessionLoad {
   bool active = false;
   int serial = -1;
   int unclaimed = 0; // depth of NamedObject::UnclaimedScope
   // type -> (serial -> first index the element claimed)
   QHash<int, QMap<int, int> > startsBySerial;
+  // object -> the serial of the element that created it
+  QHash<const NamedObject *, int> serialOf;
+  // objects whose short name the file saved explicitly (see claimShortName)
+  QSet<const NamedObject *> claimed;
 };
 
 SessionLoad sessionLoad;
@@ -112,11 +122,16 @@ NamedObject::NamedObject() : _manualDescriptiveName(QString()), _shortName(QStri
   _sizeCache->nameWidthPixels = 0;
   _sizeCache->name.clear();
 
-  _loadSerial = (sessionLoad.active && sessionLoad.unclaimed == 0) ? sessionLoad.serial : -1;
-  _shortNameClaimed = false;
+  if (sessionLoad.active && sessionLoad.unclaimed == 0 && sessionLoad.serial >= 0) {
+    sessionLoad.serialOf.insert(this, sessionLoad.serial);
+  }
 }
 
 NamedObject::~NamedObject() {
+  if (sessionLoad.active) {
+    sessionLoad.serialOf.remove(this);
+    sessionLoad.claimed.remove(this);
+  }
   delete _sizeCache;
 }
 
@@ -388,22 +403,24 @@ int NamedObject::shortNameNumber(const QString &shortName) {
 }
 
 bool NamedObject::shortNameInLoadedRange(bool *isOwnStart) const {
+  const bool claimed = sessionLoad.claimed.contains(this);
   if (isOwnStart) {
-    *isOwnStart = _shortNameClaimed;
+    *isOwnStart = claimed;
   }
-  if (_shortNameClaimed) {
+  if (claimed) {
     return true;
   }
+  const int loadSerial = sessionLoad.serialOf.value(this, -1);
   const ShortNameIndex type = shortNameType(_shortName);
   const int n = shortNameNumber(_shortName);
-  if (_loadSerial < 0 || type == 0 || n < 0 ||
+  if (loadSerial < 0 || type == 0 || n < 0 ||
       !sessionLoad.startsBySerial.contains(type)) {
     return true;
   }
   const QMap<int, int> &starts = sessionLoad.startsBySerial[type];
 
   // the start claimed by the latest element at or before ours
-  QMap<int, int>::const_iterator it = starts.upperBound(_loadSerial);
+  QMap<int, int>::const_iterator it = starts.upperBound(loadSerial);
   if (it == starts.constBegin()) {
     return true; // no element claimed a start for this type
   }
@@ -444,8 +461,8 @@ void NamedObject::renewShortName() {
     case VIEWITEMNUM: _initial_viewitemnum = n; break;
     case DATASOURCENUM: _initial_datasourcenum = n; break;
   }
-  _loadSerial = -1;
-  _shortNameClaimed = false;
+  sessionLoad.serialOf.remove(this);
+  sessionLoad.claimed.remove(this);
   _sizeCache->name.clear();
 }
 
@@ -460,7 +477,9 @@ void NamedObject::claimShortName(const QString &shortName) {
   if (max && n > *max) {
     *max = n;
   }
-  _shortNameClaimed = true;
+  if (sessionLoad.active) {
+    sessionLoad.claimed.insert(this);
+  }
   _sizeCache->name.clear();
 }
 

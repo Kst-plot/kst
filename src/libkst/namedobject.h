@@ -174,8 +174,8 @@ public:
     int _initial_viewitemnum; // view item
     int _initial_datasourcenum; // datasource
   private:
-    int _loadSerial; // the session file element that created this object, or -1
-    bool _shortNameClaimed; // the session file saved this object's short name
+    // (session load state is kept outside the object, in namedobject.cpp, so
+    // that the class layout, and the plugin ABI, do not change)
     SizeCache *_sizeCache;
 };
 
