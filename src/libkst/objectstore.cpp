@@ -180,7 +180,21 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
   return NULL;
 }
 
-void ObjectStore::warnIfShortNameUsed(const Object *o) const {
+const Object *ObjectStore::shortNameHolder(const QString &shortName, const Object *except) const {
+  for (const ObjectPtr &object : _list) {
+    if (object.data() != except && object->shortName() == shortName) {
+      return object.data();
+    }
+  }
+  for (const DataSourcePtr &ds : _dataSourceList) {
+    if (ds.data() != except && ds->shortName() == shortName) {
+      return ds.data();
+    }
+  }
+  return 0;
+}
+
+void ObjectStore::ensureUniqueShortName(Object *o) {
   if (NamedObject::isSessionLoadActive()) {
     return;
   }
@@ -188,25 +202,17 @@ void ObjectStore::warnIfShortNameUsed(const Object *o) const {
   if (NamedObject::shortNameType(shortName) == 0) {
     return;
   }
-  const Object *other = 0;
-  for (const ObjectPtr &object : _list) {
-    if (object.data() != o && object->shortName() == shortName) {
-      other = object.data();
-      break;
-    }
-  }
+  const Object *other = shortNameHolder(shortName, o);
   if (!other) {
-    for (const DataSourcePtr &ds : _dataSourceList) {
-      if (ds.data() != o && ds->shortName() == shortName) {
-        other = ds.data();
-        break;
-      }
-    }
+    return;
   }
-  if (other) {
-    Debug::self()->log(QString("Short name %1 is already used by %2; %3 duplicates it.")
-                       .arg(shortName, other->Name(), o->Name()), Debug::Warning);
-  }
+  // Nothing refers to an object that is only now being added, so it is the
+  // one to rename.  Past the largest index used, the new name is unused.
+  const QString oldName = o->Name();
+  advanceNameIndexesPastMax();
+  o->renewShortName();
+  Debug::self()->log(QString("Short name %1 was already used by %2; renamed %3 to %4.")
+                     .arg(shortName, other->Name(), oldName, o->Name()), Debug::Warning);
 }
 
 QList<ObjectStore::ShortNameRepair> ObjectStore::repairDuplicateShortNames() {

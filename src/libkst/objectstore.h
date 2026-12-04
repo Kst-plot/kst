@@ -123,9 +123,11 @@ class KSTCORE_EXPORT ObjectStore
   private:
     Q_DISABLE_COPY(ObjectStore)
 
-    // Log a warning if o's short name is already used (outside session loads,
-    // where repairDuplicateShortNames handles it).  Call with the lock held.
-    void warnIfShortNameUsed(const Object *o) const;
+    // If o's short name is already used, give o a new one and log a warning
+    // (outside session loads, where repairDuplicateShortNames handles
+    // duplicates).  Call with the lock held.
+    void ensureUniqueShortName(Object *o);
+    const Object *shortNameHolder(const QString &shortName, const Object *except) const;
 
     mutable KstRWLock _lock;
 
@@ -172,7 +174,7 @@ bool ObjectStore::addObject(T *o) {
   KstWriteLocker l(&this->_lock);
 
   o->_store = this;
-  warnIfShortNameUsed(o);
+  ensureUniqueShortName(o);
 
   // put the object in the right place depending on its type
   if (DataSourcePtr ds = kst_cast<DataSource>(o)) {

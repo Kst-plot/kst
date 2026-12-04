@@ -47,13 +47,21 @@ class TestShortNames : public QObject {
 
 private:
   // create a scalar with a manual descriptive name, forcing its short name
-  // index (to reproduce what loading an old session file can do)
+  // index (to reproduce what loading an old session file can do: only then
+  // may duplicates be created, so this pretends a session load is under way)
   ScalarPtr makeScalar(ObjectStore &store, const QString &name, int index = -1) {
+    const bool loading = NamedObject::isSessionLoadActive();
+    if (!loading) {
+      NamedObject::beginSessionLoad();
+    }
     if (index > 0) {
       _scalarnum = index;
     }
     ScalarPtr s = store.createObject<Scalar>();
     s->setDescriptiveName(name);
+    if (!loading) {
+      NamedObject::endSessionLoad();
+    }
     return s;
   }
 
@@ -363,6 +371,24 @@ private Q_SLOTS:
     }
     QCOMPARE(mine->shortName(), QString("X1"));
     QCOMPARE(store.retrieveObject("X1").data(), mine.data());
+  }
+
+  // Outside a session load, an object added with a short name that is already
+  // used gets a new one (nothing refers to it yet).
+  void testRuntimeDuplicateRenamed() {
+    ObjectStore store;
+    ScalarPtr a = store.createObject<Scalar>();
+    ScalarPtr b = store.createObject<Scalar>();
+    QCOMPARE(a->shortName(), QString("X1"));
+    QCOMPARE(b->shortName(), QString("X2"));
+    _scalarnum = 1; // as if a counter were set back
+    ScalarPtr c = store.createObject<Scalar>();
+    QCOMPARE(a->shortName(), QString("X1"));
+    QCOMPARE(c->shortName(), QString("X3"));
+    QCOMPARE(store.retrieveObject("X1").data(), a.data());
+    QCOMPARE(store.retrieveObject("X3").data(), c.data());
+    ScalarPtr d = store.createObject<Scalar>();
+    QCOMPARE(d->shortName(), QString("X4"));
   }
 
   // without a record of the file's claims, the first object keeps its short name
