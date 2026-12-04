@@ -387,7 +387,7 @@ class PlotItem : public ViewItem, public PlotItemInterface
 
     void resetSelectionRect();
 
-    void updatePlotPixmap();
+    void updatePlotPixmap(qreal dpr = 0.0);
     virtual void paintPixmap(QPainter *painter);
 
     void updateXAxisLines();

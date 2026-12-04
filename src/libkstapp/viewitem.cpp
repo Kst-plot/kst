@@ -39,6 +39,7 @@
 #include <QDrag>
 #include <QMimeData>
 #include <QtAlgorithms>
+#include <QtMath>
 
 static const qreal ONE_PI = 3.14159265358979323846264338327950288419717;
 static qreal TWO_PI = 2.0 * ONE_PI;
@@ -1301,9 +1302,10 @@ void ViewItem::startDragging(QWidget *widget, const QPointF& hotspot) {
   qreal w = fabs(rect().width()*cos(theta)) + fabs(rect().height()*sin(theta));
   qreal h = fabs(rect().width()*sin(theta)) + fabs(rect().height()*cos(theta));
 
-  int device_pixel_ratio = view()->devicePixelRatio();
+  qreal device_pixel_ratio = qMax(qreal(1.0), view()->devicePixelRatioF());
 
-  QPixmap pixmap(device_pixel_ratio*(w+2), device_pixel_ratio*(h+2));
+  QPixmap pixmap(qMax(1, qCeil(device_pixel_ratio * (w + 2.0))),
+                 qMax(1, qCeil(device_pixel_ratio * (h + 2.0))));
 
   pixmap.setDevicePixelRatio(device_pixel_ratio);
 

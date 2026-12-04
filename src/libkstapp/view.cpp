@@ -264,7 +264,19 @@ QPointF View::snapPoint(const QPointF &point) {
 
 
 bool View::event(QEvent *event) {
-  if (event->type() == QEvent::Shortcut) {
+  if (event->type() == QEvent::DevicePixelRatioChange) {
+    setPlotBordersDirty(true);
+    foreach (PlotItem *plot, PlotItemManager::self()->plotsForView(this)) {
+      plot->setPlotPixmapDirty(true);
+      plot->update();
+    }
+    if (showGrid()) {
+      invalidateScene(sceneRect(), QGraphicsScene::BackgroundLayer);
+    }
+    if (viewport()) {
+      viewport()->update();
+    }
+  } else if (event->type() == QEvent::Shortcut) {
     QShortcutEvent *e = static_cast<QShortcutEvent*>(event);
 
     QPointF mousePos = mapToScene(mapFromGlobal(QCursor::pos()));

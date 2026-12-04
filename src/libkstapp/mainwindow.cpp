@@ -86,6 +86,7 @@
 #include <QDesktopServices>
 #include <QSignalMapper>
 #include <QClipboard>
+#include <QtMath>
 
 namespace Kst {
 
@@ -438,8 +439,12 @@ void MainWindow::copyTab()
   QClipboard *clipboard = QApplication::clipboard();
   QMimeData *mimedata = new QMimeData();
 
+  qreal dpr = qMax(qreal(1.0), view->devicePixelRatioF());
+  QPixmap pixmap(qMax(1, qCeil(view->width() * dpr)),
+                 qMax(1, qCeil(view->height() * dpr)));
+  pixmap.setDevicePixelRatio(dpr);
+
   QPainter painter;
-  QPixmap pixmap(view->size());
 
   painter.begin(&pixmap);
 

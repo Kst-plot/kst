@@ -41,6 +41,9 @@ class KSTWIDGETS_EXPORT ColorPalette : public QWidget
   public slots:
     void updatePalette(const QString &palette = QString());
 
+  protected:
+    bool event(QEvent *event) override;
+
   Q_SIGNALS:
     void selectionChanged();
 

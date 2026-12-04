@@ -83,6 +83,9 @@ class KSTWIDGETS_EXPORT CurveAppearance : public QWidget, public Ui::CurveAppear
     void setWidgetDefaults(bool nextColor = false);
     void loadWidgetDefaults();
 
+  protected:
+    bool event(QEvent *event) override;
+
   private slots:
     void enableSettings();
     void drawSampleLine();

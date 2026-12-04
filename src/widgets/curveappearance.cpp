@@ -14,7 +14,9 @@
 
 #include "curvepointsymbol.h"
 #include "linestyle.h"
+#include <QEvent>
 #include <QPainter>
+#include <QtMath>
 #include "dialogdefaults.h"
 #include <QColorDialog>
 
@@ -99,7 +101,7 @@ void CurveAppearance::populateSymbolCombos() {
 
 
 void CurveAppearance::populateSymbolCombo(QComboBox *combo, QColor symbolColor) {
-  int pixel_ratio = combo->devicePixelRatio();
+  qreal pixel_ratio = qMax(qreal(1.0), combo->devicePixelRatioF());
 
   if (symbolColor == Qt::transparent) {
     symbolColor = Qt::black;
@@ -109,13 +111,11 @@ void CurveAppearance::populateSymbolCombo(QComboBox *combo, QColor symbolColor) 
   combo->setIconSize(QSize(4*h, h));
 
   // fill the point type dialog with point types
-  QPixmap ppix( 4*h*pixel_ratio, h*pixel_ratio );
+  int pix_w = 4 * h;
+  int pix_h = h;
+  QPixmap ppix(qMax(1, qCeil(pix_w * pixel_ratio)), qMax(1, qCeil(pix_h * pixel_ratio)));
 
   ppix.setDevicePixelRatio(pixel_ratio);
-
-  int pix_w = ppix.width()/pixel_ratio;
-  int pix_h = ppix.height()/pixel_ratio;
-
 
   QPainter pp( &ppix );
 
@@ -126,7 +126,7 @@ void CurveAppearance::populateSymbolCombo(QComboBox *combo, QColor symbolColor) 
   pp.setPen(pen);
 
   for (int ptype = 0; ptype < KSTPOINT_MAXTYPE; ptype++) {
-    pp.fillRect(pp.window(), QColor("white"));
+    pp.fillRect(0, 0, pix_w, pix_h, QColor("white"));
     CurvePointSymbol::draw(ptype, &pp, pix_w/2, pix_h/2, h/4);
     combo->addItem(QIcon(ppix), QString());
   }
@@ -429,12 +429,16 @@ void CurveAppearance::clearValues() {
 
 
 void CurveAppearance::populateLineStyleCombo() {
+  qreal pixel_ratio = qMax(qreal(1.0), _comboLineStyle->devicePixelRatioF());
   int h = fontMetrics().lineSpacing();
 
   _comboLineStyle->setIconSize(QSize(4*h, h));
 
   // fill the point type dialog with point types
-  QPixmap ppix(4*h, h);
+  int pix_w = 4 * h;
+  int pix_h = h;
+  QPixmap ppix(qMax(1, qCeil(pix_w * pixel_ratio)), qMax(1, qCeil(pix_h * pixel_ratio)));
+  ppix.setDevicePixelRatio(pixel_ratio);
   QPainter pp(&ppix);
 
   QColor lineColor(color());
@@ -452,8 +456,8 @@ void CurveAppearance::populateLineStyleCombo() {
   for (int style = 0; style < (int)LINESTYLE_MAXTYPE; style++) {
     pen.setStyle(LineStyle[style]);
     pp.setPen(pen);
-    pp.fillRect( pp.window(), QColor("white"));
-    pp.drawLine(1,ppix.height()/2,ppix.width()-1, ppix.height()/2);
+    pp.fillRect(0, 0, pix_w, pix_h, QColor("white"));
+    pp.drawLine(1, pix_h/2, pix_w-1, pix_h/2);
     _comboLineStyle->addItem(QIcon(ppix), QString());
   }
 
@@ -468,18 +472,16 @@ void CurveAppearance::drawSampleLine() {
   // logical pixels are not physical pixels.  However, not all Qt functions
   // seem to play well in this universe, requiring some... entertainment.
 
-  int pixel_ratio = _label->devicePixelRatio();
+  qreal pixel_ratio = qMax(qreal(1.0), _label->devicePixelRatioF());
 
   int h = fontMetrics().lineSpacing()*3/2;
   _label->resize(h*5, h);
-  QPixmap pix(_label->contentsRect().width()*pixel_ratio,
-              _label->contentsRect().height()*pixel_ratio);
+  int pix_w = qMax(1, _label->contentsRect().width());
+  int pix_h = qMax(1, _label->contentsRect().height());
+  QPixmap pix(qMax(1, qCeil(pix_w * pixel_ratio)),
+              qMax(1, qCeil(pix_h * pixel_ratio)));
 
   pix.setDevicePixelRatio(pixel_ratio);
-
-  int pix_w = pix.width()/pixel_ratio;
-  int pix_h = pix.height()/pixel_ratio;
-
 
   QPainter p(&pix);
 
@@ -487,7 +489,7 @@ void CurveAppearance::drawSampleLine() {
 
   QPen pen(color(),line_width,LineStyle[lineStyle()]);
 
-  p.fillRect(p.window(), QColor("white"));
+  p.fillRect(0, 0, pix_w, pix_h, QColor("white"));
 
 
   if (showBars()) {
@@ -572,6 +574,17 @@ void CurveAppearance::loadWidgetDefaults() {
   setPointType(dialogDefaults().value("curves/pointType",0).toInt());
   setHeadType(dialogDefaults().value("curves/headType",0).toInt());
   setPointDensity(dialogDefaults().value("curves/pointDensity",0).toInt());
+}
+
+
+bool CurveAppearance::event(QEvent *event) {
+  bool result = QWidget::event(event);
+  if (event->type() == QEvent::DevicePixelRatioChange) {
+    populateSymbolCombos();
+    populateLineStyleCombo();
+    drawSampleLine();
+  }
+  return result;
 }
 
 }

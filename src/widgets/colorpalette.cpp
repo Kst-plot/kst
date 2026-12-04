@@ -14,8 +14,10 @@
 
 #include "ui_colorpalette.h"
 
+#include <QEvent>
 #include <QPixmap>
 #include <QPainter>
+#include <QtMath>
 
 #include "palette.h"
 
@@ -45,15 +47,17 @@ void ColorPalette::updatePalette(const QString &palette) {
     paletteName = selectedPalette();
   }
 
- Palette*  newPalette = new Palette(palette);
+  Palette*  newPalette = new Palette(palette);
   int numberOfColors = newPalette->colorCount();
   int height = ui->_palette->height() ? ui->_palette->height():1;
   int width = 7 * height;
+  qreal dpr = qMax(qreal(1.0), ui->_paletteDisplay->devicePixelRatioF());
 
-  QPixmap pix(width, height);
+  QPixmap pix(qMax(1, qCeil(width * dpr)), qMax(1, qCeil(height * dpr)));
+  pix.setDevicePixelRatio(dpr);
   QPainter p(&pix);
 
-  p.fillRect(p.window(), QColor("white"));
+  p.fillRect(0, 0, width, height, QColor("white"));
   for (int i=0; i<width; i++) {
     int j = i*numberOfColors/width;
     p.fillRect(i, 0, 1, height, QBrush(newPalette->color(j)));
@@ -84,9 +88,13 @@ bool ColorPalette::selectedPaletteDirty() const {
 void ColorPalette::clearSelection() {
   ui->_palette->setCurrentIndex(-1);
 
-  QPixmap pix(7 *ui->_palette->height(), ui->_palette->height());
+  int height = ui->_palette->height() ? ui->_palette->height() : 1;
+  int width = 7 * height;
+  qreal dpr = qMax(qreal(1.0), ui->_paletteDisplay->devicePixelRatioF());
+  QPixmap pix(qMax(1, qCeil(width * dpr)), qMax(1, qCeil(height * dpr)));
+  pix.setDevicePixelRatio(dpr);
   QPainter p(&pix);
-  p.fillRect(p.window(), QColor("white"));
+  p.fillRect(0, 0, width, height, QColor("white"));
   ui->_paletteDisplay->setPixmap(pix);
 }
 
@@ -113,6 +121,19 @@ void ColorPalette::refresh( const QString & palette ) {
     }
     ui->_palette->setCurrentIndex(i);
   }
+}
+
+
+bool ColorPalette::event(QEvent *event) {
+  bool result = QWidget::event(event);
+  if (event->type() == QEvent::DevicePixelRatioChange) {
+    if (ui->_palette->currentIndex() == -1) {
+      clearSelection();
+    } else {
+      updatePalette(selectedPalette());
+    }
+  }
+  return result;
 }
 
 

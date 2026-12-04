@@ -48,6 +48,7 @@
 #include <QDebug>
 #include <QGraphicsSceneMouseEvent>
 #include <QClipboard>
+#include <QtMath>
 
 // Benchmark drawing
 // undefined = None, 1 = PlotItem, 2 = More Details
@@ -1028,7 +1029,7 @@ void PlotItem::calculateBorders(QPainter *painter) {
 }
 
 
-void PlotItem::updatePlotPixmap() {
+void PlotItem::updatePlotPixmap(qreal dpr) {
 #if BENCHMARK
   QTime bench_time;
   bench_time.start();
@@ -1039,9 +1040,13 @@ void PlotItem::updatePlotPixmap() {
     return;
   }
 
-  int device_pixel_ratio = view()->devicePixelRatio();
+  qreal device_pixel_ratio = (dpr > 0.0) ? dpr : view()->devicePixelRatioF();
+  if (device_pixel_ratio < 1.0) {
+    device_pixel_ratio = 1.0;
+  }
 
-  QPixmap pixmap(device_pixel_ratio*(rect().width()+1), device_pixel_ratio*(rect().height()+1));
+  QPixmap pixmap(qMax(1, qCeil(device_pixel_ratio * (rect().width() + 1.0))),
+                 qMax(1, qCeil(device_pixel_ratio * (rect().height() + 1.0))));
   pixmap.setDevicePixelRatio(device_pixel_ratio);
 
   pixmap.fill(Qt::transparent);
@@ -1076,8 +1081,12 @@ void PlotItem::paint(QPainter *painter) {
   if (view()->isPrinting()) {
     paintPixmap(painter);
   } else {
-    if (_plotPixmapDirty && rect().isValid()) {
-      updatePlotPixmap();
+    qreal dpr = (painter && painter->device()) ? painter->device()->devicePixelRatioF() : view()->devicePixelRatioF();
+    if (dpr < 1.0) {
+      dpr = 1.0;
+    }
+    if ((_plotPixmapDirty || _plotPixmap.isNull() || !qFuzzyCompare(_plotPixmap.devicePixelRatio(), dpr)) && rect().isValid()) {
+      updatePlotPixmap(dpr);
     }
     painter->save();
     painter->setPen(Qt::NoPen);

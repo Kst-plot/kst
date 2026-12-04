@@ -23,6 +23,8 @@
 
 #include "objectstore.h"
 
+#include <QPaintDevice>
+#include <QPainter>
 #include <QXmlStreamWriter>
 
 namespace Kst {
@@ -55,6 +57,7 @@ void Relation::commonConstructor() {
   _contextDetails.xLog = false;
   _contextDetails.yLog = false;
   _contextDetails.xLogBase = 0.0;
+  _contextDetails.devicePixelRatio = 1.0;
   _contextDetails.yLogBase = 0.0;
   _contextDetails.penWidth = 0;
 
@@ -87,6 +90,9 @@ void Relation::paint(const CurveRenderContext& context) {
 
 
 bool Relation::redrawRequired(const CurveRenderContext& context) {
+  qreal dpr = (context.painter && context.painter->device())
+                  ? qMax(qreal(1.0), context.painter->device()->devicePixelRatioF())
+                  : qreal(1.0);
   if ((_contextDetails.Lx == context.Lx) &&
       (_contextDetails.Hx == context.Hx) &&  
       (_contextDetails.Ly == context.Ly) &&  
@@ -101,7 +107,8 @@ bool Relation::redrawRequired(const CurveRenderContext& context) {
       (_contextDetails.yLog == context.yLog) &&  
       (_contextDetails.xLogBase == context.xLogBase) &&  
       (_contextDetails.yLogBase == context.yLogBase) &&  
-      (_contextDetails.penWidth == context.penWidth) ) {
+      (_contextDetails.penWidth == context.penWidth) &&
+      qFuzzyCompare(_contextDetails.devicePixelRatio, dpr) ) {
     return false;
   } else {
     _contextDetails.Lx = context.Lx;
@@ -118,6 +125,8 @@ bool Relation::redrawRequired(const CurveRenderContext& context) {
     _contextDetails.yLog = context.yLog;
     _contextDetails.xLogBase = context.xLogBase;
     _contextDetails.yLogBase = context.yLogBase;
+    _contextDetails.penWidth = context.penWidth;
+    _contextDetails.devicePixelRatio = dpr;
     _contextDetails.penWidth = context.penWidth;
     return true;
   }

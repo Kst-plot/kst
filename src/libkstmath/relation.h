@@ -68,6 +68,7 @@ class CurveRenderContext {
     bool xLog, yLog;
     double xLogBase, yLogBase;
     int penWidth;
+    qreal devicePixelRatio;
   };
 
 class ObjectStore;
