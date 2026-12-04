@@ -26,6 +26,7 @@
 #include "datascalar.h"
 #include "datastring.h"
 #include "datavector.h"
+#include "debug.h"
 #include "object.h"
 #include "vscalar.h"
 
@@ -177,6 +178,35 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
     return _list.at(match);
 
   return NULL;
+}
+
+void ObjectStore::warnIfShortNameUsed(const Object *o) const {
+  if (NamedObject::isSessionLoadActive()) {
+    return;
+  }
+  const QString shortName = o->shortName();
+  if (NamedObject::shortNameType(shortName) == 0) {
+    return;
+  }
+  const Object *other = 0;
+  for (const ObjectPtr &object : _list) {
+    if (object.data() != o && object->shortName() == shortName) {
+      other = object.data();
+      break;
+    }
+  }
+  if (!other) {
+    for (const DataSourcePtr &ds : _dataSourceList) {
+      if (ds.data() != o && ds->shortName() == shortName) {
+        other = ds.data();
+        break;
+      }
+    }
+  }
+  if (other) {
+    Debug::self()->log(QString("Short name %1 is already used by %2; %3 duplicates it.")
+                       .arg(shortName, other->Name(), o->Name()), Debug::Warning);
+  }
 }
 
 QList<ObjectStore::ShortNameRepair> ObjectStore::repairDuplicateShortNames() {
