@@ -652,7 +652,7 @@ void ChangeDataSampleDialog::apply() {
       vscalar->writeLock();
       double from = f0_map.value(vscalar->filename());
       double range = r_map.value(vscalar->filename());
-      vscalar->changeFrame((int)(from+range-1));
+      vscalar->changeFrame(qint64(from+range-1));
       //vscalar->setStartUnits(start_units);
       //vscalar->setRangeUnits(range_units);
       vscalar->registerChange();

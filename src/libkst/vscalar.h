@@ -54,9 +54,9 @@ class KSTCORE_EXPORT VScalar : public Scalar, public DataPrimitive {
     static const QString staticTypeTag;
 
     /** change the properties of a VScalar */
-    void change(DataSourcePtr file, const QString &field, int f0);
+    void change(DataSourcePtr file, const QString &field, qint64 f0);
     void changeFile(DataSourcePtr file);
-    void changeFrame(int in_f0) {_f0 = in_f0;}
+    void changeFrame(qint64 in_f0) {_f0 = in_f0;}
 
     /** return the name of the file */
     QString filename() const;
@@ -65,10 +65,10 @@ class KSTCORE_EXPORT VScalar : public Scalar, public DataPrimitive {
     const QString& field() const;
 
     /** return sample number */
-    int F0() const;
+    qint64 F0() const;
 
     /** return file length */
-    int fileLength();
+    qint64 fileLength();
 
     /** Save scalar information */
     virtual void save(QXmlStreamWriter &s);
@@ -89,7 +89,7 @@ class KSTCORE_EXPORT VScalar : public Scalar, public DataPrimitive {
     /** For the scalar field in the data source */
     //QString _field;
 
-    int _f0;
+    qint64 _f0;
 
 
 };

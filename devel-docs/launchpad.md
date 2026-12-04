@@ -33,11 +33,12 @@ kst-datasource-ssdb, depend on that name.
 ## 3. Commit, tag and push master to both remotes
 
     git commit -am "Bump version to 3.2.0"
-    git tag 3.2.0
+    git tag -a 3.2.0 -m "Kst 3.2.0"
     git push origin master 3.2.0
     git push github master 3.2.0
 
-Tag the version-bump commit locally. A tag created only on the invent web page doesn't exist in
+The tag must be annotated (`-a`): invent.kde.org rejects a push that contains a lightweight tag,
+and the commits in that push are rejected with it. Tag the version-bump commit locally. A tag created only on the invent web page doesn't exist in
 your checkout until you fetch it, and the kst-datasource-ssdb packaging reads the version from it.
 
 ## 4. Update the UBUNTU-NOBLE branch
@@ -60,7 +61,7 @@ Add a new entry at the top of `debian/changelog`. The format must be exact: two 
 The version must be higher than the last entry's. If only the packaging changes, bump the
 suffix (`3.2.0+ppa2`) instead of the kst version. If the IID changed, update the `Provides:`
 line in `debian/control` too. Build problems usually mean editing `debian/control` (for example,
-its Build-Depends).
+its Build-Depends).  Get the date with `date -R`.
 
 Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble container), then:
 

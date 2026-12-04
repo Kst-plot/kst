@@ -137,7 +137,7 @@ QString ScalarVectorSI::doCommand(QString x) {
                          scalar->store(), p.at(0));
     if (!ds) return "Could not load data source";
     scalar->writeLock();
-    scalar->change(ds,p.at(1), p.at(2).toInt());
+    scalar->change(ds,p.at(1), p.at(2).toLongLong());
     scalar->unlock();
     return "Done";
   } else if (x.startsWith(QLatin1String("value()"))) {

@@ -19,13 +19,16 @@
 
 #include "curvepointsymbol.h"
 #include <QPolygon>
-#include <math.h>
+#include <cmath>
 
 namespace Kst {
 
 namespace CurvePointSymbol {
 
 void draw(int Type, QPainter *p, double x, double y, double pointSize) {
+  if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(pointSize)) {
+    return;
+  }
 
   double s = pointSize;
   double lw;

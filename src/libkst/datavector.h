@@ -114,6 +114,9 @@ class KSTCORE_EXPORT DataVector : public Vector, public DataPrimitive
     /** Save vector information */
     virtual void save(QXmlStreamWriter &s);
 
+    /** the scalars and strings made from the field's metadata */
+    PrimitiveList fieldPrimitives() const;
+
     /** return a sensible label for this vector */
     virtual LabelInfo labelInfo() const;
 

@@ -47,6 +47,7 @@ UpdateManager::UpdateManager() {
   _store = 0;
   _delayedUpdateScheduled = false;
   _updateInProgress = false;
+  _inDoUpdates = false;
   _time.start();
 }
 
@@ -86,6 +87,7 @@ void UpdateManager::doUpdates(bool forceImmediate) {
     return;
   }
   _updateInProgress = true;
+  _inDoUpdates = true;
   _time.restart();
 
   _serial++;
@@ -133,7 +135,9 @@ void UpdateManager::doUpdates(bool forceImmediate) {
         ds->vector().readingDone();
     }
   }
+_inDoUpdates = false;
 
+  
   emit objectsUpdated(_serial);
 }
 }

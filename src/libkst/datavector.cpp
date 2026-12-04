@@ -282,8 +282,20 @@ void DataVector::save(QXmlStreamWriter &s) {
     s.writeAttribute("rangeUnits", rangeUnits());
 
     saveNameInfo(s, VECTORNUM | SCALARNUM);
+    saveSlaveShortNames(s, fieldPrimitives());
     s.writeEndElement();
   }
+}
+
+PrimitiveList DataVector::fieldPrimitives() const {
+  PrimitiveList list;
+  foreach (ScalarPtr p, _fieldScalars) {
+    list.append(PrimitivePtr(p.data()));
+  }
+  foreach (StringPtr p, _fieldStrings) {
+    list.append(PrimitivePtr(p.data()));
+  }
+  return list;
 }
 
 /**

@@ -29,7 +29,7 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsSceneContextMenuEvent>
 #include <QKeyEvent>
-#include <math.h>
+#include <cmath>
 #include <limits>
 
 
@@ -311,8 +311,13 @@ void PlotRenderItem::paint(QPainter *painter) {
 
 
 void PlotRenderItem::paintReferencePoint(QPainter *painter) {
-  if (_referencePointMode && plotItem()->projectionRect().contains(_referencePoint)) {
+  if (_referencePointMode &&
+      std::isfinite(_referencePoint.x()) && std::isfinite(_referencePoint.y()) &&
+      plotItem()->projectionRect().contains(_referencePoint)) {
     QPointF point = plotItem()->mapToPlot(_referencePoint);
+    if (!std::isfinite(point.x()) || !std::isfinite(point.y())) {
+      return;
+    }
     painter->save();
     painter->setPen(QPen(QColor("gray"), 1));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
@@ -323,8 +328,13 @@ void PlotRenderItem::paintReferencePoint(QPainter *painter) {
 
 
 void PlotRenderItem::paintHighlightPoint(QPainter *painter) {
-  if (_highlightPointActive && kstApp->mainWindow()->isHighlightPoint() && plotItem()->projectionRect().contains(_highlightPoint)) {
+  if (_highlightPointActive && kstApp->mainWindow()->isHighlightPoint() &&
+      std::isfinite(_highlightPoint.x()) && std::isfinite(_highlightPoint.y()) &&
+      plotItem()->projectionRect().contains(_highlightPoint)) {
     QPointF point = plotItem()->mapToPlot(_highlightPoint);
+    if (!std::isfinite(point.x()) || !std::isfinite(point.y())) {
+      return;
+    }
     painter->save();
     painter->setPen(QPen(QColor("gray"), 1));
     painter->setBrush(Qt::SolidPattern);

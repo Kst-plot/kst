@@ -95,6 +95,7 @@ DataScalarFactory::~DataScalarFactory() {
 
 
 PrimitivePtr DataScalarFactory::generatePrimitive(ObjectStore *store, QXmlStreamReader& xml) {
+  QXmlStreamAttributes nameAttrs;
   QString descriptiveName;
   Q_ASSERT(store);
 
@@ -116,7 +117,7 @@ PrimitivePtr DataScalarFactory::generatePrimitive(ObjectStore *store, QXmlStream
         if (attrs.value("descriptiveNameIsManual").toString() == "true") {
           descriptiveName = attrs.value("descriptiveName").toString();
         }
-        Object::processShortNameIndexAttributes(attrs);
+        nameAttrs = attrs; // applied once the data source is loaded
       } else {
         return 0;
       }
@@ -141,6 +142,10 @@ PrimitivePtr DataScalarFactory::generatePrimitive(ObjectStore *store, QXmlStream
   if (!dataSource) {
     return 0; //Couldn't find a suitable datasource
   }
+
+  // Set the short name indexes only now: loading the data source on demand
+  // would otherwise use up this primitive's indexes.
+  Object::processShortNameIndexAttributes(nameAttrs);
 
   DataScalarPtr scalar = store->createObject<DataScalar>();
 
@@ -167,11 +172,12 @@ VScalarFactory::~VScalarFactory() {
 
 
 PrimitivePtr VScalarFactory::generatePrimitive(ObjectStore *store, QXmlStreamReader& xml) {
+  QXmlStreamAttributes nameAttrs;
   QString descriptiveName;
   Q_ASSERT(store);
 
   QString provider, file, field;
-  int f0=0;
+  qint64 f0=0;
 
   while (!xml.atEnd()) {
     const QString n = xml.name().toString();
@@ -186,11 +192,11 @@ PrimitivePtr VScalarFactory::generatePrimitive(ObjectStore *store, QXmlStreamRea
         }
 
         field = attrs.value("field").toString();
-        f0 = attrs.value("f0").toString().toInt();
+        f0 = attrs.value("f0").toString().toLongLong();
         if (attrs.value("descriptiveNameIsManual").toString() == "true") {
           descriptiveName = attrs.value("descriptiveName").toString();
         }
-        Object::processShortNameIndexAttributes(attrs);
+        nameAttrs = attrs; // applied once the data source is loaded
       } else {
         return 0;
       }
@@ -215,6 +221,10 @@ PrimitivePtr VScalarFactory::generatePrimitive(ObjectStore *store, QXmlStreamRea
   if (!dataSource) {
     return 0; //Couldn't find a suitable datasource
   }
+
+  // Set the short name indexes only now: loading the data source on demand
+  // would otherwise use up this primitive's indexes.
+  Object::processShortNameIndexAttributes(nameAttrs);
 
   VScalarPtr scalar = store->createObject<VScalar>();
 

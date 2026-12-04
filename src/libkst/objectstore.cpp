@@ -17,6 +17,7 @@
 #include "objectstore.h"
 
 #include <QHash>
+#include <algorithm>
 #include <QList>
 #include <QRegularExpression>
 #include <QString>
@@ -25,6 +26,7 @@
 #include "datascalar.h"
 #include "datastring.h"
 #include "datavector.h"
+#include "debug.h"
 #include "object.h"
 #include "vscalar.h"
 
@@ -81,6 +83,15 @@ bool ObjectStore::removeObject(Object *o) {
   return true;
 }
 
+// Descriptive names may or may not carry label escapes (a\_b for a_b):
+// compare them without.
+static QString unescapedName(QString name) {
+  name.replace("\\_", "_");
+  name.replace("\\[", "[");
+  name.replace("\\]", "]");
+  return name;
+}
+
 ObjectPtr ObjectStore::retrieveObject(const QString &name,
                                       bool enforceUnique) const {
 
@@ -100,10 +111,57 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
   if (idx != -1) { // we found the short name pattern
     shortName = match2.captured(2);
 
-    // 1) search for short names
+    // the descriptive name part of "descriptive name (X12)", if there is one
+    QString descriptiveName;
+    if (!match2.captured(1).isEmpty()) {
+      descriptiveName = name.left(idx);
+      if (descriptiveName.endsWith(' ')) {
+        descriptiveName.chop(1);
+      }
+      descriptiveName = unescapedName(descriptiveName);
+    }
+
+    // 1) search for short names.  If the reference also carries a descriptive
+    // name, prefer the object that matches both: short names in old session
+    // files can be duplicated or shifted when a data source's automatic
+    // primitives change.
+    ObjectPtr shortNameMatch;
     for (int i = 0; i < size; ++i) {
-      if (_list.at(i)->shortName() == shortName)
-        return _list.at(i);
+      if (_list.at(i)->shortName() == shortName) {
+        if (descriptiveName.isEmpty() ||
+            unescapedName(_list.at(i)->descriptiveName()) == descriptiveName) {
+          return _list.at(i);
+        }
+        if (!shortNameMatch) {
+          shortNameMatch = _list.at(i);
+        }
+      }
+    }
+
+    // 2) the short name and descriptive name disagree, or the short name no
+    // longer exists: use the descriptive name if it is unique among objects
+    // of the short name's type (a field's vector and scalar often share a
+    // name), otherwise fall back to the short name.
+    if (!descriptiveName.isEmpty()) {
+      const NamedObject::ShortNameIndex type = NamedObject::shortNameType(shortName);
+      ObjectPtr descriptiveMatch;
+      bool unique = true;
+      for (int i = 0; i < size; ++i) {
+        if (NamedObject::shortNameType(_list.at(i)->shortName()) == type &&
+            unescapedName(_list.at(i)->descriptiveName()) == descriptiveName) {
+          if (descriptiveMatch) {
+            unique = false;
+            break;
+          }
+          descriptiveMatch = _list.at(i);
+        }
+      }
+      if (descriptiveMatch && unique) {
+        return descriptiveMatch;
+      }
+    }
+    if (shortNameMatch) {
+      return shortNameMatch;
     }
   }
   // 3) search for descriptive names: must be unique
@@ -120,6 +178,130 @@ ObjectPtr ObjectStore::retrieveObject(const QString &name,
     return _list.at(match);
 
   return NULL;
+}
+
+const Object *ObjectStore::shortNameHolder(const QString &shortName, const Object *except) const {
+  for (const ObjectPtr &object : _list) {
+    if (object.data() != except && object->shortName() == shortName) {
+      return object.data();
+    }
+  }
+  for (const DataSourcePtr &ds : _dataSourceList) {
+    if (ds.data() != except && ds->shortName() == shortName) {
+      return ds.data();
+    }
+  }
+  return 0;
+}
+
+void ObjectStore::ensureUniqueShortName(Object *o) {
+  if (NamedObject::isSessionLoadActive()) {
+    return;
+  }
+  const QString shortName = o->shortName();
+  if (NamedObject::shortNameType(shortName) == 0) {
+    return;
+  }
+  const Object *other = shortNameHolder(shortName, o);
+  if (!other) {
+    return;
+  }
+  // Nothing refers to an object that is only now being added, so it is the
+  // one to rename.  Past the largest index used, the new name is unused.
+  const QString oldName = o->Name();
+  advanceNameIndexesPastMax();
+  o->renewShortName();
+  Debug::self()->log(QString("Short name %1 was already used by %2; renamed %3 to %4.")
+                     .arg(shortName, other->Name(), oldName, o->Name()), Debug::Warning);
+}
+
+QList<ObjectStore::ShortNameRepair> ObjectStore::repairDuplicateShortNames() {
+  QList<ShortNameRepair> repairs;
+  advanceNameIndexesPastMax();
+
+  QList<ObjectPtr> objects;
+  foreach (DataSourcePtr ds, _dataSourceList) {
+    objects.append(ObjectPtr(ds));
+  }
+  objects.append(_list);
+
+  QHash<QString, QList<ObjectPtr> > byShortName;
+  foreach (const ObjectPtr &o, objects) {
+    byShortName[o->shortName()].append(o);
+  }
+
+  // repair in order of short name, so the new names come out in a stable order
+  QStringList duplicated;
+  for (auto it = byShortName.constBegin(); it != byShortName.constEnd(); ++it) {
+    if (it.value().size() > 1) {
+      duplicated.append(it.key());
+    }
+  }
+  std::sort(duplicated.begin(), duplicated.end(), [](const QString &a, const QString &b) {
+    const int ta = NamedObject::shortNameType(a), tb = NamedObject::shortNameType(b);
+    return ta != tb ? ta < tb : NamedObject::shortNameNumber(a) < NamedObject::shortNameNumber(b);
+  });
+
+  foreach (const QString &shortName, duplicated) {
+    const QList<ObjectPtr> &holders = byShortName[shortName];
+
+    // keep the object that claimed the short name itself; then one created
+    // within the range of short names its file element claimed; then the
+    // first, which is the one retrieveObject finds by short name.
+    int keep = -1, keepRank = -1;
+    for (int i = 0; i < holders.size(); ++i) {
+      bool ownStart = false;
+      const bool inRange = holders.at(i)->shortNameInLoadedRange(&ownStart);
+      const int rank = ownStart ? 2 : (inRange ? 1 : 0);
+      if (rank > keepRank) {
+        keep = i;
+        keepRank = rank;
+      }
+    }
+
+    for (int i = 0; i < holders.size(); ++i) {
+      if (i == keep) {
+        continue;
+      }
+      ObjectPtr o = holders.at(i);
+      ShortNameRepair repair;
+      repair.object = o;
+      repair.oldName = o->Name();
+      o->renewShortName();
+      repairs.append(repair);
+#if NAMEDEBUG > 0
+      qDebug() << "renamed duplicate" << repair.oldName << "to" << o->Name();
+#endif
+    }
+  }
+
+  return repairs;
+}
+
+QString ObjectStore::updateReferences(const QString &text) const {
+  // innermost [...] ending in a short name, eg "[dsc:x (X12)]" or in "[=[a (X1)]*2]"
+  static const QRegularExpression rx("\\[([^\\[\\]]*) \\(([A-Z]+\\d+)\\)\\]");
+
+  QString updated;
+  qsizetype last = 0;
+  QRegularExpressionMatchIterator it = rx.globalMatch(text);
+  while (it.hasNext()) {
+    const QRegularExpressionMatch m = it.next();
+    const QString descriptiveName = m.captured(1);
+    const QString shortName = m.captured(2);
+    ObjectPtr o = retrieveObject(descriptiveName + " (" + shortName + ')');
+    if (o && o->shortName() != shortName &&
+        unescapedName(o->descriptiveName()) == unescapedName(descriptiveName)) {
+      updated += text.mid(last, m.capturedStart() - last);
+      updated += '[' + descriptiveName + " (" + o->shortName() + ")]";
+      last = m.capturedEnd();
+    }
+  }
+  if (last == 0) {
+    return text;
+  }
+  updated += text.mid(last);
+  return updated;
 }
 
 void ObjectStore::resetDataSourceDependents(QString filename) {

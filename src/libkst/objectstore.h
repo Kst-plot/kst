@@ -47,6 +47,24 @@ class KSTCORE_EXPORT ObjectStore
 
     ObjectPtr retrieveObject(const QString& name, bool enforceUnique = true) const;
 
+    /** After loading a session file, give a new short name to every object
+     ** whose short name duplicates another's.  The object that the file
+     ** claims the short name for keeps it.  Call between
+     ** NamedObject::beginSessionLoad() and endSessionLoad(), after the name
+     ** indexes have been set past the largest used.  Returns the renamed
+     ** objects, with their old Name()s. */
+    struct ShortNameRepair {
+      ObjectPtr object;
+      QString oldName;
+    };
+    QList<ShortNameRepair> repairDuplicateShortNames();
+
+    /** Update the short names in references like "[name (X12)]" in label
+     ** text, where the short name now belongs to a different object but the
+     ** descriptive name identifies one object unambiguously (see
+     ** retrieveObject).  Returns the updated text. */
+    QString updateReferences(const QString &text) const;
+
     bool isEmpty() const;
     void clear();
 
@@ -105,6 +123,12 @@ class KSTCORE_EXPORT ObjectStore
   private:
     Q_DISABLE_COPY(ObjectStore)
 
+    // If o's short name is already used, give o a new one and log a warning
+    // (outside session loads, where repairDuplicateShortNames handles
+    // duplicates).  Call with the lock held.
+    void ensureUniqueShortName(Object *o);
+    const Object *shortNameHolder(const QString &shortName, const Object *except) const;
+
     mutable KstRWLock _lock;
 
     // objects are stored in these lists
@@ -150,6 +174,7 @@ bool ObjectStore::addObject(T *o) {
   KstWriteLocker l(&this->_lock);
 
   o->_store = this;
+  ensureUniqueShortName(o);
 
   // put the object in the right place depending on its type
   if (DataSourcePtr ds = kst_cast<DataSource>(o)) {

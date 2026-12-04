@@ -21,7 +21,11 @@
 #include <primitivefactory.h>
 #include <relationfactory.h>
 #include <viewitem.h>
+#include "labelitem.h"
+#include "legenditem.h"
+#include "plotitem.h"
 #include <commandlineparser.h>
+#include "debug.h"
 #include "objectstore.h"
 #include "updatemanager.h"
 #include "updateserver.h"
@@ -45,6 +49,9 @@ Document::Document(MainWindow *window)
 
 
 Document::~Document() {
+  if (UpdateManager::self()->store() == objectStore()) {
+    UpdateManager::self()->setStore(0);
+  }
   delete _session;
   _session = 0;
 }
@@ -255,6 +262,12 @@ bool Document::open(const QString& file) {
   QDir::setCurrent(file.left(file.lastIndexOf('/')) + '/');
   _fileName = file;
 
+  // record the short name ranges the file claims, so duplicates can be repaired
+  struct SessionLoadScope {
+    SessionLoadScope() { NamedObject::beginSessionLoad(); }
+    ~SessionLoadScope() { NamedObject::endSessionLoad(); }
+  } sessionLoadScope;
+
   // If we move this into the <graphics> block then we could, if desired, open
   // .kst files that contained only data and basically "merge" that data into
   // the current session
@@ -449,13 +462,50 @@ bool Document::open(const QString& file) {
   _stringnum = max_stringnum+1;
   _matrixnum = max_matrixnum+1;
 
+  // Short names must be unique.  Old session files can reuse a short name
+  // when a data source now creates more automatic primitives than when the
+  // file was saved: the object the file names keeps it, the others get new
+  // ones, and saving writes the repaired names.
+  const QList<ObjectStore::ShortNameRepair> repairs = objectStore()->repairDuplicateShortNames();
+  foreach (const ObjectStore::ShortNameRepair &repair, repairs) {
+    Debug::self()->log(QObject::tr("Renamed %1 to %2: its short name was used twice.")
+                       .arg(repair.oldName, repair.object->Name()), Debug::Warning);
+  }
+
+  // Text that refers to objects by name (labels, plot labels, legend titles)
+  // is kept as written.  Where a short name in it now belongs to another
+  // object, but the descriptive name identifies the one meant, update it.
+  int updatedTexts = 0;
+  auto updateText = [&](const QString &text, auto setText) {
+    const QString updated = objectStore()->updateReferences(text);
+    if (updated != text) {
+      setText(updated);
+      Debug::self()->log(QObject::tr("Updated references in \"%1\" to \"%2\".").arg(text, updated), Debug::Warning);
+      ++updatedTexts;
+    }
+  };
+  foreach (LabelItem *label, ViewItem::getItems<LabelItem>(true)) {
+    updateText(label->labelText(), [label](const QString &t) { label->setLabelText(t); });
+  }
+  foreach (PlotItem *plot, ViewItem::getItems<PlotItem>(true)) {
+    const QList<PlotLabel *> plotLabels = {plot->leftLabelDetails(), plot->bottomLabelDetails(),
+                                           plot->rightLabelDetails(), plot->topLabelDetails()};
+    foreach (PlotLabel *plotLabel, plotLabels) {
+      if (plotLabel && !plotLabel->isAuto()) {
+        updateText(plotLabel->text(), [plotLabel](const QString &t) { plotLabel->setText(t); });
+      }
+    }
+  }
+  foreach (LegendItem *legend, ViewItem::getItems<LegendItem>(true)) {
+    updateText(legend->title(), [legend](const QString &t) { legend->setTitle(t); });
+  }
 
   if (_win->tabWidget()->count() > currentTab) {
     _win->tabWidget()->setCurrentIndex(currentTab);
   }
 
   UpdateManager::self()->doUpdates(true);
-  setChanged(false);
+  setChanged(!repairs.isEmpty() || updatedTexts > 0);
   // Restore current app path
   QDir::setCurrent(restorePath);
 

@@ -82,6 +82,9 @@ class KSTCORE_EXPORT DataMatrix : public Matrix, public DataPrimitive
     // save DataMatrix
     virtual void save(QXmlStreamWriter &xml);
 
+    /** the scalars and strings made from the field's metadata */
+    PrimitiveList fieldPrimitives() const;
+
     // change properties of DataMatrix
     void change(DataSourcePtr file, const QString &field,
                 int xStart, int yStart,

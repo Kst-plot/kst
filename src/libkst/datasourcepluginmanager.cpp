@@ -411,7 +411,12 @@ DataSourcePtr DataSourcePluginManager::findOrLoadSource(ObjectStore *store, cons
   if (dataSource && !dataSource->isValid()) dataSource = nullptr;
 
   if (!dataSource) {
-    dataSource = DataSourcePluginManager::loadSource(store, filename);
+    {
+      // A source loaded on demand (eg by a primitive in a session file whose
+      // <data> section lacks it) claims none of the file's short names.
+      NamedObject::UnclaimedScope unclaimed;
+      dataSource = DataSourcePluginManager::loadSource(store, filename);
+    }
     if (!updatesDisabled) {
       if (dataSource) {
         dataSource->enableUpdates();
