@@ -1,3 +1,24 @@
+kst (3.2.1) noble; urgency=medium
+
+  * New release 3.2.1: bug fixes.
+  * Keep object short names (eg X574) unique. When a data source
+    reports more automatic scalars or strings than when a session was
+    saved (eg the ssdb datasource), their numbers collided with saved
+    objects, and labels could show the wrong scalar. Duplicates are now
+    renamed on load, references in labels and legends are updated, and
+    saving writes a repaired file. Session files now also record the
+    short names of data source and field metadata primitives, in an
+    attribute that older versions ignore.
+  * Fix crashes when opening a session while updates are running, when
+    closing a session with dialogs open, and on plot markers with an
+    invalid saved mode.
+  * Points with NaN coordinates in curves drawn with lines and points
+    are skipped instead of being drawn wrongly.
+  * Frame numbers of single-value data scalars are now 64-bit, for
+    sources with very large frame counts.
+
+ -- Barth Netterfield <netterfield@astro.utoronto.ca>  Thu, 03 Dec 2026 20:09:40 -0500
+ 
 kst (3.2.0) noble; urgency=medium
 
   * New release 3.2.0.
