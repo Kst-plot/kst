@@ -107,6 +107,19 @@ void TabWidget::addView(View* view) {
 
   connect(view, SIGNAL(viewModeChanged(View::ViewMode)), this, SIGNAL(currentViewModeChanged()));
 
+  QSize targetSize;
+  if (View *existing = currentView()) {
+    targetSize = existing->size();
+  } else if (isVisible()) {
+    targetSize = size();
+  } else if (parent && parent->size().isValid()) {
+    targetSize = parent->size();
+  }
+  if (targetSize.isValid() && !targetSize.isEmpty() && view->size() != targetSize) {
+    view->resize(targetSize);
+    view->processResize(targetSize);
+  }
+
   QString label = view->objectName().isEmpty() ?
                   tr("View &%1").arg(++_cnt) :
                   view->objectName();

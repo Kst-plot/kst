@@ -137,6 +137,8 @@ MainWindow::MainWindow() :
   createToolBars();
   createStatusBar();
 
+  readSettings();
+
   _tabWidget->createView();
 
   setCentralWidget(_tabWidget);
@@ -146,7 +148,6 @@ MainWindow::MainWindow() :
   connect(PlotItemManager::self(), SIGNAL(tiedZoomRemoved()), this, SLOT(tiedZoomRemoved()));
   connect(PlotItemManager::self(), SIGNAL(allPlotsTiedZoom()), this, SLOT(allPlotsTiedZoom()));
 
-  readSettings();
   connect(UpdateManager::self(), SIGNAL(objectsUpdated(qint64)), this, SLOT(updateViewItems(qint64)));
 
   QTimer::singleShot(0, this, SLOT(performHeavyStartupActions()));
