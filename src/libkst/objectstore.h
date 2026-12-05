@@ -37,7 +37,7 @@ class ObjectNameIndex;
 class KSTCORE_EXPORT ObjectStore
 {
   public:
-    static const unsigned CurrentSessionVersion = 21000;
+    static const unsigned CurrentSessionVersion = 20100;
     static const char CurrentSessionVersionString[];
 
     static unsigned encodedSessionVersion(const QString &versionString);

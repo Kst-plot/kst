@@ -689,7 +689,7 @@ double Curve::pointDim(QRectF w) const {
 
 qreal Curve::lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr) {
   const qreal displayLimitPx = 1.0 / qMax(qreal(1.0), dpr);
-  const qreal pointWidth = linewidth > 0.0 ? linewidth : qreal(0.25);
+  const qreal pointWidth = qMax(linewidth, qreal(0.25));
   const qreal px = pointWidth * lineWidthScale;
   return px <= displayLimitPx ? qreal(0.0) : px;
 }

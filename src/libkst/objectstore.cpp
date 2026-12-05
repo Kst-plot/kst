@@ -52,7 +52,7 @@ unsigned ObjectStore::encodedSessionVersion(const QString &versionString) {
     encoded += version[0].toInt() * 10000;
   }
   if (version.size() > 1) {
-    encoded += version[1].toInt() * 1000;
+    encoded += version[1].toInt() * 100;
   }
   if (version.size() > 2) {
     encoded += version[2].toInt();

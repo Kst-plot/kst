@@ -59,7 +59,7 @@ endforeach()
 
 # Session versions and legacy line-width migration remain stable across format upgrades.
 add_executable(testsessionformat testsessionformat.cpp)
-target_link_libraries(testsessionformat PRIVATE Kst6Core Qt6::Test)
+target_link_libraries(testsessionformat PRIVATE Kst6Core Kst6Math Qt6::Test)
 set_target_properties(testsessionformat PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 add_test(NAME testsessionformat COMMAND testsessionformat)
 set_tests_properties(testsessionformat PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

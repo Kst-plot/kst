@@ -560,7 +560,7 @@ void CurveAppearance::loadWidgetDefaults() {
   setShowLines(dialogDefaults().value("curves/showLines",true).toBool());
   setShowBars(dialogDefaults().value("curves/showBars",false).toBool());
   setShowHead(dialogDefaults().value("curves/showHead",false).toBool());
-  setLineWidth(dialogDefaults().value("curves/lineWidth",0).toDouble());
+  setLineWidth(dialogDefaults().value("curves/lineWidth",0.75).toDouble());
   setPointSize(dialogDefaults().value("curves/pointSize",0).toInt());
   setLineStyle(dialogDefaults().value("curves/lineStyle",0).toInt());
   setPointType(dialogDefaults().value("curves/pointType",0).toInt());

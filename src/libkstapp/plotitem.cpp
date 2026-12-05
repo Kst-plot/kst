@@ -4261,7 +4261,7 @@ void ZoomMeanCenteredCommand::applyZoomTo(ViewItem *item, bool applyX, bool appl
 }
 
 /*
- * X axis zoom to Mean Centered, Y axis unchanged.
+ * X axis zoom unchanged, Y axis zoom to Mean Centered.
  */
 void ZoomYMeanCenteredCommand::applyZoomTo(PlotItem *item, bool applyX, bool applyY) {
   Q_UNUSED(applyX);
@@ -4587,7 +4587,7 @@ void ZoomXOutCommand::applyZoomTo(ViewItem *item, bool applyX, bool applyY) {
 /*
  * X axis zoom changed to fixed and decreased:
  *       new_xmin = xmin + (xmax - xmin)*0.1666666;
- *       new_xmax = xmax - (xmax - xmin)*0.1666666;
+ *       new_xmax = xmax - (xmax – xmin)*0.1666666;
  */
 void ZoomXInCommand::applyZoomTo(PlotItem *item, bool applyX, bool applyY) {
   Q_UNUSED(applyY);

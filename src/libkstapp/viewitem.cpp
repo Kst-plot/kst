@@ -431,7 +431,11 @@ bool ViewItem::parse(QXmlStreamReader &xml, bool &validChildTag, ObjectStore *st
       }
       av = attrs.value("width");
       if (!av.isNull()) {
-        pen.setWidthF(store->migratedLineWidth(av.toString().toDouble()));
+        qreal width = av.toString().toDouble();
+        if (store) {
+          width = store->migratedLineWidth(width);
+        }
+        pen.setWidthF(width);
       }
       av = attrs.value("miterlimit");
       if (!av.isNull()) {

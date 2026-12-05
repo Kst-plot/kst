@@ -1,3 +1,4 @@
+
 /***************************************************************************
  *                                                                         *
  *   copyright : (C) 2007 The University of Toronto                        *
@@ -547,6 +548,9 @@ void View::updateChildGeometry(const QRectF &oldSceneRect) {
 qreal View::lineWidthScaleFactor() const {
   const qreal referenceSize = ApplicationSettings::self()->referenceViewWidthCM() +
                               ApplicationSettings::self()->referenceViewHeightCM();
+  if (referenceSize <= 0.0) {
+    return 0.0;
+  }
   return (2.54 / 72.0) * qreal(width() + height()) / referenceSize;
 }
 

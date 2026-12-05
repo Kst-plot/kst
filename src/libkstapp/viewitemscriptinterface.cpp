@@ -137,11 +137,6 @@ QString StrokeTabSI::doCommand(QString x) {
     p.setJoinStyle(this_joinStyle);
     p.setCapStyle(this_capStyle);
     p.setBrush(b);
-#ifdef Q_OS_WIN32
-    if (p.isCosmetic()) {
-        p.setWidth(1);
-    }
-#endif
 
     item->storePen(p);
     return "Done";

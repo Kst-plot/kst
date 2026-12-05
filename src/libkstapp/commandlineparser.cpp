@@ -329,7 +329,7 @@ void CommandLineParser::createCurveInPlot(VectorPtr xv, VectorPtr yv, VectorPtr 
     curve->setHasPoints(_usePoints);
     curve->setHasLines(_useLines);
     curve->setHasBars(_useBargraph);
-    curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0).toDouble());
+    curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0.75).toDouble());
 
     if (ev) {
       curve->setYError(ev);
