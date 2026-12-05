@@ -1,27 +1,39 @@
-# SPDX-FileCopyrightText: 2025 Carl Schwan <carlschwan@kde.org>
-# SPDX-License-Identifier: BSD-2-Clauses
+# Kst tests. Enabled with -DKST_BUILD_TESTS=ON; run with ctest from the build directory.
+#
+# Labels select a tier:  ctest -L unit   (fast, no plugins or external files)
+#                        ctest -L ssdb   (needs the SSDB Rust binaries)
+# See devel-docs/test_plan.md for the plan behind the layout.
 
-find_package(Qt6 ${QT_MIN_VERSION} NO_MODULE COMPONENTS
-    Test
-)
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+set(CMAKE_AUTOMOC ON)
 
-ecm_add_tests(
-    testcsd.cpp
-    #testdatamatrix.cpp
-    #testdatasource.cpp
-    testeditablematrix.cpp
-    testeqparser.cpp
-    testgeneratedmatrix.cpp
-    testgeneratedvector.cpp
-    testhistogram.cpp
-    #testlabelparser.cpp
-    testmatrix.cpp
-    testobjectstore.cpp
-    #testpsd.cpp
-    testscalar.cpp
-    testvector.cpp
-    LINK_LIBRARIES
-        Kst6Core
-        Kst6Math
-        Qt::Test
-)
+# kst_add_test(<name>
+#     SOURCES <files...>        sources, relative to the calling directory (headers allowed)
+#     [LIBS <targets...>]       linked in addition to Qt6::Test
+#     [LABELS <labels...>]      ctest labels
+#     [DEFINITIONS <defs...>]   compile definitions
+#     [TIMEOUT <seconds>])
+#
+# The executable goes to <build>/bin because datasource plugins are found relative to it, and the
+# test runs with the offscreen Qt platform.
+function(kst_add_test name)
+  cmake_parse_arguments(T "" "TIMEOUT" "SOURCES;LIBS;LABELS;DEFINITIONS" ${ARGN})
+  add_executable(${name} ${T_SOURCES})
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/common)
+  target_link_libraries(${name} PRIVATE Qt6::Test ${T_LIBS})
+  if(T_DEFINITIONS)
+    target_compile_definitions(${name} PRIVATE ${T_DEFINITIONS})
+  endif()
+  set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  if(T_LABELS)
+    set_tests_properties(${name} PROPERTIES LABELS "${T_LABELS}")
+  endif()
+  if(T_TIMEOUT)
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${T_TIMEOUT})
+  endif()
+endfunction()
+
+add_subdirectory(unit)
+add_subdirectory(core)

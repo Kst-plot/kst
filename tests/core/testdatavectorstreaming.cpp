@@ -18,16 +18,10 @@
 #include "datasource.h"
 #include "datasourcepluginmanager.h"
 #include "datavector.h"
-#include "nextcolor.h"
+#include "testnextcolor.h"
 #include "objectstore.h"
 
 namespace {
-
-class TestNextColor : public Kst::NextColor {
-public:
-  QColor next() override { return Qt::black; }
-  QColor current() override { return Qt::black; }
-};
 
 // A growing source: field "n" has value f·spf + k at sample k of frame f (so the value of a
 // frame's first sample is its frame number when spf = 1), unless overridden.

@@ -79,18 +79,11 @@ include_directories(${CMAKE_BINARY_DIR})
 
 add_subdirectory(src)
 
-# Tests are not part of the Kst build system.
-# option(BUILD_TESTING "Build standalone regression tests" OFF)
-# include(CTest)
-# if(BUILD_TESTING)
-#     add_subdirectory(tests/regressions)
-# endif()
-
-# Core tests (DataVector with growing and streaming sources).
-option(KST_BUILD_TESTS "Build the core tests" OFF)
+# Tests (see tests/CMakeLists.txt and devel-docs/test_plan.md)
+option(KST_BUILD_TESTS "Build the tests" OFF)
 if(KST_BUILD_TESTS)
     enable_testing()
-    add_subdirectory(tests/core)
+    add_subdirectory(tests)
 endif()
 
 if (NOT APPLE)

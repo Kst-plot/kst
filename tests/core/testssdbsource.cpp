@@ -24,7 +24,7 @@
 #include "datasource.h"
 #include "datasourcepluginmanager.h"
 #include "datavector.h"
-#include "nextcolor.h"
+#include "testnextcolor.h"
 #include "objectstore.h"
 #include "updatemanager.h"
 
@@ -33,12 +33,6 @@
 #endif
 
 namespace {
-
-class TestNextColor : public Kst::NextColor {
-public:
-  QColor next() override { return Qt::black; }
-  QColor current() override { return Qt::black; }
-};
 
 quint16 freePort() {
   QTcpServer s;

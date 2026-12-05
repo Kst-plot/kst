@@ -22,7 +22,7 @@
 
 #include "builtinprimitives.h"
 #include "datasourcepluginmanager.h"
-#include "nextcolor.h"
+#include "testnextcolor.h"
 #include "vscalar.h"
 #include "namedobject.h"
 #include "objectstore.h"
@@ -32,15 +32,6 @@
 #include "vector.h"
 
 using namespace Kst;
-
-namespace {
-// data sources take a color; the application normally provides these
-class TestNextColor : public NextColor {
-public:
-  QColor next() override { return Qt::black; }
-  QColor current() override { return Qt::black; }
-};
-}
 
 class TestShortNames : public QObject {
   Q_OBJECT
