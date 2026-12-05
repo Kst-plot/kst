@@ -38,6 +38,10 @@ namespace Kst {
 
 const char ObjectStore::CurrentSessionVersionString[] = "2.1.0";
 
+// Before session format 2.1.0, line widths were rough pixels, and anything
+// below 1 drew as 1 pixel.  From 2.1.0 they are points on the reference page.
+// 0.75 pt was chosen by eye to match the old 1-pixel look, so old widths
+// below 1 become 0.75 and the rest scale by 0.75.
 qreal ObjectStore::migratedLineWidth(qreal width, unsigned sessionVersion) {
   if (sessionVersion >= CurrentSessionVersion) {
     return width;
