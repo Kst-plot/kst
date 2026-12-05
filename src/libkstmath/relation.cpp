@@ -24,6 +24,7 @@
 #include "objectstore.h"
 
 #include <QPaintDevice>
+#include <QPaintEngine>
 #include <QPainter>
 #include <QXmlStreamWriter>
 
@@ -59,6 +60,7 @@ void Relation::commonConstructor() {
   _contextDetails.xLogBase = 0.0;
   _contextDetails.devicePixelRatio = 1.0;
   _contextDetails.lineWidthScale = 0.0;
+  _contextDetails.rasterDevice = true;
   _contextDetails.yLogBase = 0.0;
   _contextDetails.penWidth = 0;
 
@@ -90,10 +92,48 @@ void Relation::paint(const CurveRenderContext& context) {
 }
 
 
+bool Relation::isRasterDevice(const QPaintDevice *device) {
+  if (!device) {
+    return true;
+  }
+  switch (device->devType()) {
+    case QInternal::Widget:
+    case QInternal::Pixmap:
+    case QInternal::Image:
+    case QInternal::OpenGL:
+    case QInternal::FramebufferObject:
+    case QInternal::PaintBuffer:
+    case QInternal::CustomRaster:
+      return true;
+    case QInternal::Printer:
+    case QInternal::Picture:
+      return false;
+    default:
+      break;
+  }
+  // Devices that report no specific type, such as QSvgGenerator.
+  const QPaintEngine *engine = device->paintEngine();
+  if (!engine) {
+    return true;
+  }
+  switch (engine->type()) {
+    case QPaintEngine::Pdf:
+    case QPaintEngine::SVG:
+    case QPaintEngine::Picture:
+    case QPaintEngine::MacPrinter:
+    case QPaintEngine::Windows:
+      return false;
+    default:
+      return true;
+  }
+}
+
+
 bool Relation::redrawRequired(const CurveRenderContext& context) {
   qreal dpr = (context.painter && context.painter->device())
                   ? qMax(qreal(1.0), context.painter->device()->devicePixelRatioF())
                   : qreal(1.0);
+  const bool raster = isRasterDevice(context.painter ? context.painter->device() : nullptr);
   if ((_contextDetails.Lx == context.Lx) &&
       (_contextDetails.Hx == context.Hx) &&  
       (_contextDetails.Ly == context.Ly) &&  
@@ -110,6 +150,7 @@ bool Relation::redrawRequired(const CurveRenderContext& context) {
       (_contextDetails.yLogBase == context.yLogBase) &&  
       (_contextDetails.penWidth == context.penWidth) &&
       qFuzzyCompare(_contextDetails.lineWidthScale, context.lineWidthScale) &&
+      (_contextDetails.rasterDevice == raster) &&
       qFuzzyCompare(_contextDetails.devicePixelRatio, dpr) ) {
     return false;
   } else {
@@ -129,6 +170,7 @@ bool Relation::redrawRequired(const CurveRenderContext& context) {
     _contextDetails.yLogBase = context.yLogBase;
     _contextDetails.penWidth = context.penWidth;
     _contextDetails.lineWidthScale = context.lineWidthScale;
+    _contextDetails.rasterDevice = raster;
     _contextDetails.devicePixelRatio = dpr;
     _contextDetails.penWidth = context.penWidth;
     return true;

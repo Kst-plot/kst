@@ -543,8 +543,7 @@ void View::updateChildGeometry(const QRectF &oldSceneRect) {
   }
 }
 
-// returns the size of a font, rescaled by the size of the paint device
-// relative to the reference window size.
+// logical pixels per reference-page point, for the view's current size.
 qreal View::lineWidthScaleFactor() const {
   const qreal referenceSize = ApplicationSettings::self()->referenceViewWidthCM() +
                               ApplicationSettings::self()->referenceViewHeightCM();
@@ -555,9 +554,12 @@ qreal View::lineWidthScaleFactor() const {
 }
 
 qreal View::scaledLineWidth(qreal pointWidth, const QPaintDevice &p) const {
-  return Curve::lineDim(lineWidthScaleFactor(), pointWidth, p.devicePixelRatioF());
+  return Curve::lineDim(lineWidthScaleFactor(), pointWidth, p.devicePixelRatioF(),
+                        Relation::isRasterDevice(&p));
 }
 
+// returns the size of a font, rescaled by the size of the paint device
+// relative to the reference window size.
 qreal View::scaledFontSize(qreal pointSize, const QPaintDevice &p) const {
   qreal fontSize;
 

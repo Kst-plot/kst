@@ -30,6 +30,7 @@
  *@author C. Barth Netterfield
  */
 
+class QPaintDevice;
 class QXmlStreamWriter;
 
 namespace Kst {
@@ -72,6 +73,7 @@ class CurveRenderContext {
     int penWidth;
     qreal devicePixelRatio;
     qreal lineWidthScale;
+    bool rasterDevice;
   };
 
 class ObjectStore;
@@ -124,6 +126,10 @@ class KSTMATH_EXPORT Relation : public Object {
 
     // render this curve
     void paint(const CurveRenderContext& context);
+
+    // true for pixel devices (screen, pixmap, image); false for vector and
+    // printer devices (PDF, EPS, SVG, QPicture, printers).
+    static bool isRasterDevice(const QPaintDevice *device);
 
     virtual void paintObjects(const CurveRenderContext& context) = 0;
     virtual void updatePaintObjects(const CurveRenderContext& context) = 0;

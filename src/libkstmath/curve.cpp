@@ -687,10 +687,19 @@ double Curve::pointDim(QRectF w) const {
 }
 
 
-qreal Curve::lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr) {
-  const qreal displayLimitPx = 1.0 / qMax(qreal(1.0), dpr);
+// Convert a line width in reference-page points to a QPen width in logical
+// pixels.  Widths below 0.25 pt are raised to 0.25 pt.  On raster devices a
+// result of one physical pixel or less becomes a cosmetic pen (width 0), so
+// thin lines never vanish between pixels.  Vector and printer devices always
+// get the real width: there a cosmetic pen means the device's thinnest line,
+// which can be nearly invisible on paper.
+qreal Curve::lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr, bool rasterDevice) {
   const qreal pointWidth = qMax(linewidth, qreal(0.25));
   const qreal px = pointWidth * lineWidthScale;
+  if (!rasterDevice) {
+    return px;
+  }
+  const qreal displayLimitPx = 1.0 / qMax(qreal(1.0), dpr);
   return px <= displayLimitPx ? qreal(0.0) : px;
 }
 
@@ -797,7 +806,8 @@ void Curve::updatePaintObjects(const CurveRenderContext& context) {
 #endif
 
   _width = lineDim(context.lineWidthScale, lineWidth(),
-                   context.painter->device()->devicePixelRatioF());
+                   context.painter->device()->devicePixelRatioF(),
+                   isRasterDevice(context.painter->device()));
 
   //qDebug() << context.painter->device()->width() << context.painter->device()->logicalDpiX() <<
   //            context.painter->device()->width()/context.painter->device()->logicalDpiX();
@@ -1615,7 +1625,8 @@ void Curve::paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthSca
   QRect bound(QPoint(0,0),size);
 
   const qreal width = lineWidthScale > 0.0
-      ? lineDim(lineWidthScale, lineWidth(), p->device()->devicePixelRatioF())
+      ? lineDim(lineWidthScale, lineWidth(), p->device()->devicePixelRatioF(),
+                isRasterDevice(p->device()))
       : lineWidth();
 
   p->save();

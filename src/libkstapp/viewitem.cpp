@@ -90,6 +90,9 @@ ViewItem::ViewItem(View *parentView) :
     _dpi(71.0)
 {
   _initializeShortName();
+  // Line widths are in reference-page points: start at 0.75 pt, the width an
+  // old session's default 1-pixel pen is converted to on load.
+  _storedPen.setWidthF(0.75);
   setZValue(DRAWING_ZORDER);
   setAcceptHoverEvents(true);
   setFlags(ItemIsMovable | ItemIsSelectable | ItemIsFocusable);

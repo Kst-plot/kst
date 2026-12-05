@@ -114,7 +114,8 @@ class KSTMATH_EXPORT Curve: public Relation
     virtual void setHeadType(int in_HeadType);
 
     virtual double lineWidth()  const { return LineWidth; }
-    static qreal lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr = 1.0);
+    static qreal lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr = 1.0,
+                         bool rasterDevice = true);
     virtual int lineStyle()     const { return LineStyle; }
     virtual int pointDensity()  const { return PointDensity; }
     virtual int pointType()  const { return PointType; }
