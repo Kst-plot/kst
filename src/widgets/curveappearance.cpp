@@ -51,7 +51,7 @@ CurveAppearance::CurveAppearance(QWidget *parent)
   connect(_comboPointSymbol, SIGNAL(currentIndexChanged(int)), this, SLOT(drawSampleLine()));
   connect(_comboLineStyle, SIGNAL(currentIndexChanged(int)), this, SLOT(drawSampleLine()));
   connect(_comboHeadSymbol, SIGNAL(currentIndexChanged(int)), this, SLOT(drawSampleLine()));
-  connect(_spinBoxLineWidth, SIGNAL(valueChanged(int)), this, SLOT(drawSampleLine()));
+  connect(_spinBoxLineWidth, SIGNAL(valueChanged(double)), this, SLOT(drawSampleLine()));
   connect(_spinBoxPointSize, SIGNAL(valueChanged(double)), this, SLOT(drawSampleLine()));
   connect(_showBars, SIGNAL(clicked()), this, SLOT(drawSampleLine()));
 
@@ -65,7 +65,7 @@ CurveAppearance::CurveAppearance(QWidget *parent)
   connect(_comboPointSymbol, SIGNAL(currentIndexChanged(int)), this, SIGNAL(modified()));
   connect(_comboHeadSymbol, SIGNAL(currentIndexChanged(int)), this, SIGNAL(modified()));
   connect(_comboLineStyle, SIGNAL(currentIndexChanged(int)), this, SIGNAL(modified()));
-  connect(_spinBoxLineWidth, SIGNAL(valueChanged(int)), this, SIGNAL(modified()));
+  connect(_spinBoxLineWidth, SIGNAL(valueChanged(double)), this, SIGNAL(modified()));
   connect(_spinBoxPointSize, SIGNAL(valueChanged(double)), this, SIGNAL(modified()));
   connect(_showBars, SIGNAL(clicked()), this, SIGNAL(modified()));
 
@@ -366,9 +366,9 @@ void CurveAppearance::setPointDensity(int pointDensity) {
 }
 
 
-int CurveAppearance::lineWidth() const {
+double CurveAppearance::lineWidth() const {
   if (_spinBoxLineWidth->text() == " ") {
-    return 0;
+    return 0.0;
   } else {
     return _spinBoxLineWidth->value();
   }
@@ -380,7 +380,7 @@ bool CurveAppearance::lineWidthDirty() const {
 }
 
 
-void CurveAppearance::setLineWidth(const int lineWidth) {
+void CurveAppearance::setLineWidth(const double lineWidth) {
   _spinBoxLineWidth->setValue(lineWidth);
   enableSettings();
   drawSampleLine();
@@ -485,7 +485,9 @@ void CurveAppearance::drawSampleLine() {
 
   QPainter p(&pix);
 
-  int line_width = lineWidth()*fontMetrics().lineSpacing()/18;
+  qreal line_width = lineWidth() <= 0.0
+      ? 0.0
+      : lineWidth() * fontMetrics().lineSpacing() / 18.0;
 
   QPen pen(color(),line_width,LineStyle[lineStyle()]);
 
@@ -504,16 +506,6 @@ void CurveAppearance::drawSampleLine() {
     p.drawRect(rectBar);
   }
 
-#ifdef Q_OS_WIN32
-  // Note:  This modification was made in response to an apparent bug in Qt 4.4.0 in which any
-  // painting done with a cosmetic pen resulted in a crash.
-
-  // When this is no longer required similar code should also be removed in ViewItemDialog.cpp and
-  // curve.cpp - setLineWidth().
-  if (pen.isCosmetic()) {
-    pen.setWidth(1);
-  }
-#endif
   p.setPen(pen);
   if (showLines()) {
     if (showHead()) {
@@ -568,7 +560,7 @@ void CurveAppearance::loadWidgetDefaults() {
   setShowLines(dialogDefaults().value("curves/showLines",true).toBool());
   setShowBars(dialogDefaults().value("curves/showBars",false).toBool());
   setShowHead(dialogDefaults().value("curves/showHead",false).toBool());
-  setLineWidth(dialogDefaults().value("curves/lineWidth",0).toInt());
+  setLineWidth(dialogDefaults().value("curves/lineWidth",0).toDouble());
   setPointSize(dialogDefaults().value("curves/pointSize",0).toInt());
   setLineStyle(dialogDefaults().value("curves/lineStyle",0).toInt());
   setPointType(dialogDefaults().value("curves/pointType",0).toInt());

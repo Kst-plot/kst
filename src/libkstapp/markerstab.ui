@@ -209,7 +209,17 @@
        </widget>
       </item>
       <item row="0" column="5">
-       <widget class="QDoubleSpinBox" name="_markerLineWidth"/>
+       <widget class="QDoubleSpinBox" name="_markerLineWidth">
+        <property name="minimum">
+         <double>0.000000000000000</double>
+        </property>
+        <property name="decimals">
+         <number>2</number>
+        </property>
+        <property name="singleStep">
+         <double>0.500000000000000</double>
+        </property>
+       </widget>
       </item>
      </layout>
     </widget>

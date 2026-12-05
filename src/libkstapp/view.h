@@ -73,6 +73,8 @@ class View : public QGraphicsView
     void setShowGrid(bool showGrid);
 
     qreal scaledFontSize(qreal pointSize, const QPaintDevice &p) const;
+    qreal lineWidthScaleFactor() const;
+    qreal scaledLineWidth(qreal pointWidth, const QPaintDevice &p) const;
 
     QSizeF gridSpacing() const { return _gridSpacing; }
     void setGridSpacing(const QSizeF &gridSpacing);

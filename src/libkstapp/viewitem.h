@@ -34,6 +34,7 @@
 namespace Kst {
 
 class DialogPage;
+class ObjectStore;
 class ViewGridLayout;
 class ViewItem;
 class ViewItemDialog;
@@ -78,7 +79,7 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
     virtual ~ViewItem();
 
     virtual void save(QXmlStreamWriter &xml);
-    bool parse(QXmlStreamReader &xml, bool &validChildTag);
+    bool parse(QXmlStreamReader &xml, bool &validChildTag, ObjectStore *store);
     enum { Type = UserType + 1 };
     int type() const { return Type; }
 

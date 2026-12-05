@@ -582,13 +582,8 @@ void Curve::setHasBars(bool in_HasBars) {
 }
 
 
-void Curve::setLineWidth(int in_LineWidth) {
-#ifdef Q_OS_WIN32
-  if (in_LineWidth == 0) {
-    in_LineWidth = 1;
-  }
-#endif
-  LineWidth = in_LineWidth;
+void Curve::setLineWidth(double in_LineWidth) {
+  LineWidth = qMax(0.0, in_LineWidth);
 }
 
 
@@ -686,22 +681,17 @@ RelationPtr Curve::makeDuplicate() const {
   return RelationPtr(curve);
 }
 
-// FIXME: magic numbers (1/4000 and 1/2000) should be based on the reference plot size,
-// and not just pulled out of the air by what looks ~good.
-// They are currently "about right" for printing to US Letter.
+// FIXME: the magic number (1/4000) should be based on the reference plot size.
 double Curve::pointDim(QRectF w) const {
   return qMax(double(1.01), PointSize * ((w.width() + w.height()) * (1.0 / 4000.0)));
 }
 
 
-double Curve::lineDim(const QRectF &R, double linewidth) {
-  qreal lw = qMax(qreal(1.01), qreal(linewidth)*(R.width()+R.height())*qreal(1.0/2000.0));
-  // if you ask for a thicker line, make sure it is at least 2 px wide
-  if (linewidth>1.9) {
-    lw = qMax(qreal(2.0),lw);
-  }
-
-  return (int(lw+0.5));
+qreal Curve::lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr) {
+  const qreal displayLimitPx = 1.0 / qMax(qreal(1.0), dpr);
+  const qreal pointWidth = linewidth > 0.0 ? linewidth : qreal(0.25);
+  const qreal px = pointWidth * lineWidthScale;
+  return px <= displayLimitPx ? qreal(0.0) : px;
 }
 
 void tmpPolyLine(const QPolygonF& poly, QPainter *p) {
@@ -806,7 +796,8 @@ void Curve::updatePaintObjects(const CurveRenderContext& context) {
   int numberOfBarsDrawn = 0;
 #endif
 
-  _width = lineDim(context.painter->window(), lineWidth());
+  _width = lineDim(context.lineWidthScale, lineWidth(),
+                   context.painter->device()->devicePixelRatioF());
 
   //qDebug() << context.painter->device()->width() << context.painter->device()->logicalDpiX() <<
   //            context.painter->device()->width()/context.painter->device()->logicalDpiX();
@@ -1620,17 +1611,13 @@ QSize Curve::legendSymbolSize(QPainter *p) {
 }
 
 
-void Curve::paintLegendSymbol(QPainter *p, const QSize &size) {
+void Curve::paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthScale) {
   QRect bound(QPoint(0,0),size);
 
-  int width;
-  
-  if (lineWidth() == 0) {
-    width = 1;
-  } else {  
-    width = lineWidth();
-  }
-  
+  const qreal width = lineWidthScale > 0.0
+      ? lineDim(lineWidthScale, lineWidth(), p->device()->devicePixelRatioF())
+      : lineWidth();
+
   p->save();
   if (hasLines()) {
     // draw a line from left to right centered vertically

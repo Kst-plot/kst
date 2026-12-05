@@ -126,7 +126,7 @@ bool PlotMarkers::configureFromXml(QXmlStreamReader &xml, ObjectStore *store) {
   }
   av = attrs.value("linewidth");
   if (!av.isNull()) {
-    _lineWidth = QVariant(av.toString()).toDouble();
+    _lineWidth = store->migratedLineWidth(QVariant(av.toString()).toDouble());
   }
   av = attrs.value("curvemode");
   if (!av.isNull()) {

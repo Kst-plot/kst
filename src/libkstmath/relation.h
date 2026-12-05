@@ -43,7 +43,8 @@ class CurveRenderContext {
                               x_max(0.0), y_max(0.0), x_min(0.0), y_min(0.0),
                               XMin(0.0), YMin(0.0), XMax(0.0), YMax(0.0),
                               xLog(false), yLog(false), xLogBase(0.0),
-                              yLogBase(0.0), penWidth(0), antialias(false)
+                              yLogBase(0.0), penWidth(0), antialias(false),
+                              lineWidthScale(0.0)
     {}
 
     QPainter* painter;
@@ -58,6 +59,7 @@ class CurveRenderContext {
     QColor backgroundColor; // plot background color
     int penWidth;
     bool antialias;
+    qreal lineWidthScale;
 };
 
   struct CurveContextDetails {
@@ -69,6 +71,7 @@ class CurveRenderContext {
     double xLogBase, yLogBase;
     int penWidth;
     qreal devicePixelRatio;
+    qreal lineWidthScale;
   };
 
 class ObjectStore;
@@ -127,7 +130,7 @@ class KSTMATH_EXPORT Relation : public Object {
 
     // render the legend symbol for this curve
     virtual QSize legendSymbolSize(QPainter *p) = 0;
-    virtual void paintLegendSymbol(QPainter *p, const QSize &size) = 0;
+    virtual void paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthScale = 0.0) = 0;
     virtual bool symbolLabelOnTop() = 0;
 
     //virtual SharedPtr<Relation> makeDuplicate(QMap< SharedPtr<Relation>, SharedPtr<Relation> > &duplicatedRelations) = 0;

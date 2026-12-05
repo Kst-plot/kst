@@ -228,7 +228,7 @@ bool PlotRenderItem::configureFromXml(QXmlStreamReader &xml, ObjectStore *store)
      }
      setReferencePoint(QPointF(x, y));
     } else if (xml.isStartElement()) {
-      if (!parse(xml, validTag) && validTag) {
+      if (!parse(xml, validTag, store) && validTag) {
         GraphicsFactory::parse(xml, store, view(), this);
       }
     } else if (xml.isEndElement()) {

@@ -792,7 +792,8 @@ QSize Image::legendSymbolSize(QPainter *p) {
 }
 
 
-void Image::paintLegendSymbol(QPainter *p, const QSize &size) {
+void Image::paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthScale) {
+  Q_UNUSED(lineWidthScale)
   QRect bound(QPoint(0,0),size);
 
   if (hasColorMap() && (_pal.colorCount()>0)) {

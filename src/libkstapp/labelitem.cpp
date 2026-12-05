@@ -379,7 +379,7 @@ ViewItem* LabelItemFactory::generateGraphics(QXmlStreamReader& xml, ObjectStore 
         }
       } else {
         Q_ASSERT(rc);
-        if (!rc->parse(xml, validTag) && validTag) {
+        if (!rc->parse(xml, validTag, store) && validTag) {
           ViewItem *i = GraphicsFactory::parse(xml, store, view, rc);
           if (!i) {
           }

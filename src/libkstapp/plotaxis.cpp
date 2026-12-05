@@ -12,6 +12,7 @@
 
 #include "plotaxis.h"
 
+#include "objectstore.h"
 #include "math_kst.h"
 #include "dialogdefaults.h"
 
@@ -915,7 +916,7 @@ void PlotAxis::updateInterpretTicks(MajorTickMode tickMode) {
   QString tick_label;
   first_tick = base+i0*tickspacing;
   for (int i_tick = i0; base + i_tick*tickspacing<=max; i_tick++) {
-    tick = base+i_tick*tickspacing;
+    tick = base + i_tick*tickspacing;
     ticks << tick;
     tick_label = '[' + QString::number(i_tick*tickspacing_u, 'g', FULL_PRECISION-2) + ']';
     labels.insert(tick, tick_label);
@@ -1354,11 +1355,11 @@ bool PlotAxis::configureFromXml(QXmlStreamReader &xml, ObjectStore *store) {
   }
   av = attrs.value("drawmajorgridlinewidth");
   if (!av.isNull()) {
-    setAxisMajorGridLineWidth((qreal)QVariant(av.toString()).toDouble());
+    setAxisMajorGridLineWidth(store->migratedLineWidth((qreal)QVariant(av.toString()).toDouble()));
   }
   av = attrs.value("drawminorgridlinewidth");
   if (!av.isNull()) {
-    setAxisMinorGridLineWidth((qreal)QVariant(av.toString()).toDouble());
+    setAxisMinorGridLineWidth(store->migratedLineWidth((qreal)QVariant(av.toString()).toDouble()));
   }
   av = attrs.value("significantdigits");
   if (!av.isNull()) {

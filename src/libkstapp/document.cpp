@@ -138,11 +138,7 @@ bool Document::save(const QString& to) {
   xml.setAutoFormatting(true);
   xml.writeStartDocument();
   xml.writeStartElement("kst");
-  if (objectStore()->sessionVersion >=9999999) {
-    xml.writeAttribute("version", "2.0.9");
-  } else {
-    xml.writeAttribute("version", objectStore()->sessionVersionString);
-  }
+  xml.writeAttribute("version", ObjectStore::CurrentSessionVersionString);
   if (_win->scriptServerNameSet()) {
     QString server_name = _win->scriptServerName();
     QString user_name = "--"+kstApp->userName();
@@ -204,6 +200,9 @@ bool Document::save(const QString& to) {
   xml.writeEndElement();
 
   xml.writeEndDocument();
+
+  objectStore()->sessionVersion = ObjectStore::CurrentSessionVersion;
+  objectStore()->sessionVersionString = ObjectStore::CurrentSessionVersionString;
 
   setChanged(false);
   _isOpen = true; // Set _isOpen when saving into a new file so that kst does not ask for the filename again
@@ -289,11 +288,7 @@ bool Document::open(const QString& file) {
       if (n == "kst") {
         QXmlStreamAttributes attrs = xml.attributes();
         objectStore()->sessionVersionString = attrs.value("version").toString();
-        QStringList version = objectStore()->sessionVersionString.split('.');
-        objectStore()->sessionVersion = version[0].toInt() * 10000 + version[1].toInt();
-        if (version.size()>2) {
-          objectStore()->sessionVersion += version[2].toInt();
-        }
+        objectStore()->sessionVersion = ObjectStore::encodedSessionVersion(objectStore()->sessionVersionString);
         QString server_name = attrs.value("scriptServerName").toString();
         if (attrs.value("scriptServerNameHasUserName").toString() == "true") {
           server_name += "--"  + kstApp->userName();
@@ -302,8 +297,6 @@ bool Document::open(const QString& file) {
         if (!server_name.isEmpty()) {
           _win->setScriptServerName(server_name);
         }
-
-        //qDebug() << "version" << version << objectStore()->sessionVersion;
       } else if (n == "data") {
         if (state != Unknown) {
           malformed();

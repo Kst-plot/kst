@@ -286,15 +286,24 @@
        </widget>
       </item>
       <item row="2" column="6">
-       <widget class="QSpinBox" name="_spinBoxLineWidth">
+       <widget class="QDoubleSpinBox" name="_spinBoxLineWidth">
         <property name="toolTip">
          <string>Line Width</string>
         </property>
         <property name="whatsThis">
          <string>If &quot;Show Lines&quot; is checked, the selected line width.</string>
         </property>
+        <property name="minimum">
+         <double>0.000000000000000</double>
+        </property>
         <property name="maximum">
-         <number>50</number>
+         <double>50.000000000000000</double>
+        </property>
+        <property name="decimals">
+         <number>2</number>
+        </property>
+        <property name="singleStep">
+         <double>0.500000000000000</double>
         </property>
        </widget>
       </item>

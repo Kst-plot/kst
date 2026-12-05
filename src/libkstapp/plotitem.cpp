@@ -1452,7 +1452,7 @@ void PlotItem::paintMajorGridLines(QPainter *painter) {
   if (xAxis()->drawAxisMajorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_xAxis->axisMajorGridLineColor()),
-                         Curve::lineDim(painter->window(),_xAxis->axisMajorGridLineWidth()),
+                         view()->scaledLineWidth(_xAxis->axisMajorGridLineWidth(), *painter->device()),
                          _xAxis->axisMajorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_xMajorGridLines);
@@ -1462,7 +1462,7 @@ void PlotItem::paintMajorGridLines(QPainter *painter) {
   if (yAxis()->drawAxisMajorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_yAxis->axisMajorGridLineColor()),
-                         Curve::lineDim(painter->window(),_yAxis->axisMajorGridLineWidth()),
+                         view()->scaledLineWidth(_yAxis->axisMajorGridLineWidth(), *painter->device()),
                          _yAxis->axisMajorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_yMajorGridLines);
@@ -1475,7 +1475,7 @@ void PlotItem::paintMinorGridLines(QPainter *painter) {
   if (xAxis()->drawAxisMinorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_xAxis->axisMinorGridLineColor()),
-                         Curve::lineDim(painter->window(),_xAxis->axisMinorGridLineWidth()),
+                         view()->scaledLineWidth(_xAxis->axisMinorGridLineWidth(), *painter->device()),
                          _xAxis->axisMinorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_xMinorGridLines);
@@ -1485,7 +1485,7 @@ void PlotItem::paintMinorGridLines(QPainter *painter) {
   if (yAxis()->drawAxisMinorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_yAxis->axisMinorGridLineColor()),
-                         Curve::lineDim(painter->window(),_yAxis->axisMinorGridLineWidth()),
+                         view()->scaledLineWidth(_yAxis->axisMinorGridLineWidth(), *painter->device()),
                          _yAxis->axisMinorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_yMinorGridLines);
@@ -1707,7 +1707,7 @@ void PlotItem::paintPlotMarkers(QPainter *painter) {
   if (!_xPlotMarkerLines.isEmpty()) {
     painter->save();
     painter->setPen(QPen(QBrush(_xAxis->axisPlotMarkers().lineColor()),
-                         Curve::lineDim(painter->window(),_xAxis->axisPlotMarkers().lineWidth()),
+                         view()->scaledLineWidth(_xAxis->axisPlotMarkers().lineWidth(), *painter->device()),
                          _xAxis->axisPlotMarkers().lineStyle()));
     painter->drawLines(_xPlotMarkerLines);
     painter->restore();
@@ -1715,7 +1715,7 @@ void PlotItem::paintPlotMarkers(QPainter *painter) {
   if (!_yPlotMarkerLines.isEmpty()) {
     painter->save();
     painter->setPen(QPen(QBrush(_yAxis->axisPlotMarkers().lineColor()),
-                         Curve::lineDim(painter->window(),_yAxis->axisPlotMarkers().lineWidth()),
+                         view()->scaledLineWidth(_yAxis->axisPlotMarkers().lineWidth(), *painter->device()),
                          _yAxis->axisPlotMarkers().lineStyle()));
     painter->drawLines(_yPlotMarkerLines);
     painter->restore();
@@ -4000,7 +4000,7 @@ ViewItem* PlotItemFactory::generateGraphics(QXmlStreamReader& xml, ObjectStore *
         validTag = rc->legend()->configureFromXml(xml, store);
       } else {
         Q_ASSERT(rc);
-        if (!rc->parse(xml, validTag) && validTag) {
+        if (!rc->parse(xml, validTag, store) && validTag) {
           ViewItem *i = GraphicsFactory::parse(xml, store, view, rc);
           if (!i) {
           }
@@ -4261,7 +4261,7 @@ void ZoomMeanCenteredCommand::applyZoomTo(ViewItem *item, bool applyX, bool appl
 }
 
 /*
- * X axis zoom unchanged, Y axis zoom to Mean Centered.
+ * X axis zoom to Mean Centered, Y axis unchanged.
  */
 void ZoomYMeanCenteredCommand::applyZoomTo(PlotItem *item, bool applyX, bool applyY) {
   Q_UNUSED(applyX);
@@ -4587,7 +4587,7 @@ void ZoomXOutCommand::applyZoomTo(ViewItem *item, bool applyX, bool applyY) {
 /*
  * X axis zoom changed to fixed and decreased:
  *       new_xmin = xmin + (xmax - xmin)*0.1666666;
- *       new_xmax = xmax - (xmax – xmin)*0.1666666;
+ *       new_xmax = xmax - (xmax - xmin)*0.1666666;
  */
 void ZoomXInCommand::applyZoomTo(PlotItem *item, bool applyX, bool applyY) {
   Q_UNUSED(applyY);

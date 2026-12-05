@@ -297,10 +297,10 @@ QString CurveSI::setHasHead(QString& command) {
 
 QString CurveSI::setLineWidth(QString& command) {
   QString parameter = getArg(command);
-  int x = parameter.toInt();
+  double x = parameter.toDouble();
 
-  if (x<0) x = 0;
-  if (x>100) x = 100;
+  if (x<0.0) x = 0.0;
+  if (x>100.0) x = 100.0;
 
   curve->setLineWidth(x);
   return "Done";

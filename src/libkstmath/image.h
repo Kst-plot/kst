@@ -115,7 +115,7 @@ class KSTMATH_EXPORT Image : public Relation {
 
     // see KstRelation::paintLegendSymbol
     virtual QSize legendSymbolSize(QPainter *p);
-    virtual void paintLegendSymbol(QPainter *p, const QSize &size);
+    virtual void paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthScale = 0.0);
     virtual bool symbolLabelOnTop() {return true;}
 
     virtual QString descriptionTip() const;

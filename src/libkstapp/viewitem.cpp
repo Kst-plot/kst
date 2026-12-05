@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "viewitem.h"
+#include "objectstore.h"
 #include "applicationsettings.h"
 #include "viewitemdialog.h"
 #include "viewgridlayout.h"
@@ -359,7 +360,7 @@ void ViewItem::applyDataLockedDimensions() {
   }
 }
 
-bool ViewItem::parse(QXmlStreamReader &xml, bool &validChildTag) {
+bool ViewItem::parse(QXmlStreamReader &xml, bool &validChildTag, ObjectStore *store) {
   bool knownTag = false;
   QString expectedTag;
   if (xml.isStartElement()) {
@@ -430,7 +431,7 @@ bool ViewItem::parse(QXmlStreamReader &xml, bool &validChildTag) {
       }
       av = attrs.value("width");
       if (!av.isNull()) {
-        pen.setWidthF(av.toString().toDouble());
+        pen.setWidthF(store->migratedLineWidth(av.toString().toDouble()));
       }
       av = attrs.value("miterlimit");
       if (!av.isNull()) {
@@ -954,7 +955,7 @@ void ViewItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
   _dpi = painter->device()->logicalDpiX();
 
   QPen rescaled_pen(_storedPen);
-  rescaled_pen.setWidthF(Curve::lineDim(painter->window(),rescaled_pen.widthF()));
+  rescaled_pen.setWidthF(view()->scaledLineWidth(rescaled_pen.widthF(), *painter->device()));
   setPen(rescaled_pen);
 
   painter->save();

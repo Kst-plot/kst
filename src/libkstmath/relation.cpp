@@ -58,6 +58,7 @@ void Relation::commonConstructor() {
   _contextDetails.yLog = false;
   _contextDetails.xLogBase = 0.0;
   _contextDetails.devicePixelRatio = 1.0;
+  _contextDetails.lineWidthScale = 0.0;
   _contextDetails.yLogBase = 0.0;
   _contextDetails.penWidth = 0;
 
@@ -108,6 +109,7 @@ bool Relation::redrawRequired(const CurveRenderContext& context) {
       (_contextDetails.xLogBase == context.xLogBase) &&  
       (_contextDetails.yLogBase == context.yLogBase) &&  
       (_contextDetails.penWidth == context.penWidth) &&
+      qFuzzyCompare(_contextDetails.lineWidthScale, context.lineWidthScale) &&
       qFuzzyCompare(_contextDetails.devicePixelRatio, dpr) ) {
     return false;
   } else {
@@ -126,6 +128,7 @@ bool Relation::redrawRequired(const CurveRenderContext& context) {
     _contextDetails.xLogBase = context.xLogBase;
     _contextDetails.yLogBase = context.yLogBase;
     _contextDetails.penWidth = context.penWidth;
+    _contextDetails.lineWidthScale = context.lineWidthScale;
     _contextDetails.devicePixelRatio = dpr;
     _contextDetails.penWidth = context.penWidth;
     return true;

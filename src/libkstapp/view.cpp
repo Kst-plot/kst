@@ -1,4 +1,3 @@
-
 /***************************************************************************
  *                                                                         *
  *   copyright : (C) 2007 The University of Toronto                        *
@@ -26,6 +25,7 @@
 #include "plotaxis.h"
 #include "dialogdefaults.h"
 #include "datacollection.h"
+#include "curve.h"
 
 #include <math.h>
 
@@ -544,6 +544,16 @@ void View::updateChildGeometry(const QRectF &oldSceneRect) {
 
 // returns the size of a font, rescaled by the size of the paint device
 // relative to the reference window size.
+qreal View::lineWidthScaleFactor() const {
+  const qreal referenceSize = ApplicationSettings::self()->referenceViewWidthCM() +
+                              ApplicationSettings::self()->referenceViewHeightCM();
+  return (2.54 / 72.0) * qreal(width() + height()) / referenceSize;
+}
+
+qreal View::scaledLineWidth(qreal pointWidth, const QPaintDevice &p) const {
+  return Curve::lineDim(lineWidthScaleFactor(), pointWidth, p.devicePixelRatioF());
+}
+
 qreal View::scaledFontSize(qreal pointSize, const QPaintDevice &p) const {
   qreal fontSize;
 

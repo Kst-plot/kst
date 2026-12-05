@@ -106,15 +106,15 @@ class KSTMATH_EXPORT Curve: public Relation
     virtual void setHasLines(bool in_HasLines);
     virtual void setHasBars(bool in_HasBars);
     virtual void setHasHead(bool in_HasHead);
-    virtual void setLineWidth(int in_LineWidth);
+    virtual void setLineWidth(double in_LineWidth);
     virtual void setLineStyle(int in_LineStyle);
     virtual void setPointDensity(int in_PointDensity);
     virtual void setPointType(int in_PointType);
     virtual void setPointSize(double in_PointSize);
     virtual void setHeadType(int in_HeadType);
 
-    virtual int lineWidth()     const { return LineWidth; }
-    static double lineDim(const QRectF &R, double linewidth);
+    virtual double lineWidth()  const { return LineWidth; }
+    static qreal lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr = 1.0);
     virtual int lineStyle()     const { return LineStyle; }
     virtual int pointDensity()  const { return PointDensity; }
     virtual int pointType()  const { return PointType; }
@@ -134,7 +134,7 @@ class KSTMATH_EXPORT Curve: public Relation
 #if 0
     void pushColor(const QColor& c) { _colorStack.push(color()); setColor(c); }
     void popColor() { setColor(_colorStack.pop()); }
-    void pushLineWidth(int w) { _widthStack.push(lineWidth()); setLineWidth(w); }
+    void pushLineWidth(double w) { _widthStack.push(lineWidth()); setLineWidth(w); }
     void popLineWidth() { setLineWidth(_widthStack.pop()); }
     void pushLineStyle(int s) { _lineStyleStack.push(lineStyle()); setLineStyle(s); }
     void popLineStyle() { setLineStyle(_lineStyleStack.pop()); }
@@ -159,7 +159,7 @@ class KSTMATH_EXPORT Curve: public Relation
 
     // render the legend symbol for this curve
     virtual QSize legendSymbolSize(QPainter *p);
-    virtual void paintLegendSymbol(QPainter *p, const QSize &size);
+    virtual void paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthScale = 0.0);
     virtual bool symbolLabelOnTop() {return false;}
 
     // see KstRelation::distanceToPoint
@@ -187,7 +187,7 @@ class KSTMATH_EXPORT Curve: public Relation
   private:
     double MeanY;
 
-    int LineWidth;
+    double LineWidth;
     int LineStyle;
     int PointDensity;
     int PointType;
@@ -204,7 +204,7 @@ class KSTMATH_EXPORT Curve: public Relation
     QColor BarFillColor;
 
 #if 0
-    QStack<int> _widthStack;
+    QStack<double> _widthStack;
     QStack<QColor> _colorStack;
     QStack<int> _pointStyleStack;
     QStack<int> _lineStyleStack;
@@ -221,7 +221,7 @@ class KSTMATH_EXPORT Curve: public Relation
     QPointF _head;
     bool _head_valid;
 
-    int _width;
+    qreal _width;
 };
 
 typedef SharedPtr<Curve> CurvePtr;

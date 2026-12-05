@@ -36,6 +36,30 @@
 
 namespace Kst {
 
+const char ObjectStore::CurrentSessionVersionString[] = "2.1.0";
+
+qreal ObjectStore::migratedLineWidth(qreal width, unsigned sessionVersion) {
+  if (sessionVersion >= CurrentSessionVersion) {
+    return width;
+  }
+  return width < 1.0 ? qreal(0.75) : width * qreal(0.75);
+}
+
+unsigned ObjectStore::encodedSessionVersion(const QString &versionString) {
+  const QStringList version = versionString.split('.');
+  unsigned encoded = 0;
+  if (!version.isEmpty()) {
+    encoded += version[0].toInt() * 10000;
+  }
+  if (version.size() > 1) {
+    encoded += version[1].toInt() * 1000;
+  }
+  if (version.size() > 2) {
+    encoded += version[2].toInt();
+  }
+  return encoded;
+}
+
 ObjectStore::ObjectStore() {
   override.fileName.clear();
   override.hasF0 = override.hasN = override.hasSkip = override.hasDoAve = false;
@@ -44,6 +68,7 @@ ObjectStore::ObjectStore() {
   override.countFromEnd = false;
   override.readToEnd = false;
   sessionVersion = 9999999;
+  sessionVersionString = CurrentSessionVersionString;
 }
 
 ObjectStore::~ObjectStore() {}

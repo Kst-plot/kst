@@ -1301,7 +1301,7 @@ void DataWizard::finished() {
         curve->setColor(color);
         curve->setHasPoints(_pagePlot->drawLinesAndPoints() || _pagePlot->drawPoints());
         curve->setHasLines(_pagePlot->drawLinesAndPoints() || _pagePlot->drawLines());
-        curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0).toInt());
+        curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0).toDouble());
         curve->setPointSize(dialogDefaults().value("curves/pointSize",CURVE_DEFAULT_POINT_SIZE).toDouble());
         curve->setPointType(ptype++ % KSTPOINT_MAXTYPE);
 
@@ -1378,7 +1378,7 @@ void DataWizard::finished() {
           curve->setYVector(powerspectrum->vY());
           curve->setHasPoints(_pagePlot->drawLinesAndPoints() || _pagePlot->drawPoints());
           curve->setHasLines(_pagePlot->drawLinesAndPoints() || _pagePlot->drawLines());
-          curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0).toInt());
+          curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0).toDouble());
           curve->setPointSize(dialogDefaults().value("curves/pointSize",CURVE_DEFAULT_POINT_SIZE).toDouble());
           curve->setPointType(ptype++ % KSTPOINT_MAXTYPE);
 

@@ -62,9 +62,9 @@ class KSTWIDGETS_EXPORT CurveAppearance : public QWidget, public Ui::CurveAppear
     bool lineStyleDirty() const;
     void setLineStyle(int lineStyle);
 
-    int lineWidth() const;
+    double lineWidth() const;
     bool lineWidthDirty() const;
-    void setLineWidth(const int lineWidth);
+    void setLineWidth(const double lineWidth);
 
     double pointSize() const;
     bool pointSizeDirty() const;

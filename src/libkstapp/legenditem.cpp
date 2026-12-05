@@ -275,7 +275,7 @@ QSize LegendItem::paintRelation(QString name, RelationPtr relation, QPainter *pa
   }
 
   if (draw) {
-    relation->paintLegendSymbol(painter, symbol_size);
+    relation->paintLegendSymbol(painter, symbol_size, view()->lineWidthScaleFactor());
   }
 
   if (relation->symbolLabelOnTop()) {
@@ -422,7 +422,7 @@ bool LegendItem::configureFromXml(QXmlStreamReader &xml, ObjectStore *store) {
         _relations.append(relation);
       }
     } else {
-      parse(xml, validTag);
+      parse(xml, validTag, store);
     }
    } else if (xml.isEndElement()) {
       if (xml.name().toString() != expectedEnd) {
