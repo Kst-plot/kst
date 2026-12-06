@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kst version="2.0.9">
+    <data>
+        <source reader="QImage image" updateType="2" file="/elsewhere/sessions/testimage.png" fileRelative="testimage.png" initialXNum="1" initialTNum="1" initialDSNum="1"/>
+        <source reader="ASCII file" updateType="0" file="/elsewhere/sessions/y.dat" fileRelative="y.dat">
+            <properties delimiters="\#" columntype="0" headerstart="0" fields="0" readfields="false" usedot="true" columnwidthisconst="false" readunits="false" units="0" limitFileBuffer="false" limitFileBufferSize="100" useThreads="0" asciiTimeFormat="hh:mm:ss.zzz" dataRate="1" offsetDateTime="false" offsetFileDate="false" offsetRelavive="true" dateTimeOffset="2026-12-05T20:27:00.938" relativeOffset="0" nanValue="0" updateType="0"/> initialXNum="23" initialTNum="1" initialDSNum="2"
+        </source>
+        <source reader="ASCII file" updateType="0" file="/elsewhere/sessions/yn.dat" fileRelative="yn.dat">
+            <properties delimiters="\#" columntype="0" headerstart="0" fields="0" readfields="false" usedot="true" columnwidthisconst="false" readunits="false" units="0" limitFileBuffer="false" limitFileBufferSize="100" useThreads="0" asciiTimeFormat="hh:mm:ss.zzz" dataRate="1" offsetDateTime="false" offsetFileDate="false" offsetRelavive="true" dateTimeOffset="2026-12-05T20:27:00.940" relativeOffset="0" nanValue="0" updateType="0"/> initialXNum="65" initialTNum="5" initialDSNum="3"
+        </source>
+        <source reader="ASCII file" updateType="0" file="/elsewhere/sessions/yn.dat" fileRelative="yn.dat">
+            <properties delimiters="\#" columntype="0" headerstart="0" fields="0" readfields="false" usedot="true" columnwidthisconst="false" readunits="false" units="0" limitFileBuffer="false" limitFileBufferSize="100" useThreads="0" asciiTimeFormat="hh:mm:ss.zzz" dataRate="1" offsetDateTime="false" offsetFileDate="false" offsetRelavive="true" dateTimeOffset="2026-12-05T20:44:42.617" relativeOffset="0" nanValue="0" updateType="0"/> initialXNum="133" initialTNum="9" initialDSNum="4"
+        </source>
+    </data>
+    <variables>
+        <datavector file="/elsewhere/sessions/y.dat" fileRelative="y.dat" field="INDEX" start="0" count="0" countFromEnd="false" readToEnd="true" skip="-1" doAve="false" startUnits="" rangeUnits="" initialVNum="2" initialXNum="23"/>
+        <datavector file="/elsewhere/sessions/y.dat" fileRelative="y.dat" field="Column 1" start="0" count="0" countFromEnd="false" readToEnd="true" skip="-1" doAve="false" startUnits="" rangeUnits="" initialVNum="3" initialXNum="37"/>
+        <datavector file="/elsewhere/sessions/y.dat" fileRelative="y.dat" field="Column 2" start="0" count="0" countFromEnd="false" readToEnd="true" skip="-1" doAve="false" startUnits="" rangeUnits="" initialVNum="4" initialXNum="51"/>
+        <datavector file="/elsewhere/sessions/yn.dat" fileRelative="yn.dat" field="Column 1" start="0" count="0" countFromEnd="false" readToEnd="true" skip="-1" doAve="false" startUnits="" rangeUnits="" initialVNum="5" initialXNum="65"/>
+        <datavector file="/elsewhere/sessions/yn.dat" fileRelative="yn.dat" field="Column 2" start="0" count="0" countFromEnd="false" readToEnd="true" skip="-1" doAve="false" startUnits="" rangeUnits="" initialVNum="6" initialXNum="79"/>
+        <generatedvector first="0" last="1" min="0" max="1" count="10" initialVNum="10" initialXNum="133"/>
+        <datamatrix file="/elsewhere/sessions/testimage.png" fileRelative="testimage.png" field="GRAY" reqxstart="0" reqystart="0" reqnx="-1" reqny="-1" doave="false" doskip="false" skip="0" frame="0" overridescale="false" xmin="0" ymin="0" xstep="1" ystep="1" initialVNum="1" initialXNum="1" initialMNum="1"/>
+        <scalar orphan="true" hidden="true" value="20" initialXNum="119"/>
+    </variables>
+    <objects>
+        <equation expression="[Column 2 (V4)]+[Column 2:Max (X51)]" xvector="INDEX (V2)" interpolate="true" initialVNum="7" initialXNum="93" initialENum="1"/>
+        <plugin type="Boxcar Lowpass Filter" initialVNum="9" initialXNum="120" initialPNum="1" Stages="1" SampleRate="500">
+            <inputvector type="Y Vector" tag="Column 1 (V5)"/>
+            <inputscalar type="Samples Scalar" tag="20 (X119)"/>
+            <outputvector type="Y" tag="Y"/>
+        </plugin>
+        <csd vector="Column 2 (V6)" samplerate="60" gaussiansigma="0.01" average="true" fftlength="5" removemean="true" apodize="true" apodizefunction="0" windowsize="60" vectorunits="V" rateunits="Hz" outputtype="0" initialVNum="11" initialXNum="146" initialCSDNum="1" initialMNum="2"/>
+        <equation expression="exp([Column 1 (V5)])" xvector="INDEX (V2)" interpolate="true" initialVNum="12" initialXNum="168" initialENum="2"/>
+    </objects>
+    <relations>
+        <image matrix="GRAY (M1)" palettename="Kst Grayscale" hascolormap="true" lowerthreshold="0" upperthreshold="255" hascontourmap="false" numcontourlines="1" contourweight="0" contourcolor="#ff0000" autothreshold="true" initialINum="1"/>
+        <curve xvector="INDEX (V2)" yvector="Column 1 (V3)" color="#d10000" alpha="255" headcolor="#000000" headalpha="255" barfillcolor="#000000" barfillalpha="255" haslines="true" linewidth="5" linestyle="0" haspoints="false" pointtype="0" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="1" initialCNum="1"/>
+        <curve xvector="INDEX (V2)" yvector="Column 2 (V4)" color="#00a6ff" alpha="255" headcolor="#000000" headalpha="255" barfillcolor="#000000" barfillalpha="255" haslines="true" linewidth="2" linestyle="0" haspoints="false" pointtype="-1" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="0" initialCNum="2"/>
+        <curve xvector="INDEX (V2)" yvector="Column 1 (V5)" color="#5f9a00" alpha="255" headcolor="#000000" headalpha="255" barfillcolor="#000000" barfillalpha="255" haslines="true" linewidth="1" linestyle="0" haspoints="false" pointtype="-1" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="0" initialCNum="3"/>
+        <curve xvector="INDEX (V2)" yvector="Column 2 (V6)" color="#b218ff" alpha="255" headcolor="#000000" headalpha="255" barfillcolor="#000000" barfillalpha="255" haslines="true" linewidth="0" linestyle="0" haspoints="false" pointtype="-1" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="0" descriptiveNameIsManual="true" descriptiveName="The purple curve" initialCNum="4"/>
+        <curve xvector="Column 2 +Column 2:Max (X51):x (V7)" yvector="Column 2 +Column 2:Max (X51):y (V8)" color="#004400" alpha="255" headcolor="#acacac" headalpha="255" barfillcolor="#000000" barfillalpha="255" haslines="true" linewidth="0" linestyle="0" haspoints="false" pointtype="0" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="1" initialCNum="5"/>
+        <curve xvector="INDEX (V2)" yvector="Column 1 Boxcar Low Pass:Y (V9)" color="#d10000" alpha="255" headcolor="#000000" headalpha="255" barfillcolor="#ff8ef0" barfillalpha="255" haslines="true" linewidth="0" linestyle="0" haspoints="false" pointtype="0" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="16" initialCNum="6"/>
+        <curve xvector="0..1 (V10)" yvector="Column 1 (V3)" color="#59dccd" alpha="255" headcolor="#ff8ef0" headalpha="255" barfillcolor="#827b00" barfillalpha="255" haslines="true" linewidth="3" linestyle="0" haspoints="false" pointtype="0" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="1" initialCNum="7"/>
+        <image matrix="Column 2:SG (M2)" palettename="EOS-B" hascolormap="true" lowerthreshold="0.0124073" upperthreshold="0.116721" hascontourmap="false" numcontourlines="1" contourweight="0" contourcolor="#ff0000" autothreshold="true" initialINum="2"/>
+        <curve xvector="exp(Column 1 ):x (V12)" yvector="exp(Column 1 ):y (V13)" color="#0000ff" alpha="255" headcolor="#827b00" headalpha="255" barfillcolor="#000000" barfillalpha="255" haslines="true" linewidth="1" linestyle="0" haspoints="false" pointtype="0" pointdensity="0" pointsize="12" hasbars="false" ignoreautoscale="false" hashead="false" headtype="1" initialCNum="8"/>
+    </relations>
+    <graphics currentTab="1">
+        <view name="View &amp;1" width="1331" height="760" color="#ffffff" style="1">
+            <plot tiedxzoom="false" tiedyzoom="false" leftlabelvisible="true" bottomlabelvisible="true" rightlabelvisible="true" toplabelvisible="true" globalfont="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" globalfontscale="9.65685424949238" globalfontcolor="#000000" showlegend="false" hidebottomaxislabel="false" hidetopaxislabel="false" hideleftaxislabel="false" hiderightaxislabel="false" numberaxislabelscale="true" initialPlotNum="4" name="Plot">
+                <position x="665.5" y="0" z="500"/>
+                <rect x="0" y="0" width="665.5" height="380"/>
+                <relativesize width="0.49962462462462465" height="0.49934296977660975" centerx="0.7494369369369369" centery="0.24967148488830487" posx="0.49962462462462465" posy="0" leftx="0.49962462462462465" lefty="0.49934296977660975" rightx="0.9992492492492493" righty="0.49934296977660975" fixaspect="false" lockpostodata="false"/>
+                <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                    <brush color="#000000" alpha="1" style="1"/>
+                </pen>
+                <brush color="#ffffff" alpha="1" style="1"/>
+                <legend auto="true" title="" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="12" color="#000000" verticaldisplay="false" name="Legend">
+                    <position x="78.876171875" y="44.173046875" z="500"/>
+                    <rect x="0" y="0" width="0" height="0"/>
+                    <relativesize width="0" height="0" centerx="0.03814514626420719" centery="0.07254606661941884" posx="0.03814514626420719" posy="0.07254606661941884" leftx="0.03814514626420719" lefty="0.07254606661941884" rightx="0.03814514626420719" righty="0.07254606661941884" fixaspect="false" lockpostodata="false"/>
+                    <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                    <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                        <brush color="#000000" alpha="1" style="1"/>
+                    </pen>
+                    <brush color="#ffffff" alpha="1" style="1"/>
+                </legend>
+                <cartesianrender name="Cartesian Plot" type="1">
+                    <relation tag="Column 1 vs 0..1 (C7)"/>
+                </cartesianrender>
+                <plotaxis id="xaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="true" linecolor="#000000" linestyle="1" linewidth="1" curvemode="0"/>
+                </plotaxis>
+                <plotaxis id="yaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="false" linecolor="#000000" linestyle="1" linewidth="1" curvemode="1400247152"/>
+                </plotaxis>
+                <plotlabel id="leftlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="rightlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="toplabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="bottomlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="numberlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <projectionrect x="0" y="-1" width="1" height="2"/>
+            </plot>
+            <box name="Box">
+                <position x="665.5" y="380" z="500"/>
+                <rect x="0" y="0" width="665.5" height="380"/>
+                <relativesize width="0.49962462462462465" height="0.49934296977660975" centerx="0.7494369369369369" centery="0.7490144546649146" posx="0.49962462462462465" posy="0.49934296977660975" leftx="0.49962462462462465" lefty="0.9986859395532195" rightx="0.9992492492492493" righty="0.9986859395532195" fixaspect="false" lockpostodata="false"/>
+                <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                <pen style="1" width="3" miterlimit="2" cap="16" joinStyle="64">
+                    <brush color="#000000" alpha="1" style="1"/>
+                </pen>
+                <brush color="#ffffff" alpha="1" style="1"/>
+                <arrow startarrowhead="false" endarrowhead="true" startarrowheadscale="12" endarrowheadscale="12" name="Arrow">
+                    <position x="179.8181" y="149.75799999999998" z="500"/>
+                    <rect x="-176.9770124386851" y="-4" width="353.9540248773702" height="8"/>
+                    <relativesize width="0.531861795458107" height="0.023186409749653435" centerx="0.2702" centery="0.39409999999999995" posx="0.059248923866609855" posy="0.11272389537252094" leftx="0.0497510761333902" lefty="0.13067610462747908" rightx="0.4811510761333902" righty="0.6754761046274791" fixaspect="false" lockpostodata="false"/>
+                    <transform m11="0.8111129689780096" m12="0.5848895208119893" m13="0" m21="-0.5848895208119893" m22="0.8111129689780096" m23="0" m31="0" m32="0" m33="1"/>
+                    <pen style="1" width="3" miterlimit="2" cap="16" joinStyle="64">
+                        <brush color="#000000" alpha="1" style="1"/>
+                    </pen>
+                    <brush color="#000000" alpha="1" style="1"/>
+                </arrow>
+            </box>
+            <plot tiedxzoom="false" tiedyzoom="false" leftlabelvisible="true" bottomlabelvisible="true" rightlabelvisible="true" toplabelvisible="true" globalfont="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" globalfontscale="9.65685424949238" globalfontcolor="#000000" showlegend="false" hidebottomaxislabel="false" hidetopaxislabel="false" hideleftaxislabel="false" hiderightaxislabel="false" numberaxislabelscale="true" initialPlotNum="1" name="Plot">
+                <position x="0" y="0" z="500"/>
+                <rect x="0" y="0" width="665.5" height="380"/>
+                <relativesize width="0.49962462462462465" height="0.49934296977660975" centerx="0.24981231231231232" centery="0.24967148488830487" posx="0" posy="0" leftx="0" lefty="0.49934296977660975" rightx="0.49962462462462465" righty="0.49934296977660975" fixaspect="false" lockpostodata="false"/>
+                <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                    <brush color="#000000" alpha="1" style="1"/>
+                </pen>
+                <brush color="#ffffff" alpha="1" style="1"/>
+                <legend auto="true" title="" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="12" color="#000000" verticaldisplay="false" name="Legend">
+                    <position x="78.876171875" y="44.173046875" z="500"/>
+                    <rect x="0" y="0" width="0" height="0"/>
+                    <relativesize width="0" height="0" centerx="0.03814514626420719" centery="0.07254606661941884" posx="0.03814514626420719" posy="0.07254606661941884" leftx="0.03814514626420719" lefty="0.07254606661941884" rightx="0.03814514626420719" righty="0.07254606661941884" fixaspect="false" lockpostodata="false"/>
+                    <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                    <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                        <brush color="#000000" alpha="1" style="1"/>
+                    </pen>
+                    <brush color="#ffffff" alpha="1" style="1"/>
+                </legend>
+                <cartesianrender name="Cartesian Plot" type="1">
+                    <relation tag="GRAY (I1)"/>
+                </cartesianrender>
+                <plotaxis id="xaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="true" linecolor="#000000" linestyle="1" linewidth="1" curvemode="0"/>
+                </plotaxis>
+                <plotaxis id="yaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="false" linecolor="#000000" linestyle="1" linewidth="1" curvemode="1380918512"/>
+                </plotaxis>
+                <plotlabel id="leftlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="rightlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="toplabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="bottomlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="numberlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <projectionrect x="0" y="0" width="32" height="32"/>
+            </plot>
+            <plot tiedxzoom="false" tiedyzoom="false" leftlabelvisible="true" bottomlabelvisible="true" rightlabelvisible="true" toplabelvisible="true" globalfont="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" globalfontscale="9.65685424949238" globalfontcolor="#000000" showlegend="false" hidebottomaxislabel="false" hidetopaxislabel="false" hideleftaxislabel="false" hiderightaxislabel="false" numberaxislabelscale="true" initialPlotNum="5" name="Plot">
+                <position x="0" y="380" z="500"/>
+                <rect x="0" y="0" width="665.5" height="380"/>
+                <relativesize width="0.49962462462462465" height="0.49934296977660975" centerx="0.24981231231231232" centery="0.7490144546649146" posx="0" posy="0.49934296977660975" leftx="0" lefty="0.9986859395532195" rightx="0.49962462462462465" righty="0.9986859395532195" fixaspect="false" lockpostodata="false"/>
+                <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                    <brush color="#000000" alpha="1" style="1"/>
+                </pen>
+                <brush color="#ffffff" alpha="1" style="1"/>
+                <legend auto="true" title="" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="12" color="#000000" verticaldisplay="false" name="Legend">
+                    <position x="78.876171875" y="44.173046875" z="500"/>
+                    <rect x="0" y="0" width="0" height="0"/>
+                    <relativesize width="0" height="0" centerx="0.03814514626420719" centery="0.07254606661941884" posx="0.03814514626420719" posy="0.07254606661941884" leftx="0.03814514626420719" lefty="0.07254606661941884" rightx="0.03814514626420719" righty="0.07254606661941884" fixaspect="false" lockpostodata="false"/>
+                    <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                    <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                        <brush color="#000000" alpha="1" style="1"/>
+                    </pen>
+                    <brush color="#ffffff" alpha="1" style="1"/>
+                </legend>
+                <cartesianrender name="Cartesian Plot" type="1">
+                    <relation tag="Column 2:SG (I2)"/>
+                </cartesianrender>
+                <plotaxis id="xaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="true" linecolor="#000000" linestyle="1" linewidth="1" curvemode="0"/>
+                </plotaxis>
+                <plotaxis id="yaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="false" linecolor="#000000" linestyle="1" linewidth="1" curvemode="0"/>
+                </plotaxis>
+                <plotlabel id="leftlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="rightlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="toplabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="bottomlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="numberlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <projectionrect x="0" y="0" width="13" height="32"/>
+            </plot>
+        </view>
+        <view name="View &amp;2" width="1331" height="760" color="#ffffff" style="1">
+            <plot tiedxzoom="false" tiedyzoom="false" leftlabelvisible="true" bottomlabelvisible="true" rightlabelvisible="true" toplabelvisible="true" globalfont="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" globalfontscale="9.65685424949238" globalfontcolor="#000000" showlegend="false" hidebottomaxislabel="false" hidetopaxislabel="false" hideleftaxislabel="false" hiderightaxislabel="false" numberaxislabelscale="true" initialPlotNum="6" name="Plot">
+                <position x="0" y="380" z="500"/>
+                <rect x="0" y="0" width="1331" height="380"/>
+                <relativesize width="0.9992492492492493" height="0.49934296977660975" centerx="0.49962462462462465" centery="0.7490144546649146" posx="0" posy="0.49934296977660975" leftx="0" lefty="0.9986859395532195" rightx="0.9992492492492493" righty="0.9986859395532195" fixaspect="false" lockpostodata="false"/>
+                <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                <pen style="1" width="2" miterlimit="2" cap="16" joinStyle="64">
+                    <brush color="#000000" alpha="1" style="1"/>
+                </pen>
+                <brush color="#ffffff" alpha="1" style="1"/>
+                <legend auto="true" title="" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="12" color="#000000" verticaldisplay="false" name="Legend">
+                    <position x="74.276953125" y="61.355078125000006" z="500"/>
+                    <rect x="0" y="0" width="0" height="0"/>
+                    <relativesize width="0" height="0" centerx="0.031055422720863226" centery="0.1282132732611117" posx="0.031055422720863226" posy="0.1282132732611117" leftx="0.031055422720863226" lefty="0.1282132732611117" rightx="0.031055422720863226" righty="0.1282132732611117" fixaspect="false" lockpostodata="false"/>
+                    <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                    <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                        <brush color="#000000" alpha="1" style="1"/>
+                    </pen>
+                    <brush color="#ffffff" alpha="1" style="1"/>
+                </legend>
+                <cartesianrender name="Cartesian Plot" type="1">
+                    <relation tag="exp(Column 1 ):y vs exp(Column 1 ):x (C8)"/>
+                </cartesianrender>
+                <plotaxis id="xaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="true" linecolor="#000000" linestyle="1" linewidth="1" curvemode="2004191115"/>
+                </plotaxis>
+                <plotaxis id="yaxis" visible="true" log="true" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="1" timezonename="GMT" timezoneoffset="0">
+                    <plotmarkers xaxis="false" linecolor="#000000" linestyle="1" linewidth="1" curvemode="1388424768"/>
+                </plotaxis>
+                <plotlabel id="leftlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="rightlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="toplabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="bottomlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <plotlabel id="numberlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                <projectionrect x="0" y="0.35502529403220323" width="800" height="7.4740357984314985"/>
+            </plot>
+            <sharedaxisbox sharex="true" sharey="false" xzoommode="2" yzoommode="2" name="Shared Axis Box">
+                <position x="0" y="0" z="500"/>
+                <rect x="0" y="0" width="1331" height="380"/>
+                <relativesize width="0.9992492492492493" height="0.49934296977660975" centerx="0.49962462462462465" centery="0.24967148488830487" posx="0" posy="0" leftx="0" lefty="0.49934296977660975" rightx="0.9992492492492493" righty="0.49934296977660975" fixaspect="false" lockpostodata="false"/>
+                <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                <pen style="1" width="1" miterlimit="2" cap="16" joinStyle="64">
+                    <brush color="#ffffff" alpha="1" style="1"/>
+                </pen>
+                <brush color="#ffffff" alpha="1" style="1"/>
+                <plot tiedxzoom="false" tiedyzoom="false" leftlabelvisible="true" bottomlabelvisible="false" rightlabelvisible="true" toplabelvisible="true" globalfont="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" globalfontscale="9.65685424949238" globalfontcolor="#000000" showlegend="true" hidebottomaxislabel="false" hidetopaxislabel="false" hideleftaxislabel="false" hiderightaxislabel="false" numberaxislabelscale="true" descriptiveNameIsManual="true" descriptiveName="2" initialPlotNum="3" name="Plot">
+                    <position x="0" y="0.5" z="500"/>
+                    <rect x="0" y="0" width="1330" height="182.5"/>
+                    <relativesize width="0.9992486851990984" height="0.48026315789473684" centerx="0.4996243425995492" centery="0.24144736842105263" posx="0" posy="0.0013157894736842105" leftx="0" lefty="0.48157894736842105" rightx="0.9992486851990984" righty="0.48157894736842105" fixaspect="false" lockpostodata="false"/>
+                    <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                    <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                        <brush color="#000000" alpha="1" style="1"/>
+                    </pen>
+                    <brush color="#ffffff" alpha="1" style="1"/>
+                    <legend auto="true" title="A legendary legend" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="5.8" color="#000000" verticaldisplay="true" name="Legend">
+                        <position x="329.0893625" y="43.7572" z="500"/>
+                        <rect x="-238.99782343750002" y="-17.496399999999998" width="238" height="69"/>
+                        <relativesize width="0.18691634659042103" height="0.41566265060240964" centerx="0.13695817329521048" centery="0.2666313253012048" posx="0.04349999999999998" posy="0.0588" leftx="0.04349999999999998" lefty="0.47446265060240966" rightx="0.230416346590421" righty="0.47446265060240966" fixaspect="false" lockpostodata="false"/>
+                        <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                        <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                            <brush color="#000000" alpha="1" style="1"/>
+                        </pen>
+                        <brush color="#ffffff" alpha="1" style="1"/>
+                        <relation tag="Column 1 vs INDEX (C3)"/>
+                        <relation tag="The purple curve (C4)"/>
+                        <relation tag="Column 1 Boxcar Low Pass:Y vs INDEX (C6)"/>
+                    </legend>
+                    <cartesianrender name="Cartesian Plot" type="1">
+                        <relation tag="Column 1 vs INDEX (C3)"/>
+                        <relation tag="The purple curve (C4)"/>
+                        <relation tag="Column 1 Boxcar Low Pass:Y vs INDEX (C6)"/>
+                        <label text="[Column 1:Max (X65)] at [Column 1:iMax (X76)]" scale="12" color="#000000" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fixleft="true" name="Label">
+                            <position x="825.2606488011284" y="33.56392031718403" z="500"/>
+                            <rect x="0" y="-30.375" width="143.75" height="30.375"/>
+                            <relativesize width="0.23592768303628672" height="0.09399477806788512" centerx="0.73883831260418" centery="0.0557973116719853" posx="0.6208744710860367" posy="0.008799922638042742" leftx="0.6208744710860367" lefty="0.10279470070592786" rightx="0.8568021541223234" righty="0.10279470070592786" fixaspect="true" lockpostodata="false"/>
+                            <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                            <pen style="0" width="0" miterlimit="2" cap="16" joinStyle="64">
+                                <brush color="#000000" alpha="1" style="1"/>
+                            </pen>
+                            <brush color="#ffffff" alpha="1" style="0"/>
+                        </label>
+                    </cartesianrender>
+                    <plotaxis id="xaxis" visible="false" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="2" timezonename="GMT" timezoneoffset="0">
+                        <plotmarkers xaxis="true" linecolor="#d10000" linestyle="1" linewidth="6" curvemode="0">
+                            <manualmarker location="444"/>
+                        </plotmarkers>
+                    </plotaxis>
+                    <plotaxis id="yaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="0.75" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="0" timezonename="GMT" timezoneoffset="0">
+                        <plotmarkers xaxis="false" linecolor="#000000" linestyle="1" linewidth="1" curvemode="0"/>
+                    </plotaxis>
+                    <plotlabel id="leftlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="rightlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="toplabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="bottomlabel" visible="false" overridetext="INDEX" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="numberlabel" visible="true" overridetext="" autolabel="false" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <projectionrect x="-200" y="-0.97716205" width="1200" height="2.96135205"/>
+                </plot>
+                <plot tiedxzoom="false" tiedyzoom="false" leftlabelvisible="true" bottomlabelvisible="true" rightlabelvisible="true" toplabelvisible="false" globalfont="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" globalfontscale="9.65685424949238" globalfontcolor="#000000" showlegend="true" hidebottomaxislabel="false" hidetopaxislabel="false" hideleftaxislabel="false" hiderightaxislabel="false" numberaxislabelscale="true" descriptiveNameIsManual="true" descriptiveName="1" initialPlotNum="2" name="Plot">
+                    <position x="0" y="183" z="500"/>
+                    <rect x="0" y="0" width="1330" height="196.5"/>
+                    <relativesize width="0.9992486851990984" height="0.5171052631578947" centerx="0.4996243425995492" centery="0.7401315789473685" posx="0" posy="0.48157894736842105" leftx="0" lefty="0.9986842105263158" rightx="0.9992486851990984" righty="0.9986842105263158" fixaspect="false" lockpostodata="false"/>
+                    <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                    <pen style="1" width="2" miterlimit="2" cap="16" joinStyle="64">
+                        <brush color="#000000" alpha="1" style="1"/>
+                    </pen>
+                    <brush color="#ffffff" alpha="1" style="1"/>
+                    <legend auto="true" title="" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="5.794112549695428" color="#000000" verticaldisplay="false" name="Legend">
+                        <position x="78.09254080414007" y="13.791502192982465" z="500"/>
+                        <rect x="0" y="0" width="413" height="19"/>
+                        <relativesize width="0.32435483673043647" height="0.12930667800935772" centerx="0.1962538514862373" centery="0.15851298812748593" posx="0.034076433121019066" posy="0.09385964912280707" leftx="0.034076433121019066" lefty="0.22316632713216478" rightx="0.35843126985145557" righty="0.22316632713216478" fixaspect="false" lockpostodata="false"/>
+                        <transform m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>
+                        <pen style="1" width="0.75" miterlimit="2" cap="16" joinStyle="64">
+                            <brush color="#000000" alpha="1" style="1"/>
+                        </pen>
+                        <brush color="#ffffff" alpha="1" style="1"/>
+                    </legend>
+                    <cartesianrender name="Cartesian Plot" type="1">
+                        <relation tag="Column 1 vs INDEX (C1)"/>
+                        <relation tag="Column 2 vs INDEX (C2)"/>
+                        <relation tag="Column 2 +Column 2:Max (X51):y vs Column 2 +Column 2:Max (X51):x (C5)"/>
+                    </cartesianrender>
+                    <plotaxis id="xaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="4" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="2" timezonename="GMT" timezoneoffset="0">
+                        <plotmarkers xaxis="true" linecolor="#000000" linestyle="1" linewidth="1" curvemode="0"/>
+                    </plotaxis>
+                    <plotaxis id="yaxis" visible="true" log="false" reversed="false" autobaseoffset="true" baseoffset="false" forceoffsetmin="false" interpret="false" interpretation="1" display="4" displayformatstring="hh:mm:ss.zzz" majortickmode="5" minortickcount="5" autominortickcount="true" drawmajorticks="true" drawminorticks="true" drawmajorgridlines="true" drawminorgridlines="false" drawmajorgridlinecolor="#a0a0a4" drawminorgridlinecolor="#a0a0a4" drawmajorgridlinestyle="2" drawminorgridlinestyle="2" drawmajorgridlinewidth="2" drawminorgridlinewidth="0.75" significantdigits="9" rotation="0" zoommode="2" timezonename="GMT" timezoneoffset="0">
+                        <plotmarkers xaxis="false" linecolor="#000000" linestyle="1" linewidth="1" curvemode="0"/>
+                    </plotaxis>
+                    <plotlabel id="leftlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="rightlabel" visible="true" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="toplabel" visible="false" overridetext="" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="bottomlabel" visible="true" overridetext="INDEX" autolabel="true" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <plotlabel id="numberlabel" visible="true" overridetext="" autolabel="false" font="Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" fontscale="9.65685424949238" fontcolor="#000000" fontuseglobal="true"/>
+                    <projectionrect x="-200" y="-1.75" width="1200" height="4.5"/>
+                </plot>
+            </sharedaxisbox>
+        </view>
+    </graphics>
+</kst>

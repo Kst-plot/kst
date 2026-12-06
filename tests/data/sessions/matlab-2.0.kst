@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <kst version="2.0">
     <data>
-        <source reader="Matlab Datasource" file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="../../../../../home/nicolas/Code/kst/sample_data/matlab_basic_types.mat"/>
+        <source reader="Matlab Datasource" file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="matlab_basic_types.mat"/>
     </data>
     <variables>
-        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="../../../../../home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" field="INDEX" start="0" count="-1" skip="-1" doAve="false" initialVNum="1" initialXNum="4"/>
-        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="../../../../../home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" field="vector1" start="0" count="-1" skip="-1" doAve="false" initialVNum="2" initialXNum="15"/>
-        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="../../../../../home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" field="vector2" start="0" count="-1" skip="-1" doAve="false" initialVNum="3" initialXNum="26"/>
-        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="../../../../../home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" field="vector3" start="0" count="-1" skip="-1" doAve="false" initialVNum="4" initialXNum="37"/>
+        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="matlab_basic_types.mat" field="INDEX" start="0" count="-1" skip="-1" doAve="false" initialVNum="1" initialXNum="4"/>
+        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="matlab_basic_types.mat" field="vector1" start="0" count="-1" skip="-1" doAve="false" initialVNum="2" initialXNum="15"/>
+        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="matlab_basic_types.mat" field="vector2" start="0" count="-1" skip="-1" doAve="false" initialVNum="3" initialXNum="26"/>
+        <datavector file="/home/nicolas/Code/kst/sample_data/matlab_basic_types.mat" fileRelative="matlab_basic_types.mat" field="vector3" start="0" count="-1" skip="-1" doAve="false" initialVNum="4" initialXNum="37"/>
         <string value="2012-03-03 23:02:20" initialTNum="1"/>
         <string value="2012-02-28 08:40:08" initialTNum="2"/>
         <string value="matlab_basic_types.mat" initialTNum="3"/>

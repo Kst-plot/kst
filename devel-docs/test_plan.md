@@ -1,6 +1,6 @@
 # Kst test cleanup and strategy plan
 
-Status (2026-12-05): steps 1-5 done; steps 6-8 open. 24 tests (18 unit, 4 integration, 2 ssdb),
+Status (2026-12-05): steps 1-6 done; steps 7-8 open. 25 tests (18 unit, 5 integration, 2 ssdb),
 all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks in `tests/lsan.supp`).
 - Steps 1-2 (commit 70ef67f7): `kst_add_test()` helper; `tests/common/`; `tests/unit/` with the 8
   revived legacy tests; labels. `core/testplotnanhandling.cpp` removed (dead end: it tested NaN
@@ -24,7 +24,28 @@ all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks i
   `data/sessions/` for step 6). Generators in `tools/` with a README; all four build
   (`replay.c` needed `<sys/time.h>`). Deleted: `kstcontrol/` (README.kstScript updated),
   `realloc/`, `main.cpp`, `HOWTO`, `regressions/` (the old SSDB tests and its CMake). Kept
-  `common/ksttest.h`: 3 unit tests use it.
+  `common/ksttest.h`: 3 unit tests use it. (Commit 7a24756d.)
+- Step 6: `integration/testsessionroundtrip` runs the whole application offscreen (as
+  testwizardssdb does). Each session in `tests/data/sessions/` (README there) is opened as File >
+  Open does, saved, reopened, saved and reopened: no logged errors, no text outside attributes in
+  the saved file, the same objects (type, name, key properties) and view items, and a second save
+  identical to the first (numbers to 12 digits: plots in a shared axis box settle by a rounding
+  step on the first reload, then stay put). Each fixture also has content checks (counts, values,
+  line-width migration, short-name references, image pixels). Fixtures: `example-2.0.kst` (the
+  Debian example, Kst 2.0, data restored from history), `matlab-2.0.kst`, `v2.0.9.kst` (made
+  with Kst 3.2.0 for the test: every kind of line width, short-name references in an equation
+  and a label, plugin, spectrogram, annotations, shared axis box), and `current-2.1.0.kst` written by
+  `integration/writesession` (a Kst command line to a session; how to regenerate it is in the
+  README). Sessions before 2.0.9 renumber scalar short names once on their first save (vectors
+  gain iMin/iMax); accepted, decided 2026-12-05; the test allows exactly that.
+  Found and fixed:
+  - Data sources whose plugin writes a child element (ASCII's `<properties>`) lost
+    `initialDSNum`/`initialXNum`/`initialTNum` and, since 2026-12-03, `slaveShortNames`: they
+    were written after the child, so as text (64ed0273, 2016). Now written before `save()`.
+  - Matlab source: strings read past matio's buffer (not NUL-terminated; ASAN); every
+    variable's info leaked (~330 KB per file opened: the loop freed only the last, null).
+  - Source List plugin: probing a binary file passed lines containing NUL to `QFile::exists`
+    ("Broken filename passed to function").
 
 ## 1. Current situation (survey of 2026-12-05)
 
@@ -180,6 +201,10 @@ built.
 - Explicit `nan`/`inf` in ASCII files keep their meaning regardless of the "Interpret empty
   value as" setting (step 3). Decided 2026-12-05.
 - The "previous" option now appears in the ASCII dialog on Linux (see step 3 results).
+- Sessions saved as 2.0 renumber their scalar short names once when first saved by current Kst
+  (step 6): accepted 2026-12-05 rather than marking such files so their vectors never get
+  iMin/iMax. A stored reference to a scalar by short name is repaired by descriptive name only
+  when that name is unique.
 
 ## 6. Known bugs found, not fixed
 

@@ -21,3 +21,16 @@ kst_add_test(testshortnames
   SOURCES testshortnames.cpp
   LIBS Kst6Core
   LABELS integration)
+
+# Session files from earlier Kst versions (tests/data/sessions) load, save and reload unchanged
+kst_add_test(testsessionroundtrip
+  SOURCES testsessionroundtrip.cpp
+  LIBS Kst6App
+  DEFINITIONS KST_SRC_DIR=${PROJECT_SOURCE_DIR}
+  LABELS integration
+  TIMEOUT 60)
+
+# Not a test: writes a current-format session from a Kst command line (tests/data/sessions/README.md)
+add_executable(writesession writesession.cpp)
+target_link_libraries(writesession PRIVATE Kst6App)
+set_target_properties(writesession PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
