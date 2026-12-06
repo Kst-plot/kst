@@ -65,13 +65,12 @@ if(Python3_Interpreter_FOUND AND TARGET kst)
 endif()
 
 find_program(KST_CARGO cargo)
-if(KST_CARGO AND TARGET kst)
-  # --offline: no network in CI or package builds; serde_json must be in cargo's cache.
+if(KST_CARGO AND KST_BASH AND TARGET kst)
+  # Offline: skipped unless serde_json is in cargo's cache.
   add_test(NAME kstrs
-    COMMAND ${KST_CARGO} test --offline --quiet
-    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/clients/rust)
+    COMMAND ${KST_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/run_kstrs_tests.sh ${KST_CARGO} ${PROJECT_SOURCE_DIR}/clients/rust)
   set_tests_properties(kstrs PROPERTIES
-    LABELS clients TIMEOUT 600
+    LABELS clients TIMEOUT 600 SKIP_RETURN_CODE 77
     ENVIRONMENT "KST_BINARY=$<TARGET_FILE:kst>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/clients-rust")
 endif()
 
