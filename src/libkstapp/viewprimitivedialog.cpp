@@ -17,6 +17,7 @@
 #include "scalarmodel.h"
 #include "stringmodel.h"
 
+#include <QTimer>
 #include <datacollection.h>
 #include <QHeaderView>
 
@@ -51,8 +52,11 @@ void ViewPrimitiveDialog::update() {
 
   _tree->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
   _tree->header()->setStretchLastSection(false);
-  QApplication::processEvents();
-  _tree->header()->setSectionResizeMode(QHeaderView::Interactive);
+  // Let the header size itself to the contents first, then let the user
+  // resize it.  (This used to call processEvents(), a nested event loop.)
+  QTimer::singleShot(0, this, [this]() {
+    _tree->header()->setSectionResizeMode(QHeaderView::Interactive);
+  });
 }
 
 

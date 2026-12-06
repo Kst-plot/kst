@@ -63,6 +63,7 @@ class DataDialog : public Dialog {
     QString _dataObjectName;
 
     virtual bool dialogValid() const {return true;}
+    void updateApplyButton();
   public Q_SLOTS:
     void slotEditMultiple();
 
@@ -77,7 +78,6 @@ class DataDialog : public Dialog {
 
   private:
     void createGui(bool edit_multiple = true);
-    void updateApplyButton();
 
   private:
     QLineEdit *_tagString;

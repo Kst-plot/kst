@@ -11,6 +11,8 @@
 // that can only happen in a nested event loop, and it fails the test instead of hanging it.
 
 #include <QFileDialog>
+#include <QHeaderView>
+#include <QTreeView>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
@@ -26,6 +28,8 @@
 #include "document.h"
 #include "interactive.h"
 #include "mainwindow.h"
+#include "datamanager.h"
+#include "viewprimitivedialog.h"
 
 using namespace Kst;
 
@@ -112,6 +116,33 @@ private Q_SLOTS:
     QVERIFY(returnsWithoutNestedLoop([]() { window()->newDoc(); }));
     QVERIFY(!QApplication::activeModalWidget());
     QVERIFY(!window()->document()->isChanged()); // discarded: a new document
+  }
+
+  // ---- Table E: processEvents() removed
+
+  // The tree's header is sized to its contents when shown, then left for the user to resize.
+  void headerResizeModeRestored_data() {
+    QTest::addColumn<QString>("which");
+    QTest::newRow("data manager") << "data manager";
+    QTest::newRow("scalar editor") << "scalar editor";
+  }
+
+  void headerResizeModeRestored() {
+    QFETCH(QString, which);
+    QDialog *dialog = nullptr;
+    if (which == "data manager") {
+      window()->showDataManager();
+      dialog = window()->findChild<DataManager *>();
+    } else {
+      window()->showScalarEditor();
+      const QList<ViewScalarDialog *> dialogs = window()->findChildren<ViewScalarDialog *>();
+      dialog = dialogs.isEmpty() ? nullptr : dialogs.last();
+    }
+    QVERIFY(dialog);
+    QTreeView *tree = dialog->findChild<QTreeView *>();
+    QVERIFY(tree);
+    QTRY_COMPARE(tree->header()->sectionResizeMode(0), QHeaderView::Interactive);
+    dialog->close();
   }
 };
 

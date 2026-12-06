@@ -37,6 +37,7 @@
 #include "basicplugin.h"
 #include "updateserver.h"
 
+#include <QTimer>
 #include <QHeaderView>
 #include <QToolBar>
 #include <QMenu>
@@ -98,8 +99,11 @@ void DataManager::showEvent(QShowEvent*)
 {
   _session->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
   _session->header()->setStretchLastSection(false);
-  QApplication::processEvents();
-  _session->header()->setSectionResizeMode(QHeaderView::Interactive);
+  // Let the header size itself to the contents first, then let the user
+  // resize it.  (This used to call processEvents(), a nested event loop.)
+  QTimer::singleShot(0, this, [this]() {
+    _session->header()->setSectionResizeMode(QHeaderView::Interactive);
+  });
 }
 
 

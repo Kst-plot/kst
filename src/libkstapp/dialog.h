@@ -45,7 +45,6 @@ class Dialog : public QDialog, public Ui::Dialog
     // dialogs should implement the following if
     // they have validation threads that scripting
     // needs to wait for.
-    virtual void waitForValidation() {return;}
 
   Q_SIGNALS:
     void ok();

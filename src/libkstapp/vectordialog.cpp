@@ -697,13 +697,6 @@ ObjectPtr VectorDialog::editExistingDataObject() const {
   return dataObject();
 }
 
-void VectorDialog::waitForValidation() {
-  while (_vectorTab->validating && (_vectorTab->vectorMode() == VectorTab::DataVector)) {
-    Sleep::ms(10);
-    QApplication::processEvents();
-  }
-}
-
 }
 
 // vim: ts=2 sw=2 et

@@ -110,7 +110,6 @@ class VectorDialog : public DataDialog {
     virtual ~VectorDialog();
 
     void setField(QString field) {_vectorTab->setField(field);}
-    virtual void waitForValidation();
 
   protected:
 //     virtual QString tagString() const;

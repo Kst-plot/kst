@@ -201,3 +201,12 @@ Each step is a separate commit that builds and runs on its own:
   interactive mode: it runs from `main()` before the main event loop starts,
   so no script command can reach it. Tests: `testdatasource`
   (`testAsciiUnreadableIsLogged`) and the new `testnonblockingdialogs`.
+- **Step 2 (table E), 2026-12-05:** done. The header trick uses
+  `QTimer::singleShot(0, …)`. The plan was wrong about
+  `VectorDialog::waitForValidation()`: nothing called it (it and the base
+  `Dialog::waitForValidation()` were removed). `MatrixDialog` called its
+  own from `createNewDataMatrix`; instead of continuing on a signal, OK and
+  Apply are now disabled while the file is being validated, so the case
+  can't arise from the dialog (if it does, the matrix isn't created and a
+  warning is logged).
+
