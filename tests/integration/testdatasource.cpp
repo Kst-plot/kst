@@ -441,7 +441,7 @@ void TestDataSource::testDirfile() {
   //These tests assume that the dirfile was generated with dirfile_maker
 
   {
-    QString fifteen = QString(TOSTRING(KST_SRC_DIR)) + QDir::separator() + QString("tests") +
+    QString fifteen = QString(TOSTRING(KST_SRC_DIR)) + QDir::separator() + QString("tests/data") +
                       QDir::separator() + QString("dirfile_testcase") +
                       QDir::separator() + QString("15count");
     if (!QFile::exists(fifteen + QDir::separator() + "format")) {
@@ -704,8 +704,8 @@ void TestDataSource::testFITSImage() {
   if (!_plugins.contains("FITS Image Source Reader"))
     QSKIP("...couldn't find plugin.", SkipAll);
 
-  //These tests assume that the fits image test.fits exists in tests/fitsimage_testcase
-  QString imageFile = QString(TOSTRING(KST_SRC_DIR)) + QDir::separator() + QString("tests") +
+  //These tests assume that the fits image test.fits exists in tests/data/fitsimage_testcase
+  QString imageFile = QString(TOSTRING(KST_SRC_DIR)) + QDir::separator() + QString("tests/data") +
                       QDir::separator() + QString("fitsimage_testcase") + QDir::separator() + QString("test.fits");
 
   if (!QFile::exists(imageFile)) {

@@ -11,7 +11,7 @@
  ***************************************************************************/
 
 // The data wizard and the legacy dialogs with SSDB addresses (revived from
-// tests/regressions/testwizardssdb.cpp for the rewritten plugin): refused and silent endpoints,
+// the old tests/regressions/testwizardssdb.cpp, since removed, for the rewritten plugin): refused and silent endpoints,
 // an empty database, editing away and cancelling while the wizard's probe (5 s budget, spec §9
 // item 6) is in flight. Where the old test faked the old protocol's replies, this one runs the
 // real database on an empty store behind a forwarding proxy that counts connections and can

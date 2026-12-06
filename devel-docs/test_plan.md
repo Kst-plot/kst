@@ -1,6 +1,6 @@
 # Kst test cleanup and strategy plan
 
-Status (2026-12-05): steps 1-4 done; steps 5-8 open. 24 tests (20 unit, 2 integration, 2 ssdb),
+Status (2026-12-05): steps 1-5 done; steps 6-8 open. 24 tests (18 unit, 4 integration, 2 ssdb),
 all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks in `tests/lsan.supp`).
 - Steps 1-2 (commit 70ef67f7): `kst_add_test()` helper; `tests/common/`; `tests/unit/` with the 8
   revived legacy tests; labels. `core/testplotnanhandling.cpp` removed (dead end: it tested NaN
@@ -15,7 +15,16 @@ all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks i
   the nan/inf/previous-mode checks. Found and fixed: a field with no digits that is not
   nan/inf (`-`, `+`, `.`, `-abc`) read as +-0 in every mode; now the empty value, so a `-`
   placeholder honours "Interpret empty value as" (the branch is off the path of real numbers).
-  `asciifilegenerator.cpp` is left in `tests/datasources/ascii/` for step 5.
+  (Commits 55e38422 fix, 971a944e tests.)
+- Step 5: `tests/` now has only the target layout (section 2). `core/` and `regressions/` split
+  by tier: unit gains testapplicationsettings, testsessionformat, testdatasourcepreparation,
+  testmatrixframecount (no plugins from disk); integration gains testdatavectorstreaming,
+  testshortnames (load real plugins); `ssdb/` holds the 2 SSDB tests. Fixtures in `tests/data/`
+  (`fitstable_testcase/` kept though unused: its plugin is not built; `matlab.kst` in
+  `data/sessions/` for step 6). Generators in `tools/` with a README; all four build
+  (`replay.c` needed `<sys/time.h>`). Deleted: `kstcontrol/` (README.kstScript updated),
+  `realloc/`, `main.cpp`, `HOWTO`, `regressions/` (the old SSDB tests and its CMake). Kept
+  `common/ksttest.h`: 3 unit tests use it.
 
 ## 1. Current situation (survey of 2026-12-05)
 

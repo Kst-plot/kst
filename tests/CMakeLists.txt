@@ -3,7 +3,8 @@
 # Labels select a tier:  ctest -L unit          (fast, no plugins or external files)
 #                        ctest -L integration   (datasource plugins reading fixture files)
 #                        ctest -L ssdb          (needs the SSDB Rust binaries)
-# See devel-docs/test_plan.md for the plan behind the layout.
+# Layout: unit/, integration/, ssdb/ (one per label); common/ shared headers; data/ fixtures.
+# Manual data generators live in tools/, not here. See devel-docs/test_plan.md.
 
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 set(CMAKE_AUTOMOC ON)
@@ -40,4 +41,4 @@ endfunction()
 
 add_subdirectory(unit)
 add_subdirectory(integration)
-add_subdirectory(core)
+add_subdirectory(ssdb)

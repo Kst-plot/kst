@@ -1,5 +1,5 @@
-# Unit tests: no datasource plugins, no data files. Each runs in well under a second.
-# (Revived from the original 2007-2010 test suite.)
+# Unit tests: no datasource plugins loaded from disk and no fixture files (temporary files and
+# in-process fake sources are fine). Each runs in well under a second.
 
 foreach(test_name testcsd testeditablematrix testeqparser testgeneratedmatrix testgeneratedvector
                   testhistogram testlabelparser testmatrix testobjectstore
@@ -24,4 +24,24 @@ kst_add_test(testasciifilebuffer
   LABELS unit)
 foreach(test_name testasciiatof testasciifilebuffer)
   target_include_directories(${test_name} PRIVATE ${ascii_dir})
+endforeach()
+
+# Application settings are read back after a restart (the [%General] bug, fixed 2026-11-28)
+kst_add_test(testapplicationsettings
+  SOURCES testapplicationsettings.cpp
+  LIBS Kst6App
+  LABELS unit)
+
+# Session versions and legacy line-width migration remain stable across format upgrades
+kst_add_test(testsessionformat
+  SOURCES testsessionformat.cpp
+  LIBS Kst6Core Kst6Math Qt6::Gui
+  LABELS unit)
+
+# Prepared data sources and matrix frame counts, with in-process fake sources (revived 2026-11-29)
+foreach(test_name testdatasourcepreparation testmatrixframecount)
+  kst_add_test(${test_name}
+    SOURCES ${test_name}.cpp
+    LIBS Kst6Core
+    LABELS unit)
 endforeach()

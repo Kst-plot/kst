@@ -37,9 +37,8 @@ Note that kstScript (that is, the simple language ScriptServer understands) neve
 important that extra spacing is not added. Comments are also not supported. I feel that it is not worth improving
 this 'language'. If someone should have time, a port to javascript would certainly be better.
 
-You can use tests/kstcontrol to write kstScript macros. A list of possible commands is shown inside kstcontrol on the
-right hand side. To make macros permanent (i.e., load on start of kst) add them to the file "kstScript.txt".
-kstcontrol outputs macros you create to stdout on endMacro().
+To make macros permanent (i.e., load on start of kst) add them to the file "kstScript.txt".
+(tests/kstcontrol, a Qt 4 GUI for writing macros, was removed in 2026: it no longer built.)
 
 IMPORTANT
 ===========
