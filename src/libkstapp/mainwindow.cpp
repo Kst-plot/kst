@@ -250,7 +250,7 @@ void MainWindow::allPlotsTiedZoom() {
 }
 
 
-bool MainWindow::promptSaveDone() {
+bool MainWindow::promptSaveDone(const std::function<void()> &retry) {
   if (! _doc->isChanged()) {
     return true; // No need to ask if there is no unsaved change -> we're done
   }
@@ -258,8 +258,15 @@ bool MainWindow::promptSaveDone() {
     return true; // Nobody to ask: discard.
   }
   else { // Changes registered: ask the user
+    // Still a blocking question (devel-docs/demodal_plan.md, table A):
+    // closeEvent() needs the answer before it returns.
     int rc = QMessageBox::warning(this, tr("Kst: Save Prompt"), tr("Your document has been modified.\nSave changes?"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (rc == QMessageBox::Save) {
+      if (!_doc->isOpen()) {
+        // No file name yet: ask for one, and do what was asked once saved.
+        saveAsThen(retry);
+        return false;
+      }
       save();
     } else if (rc == QMessageBox::Cancel) {
       return false;
@@ -270,7 +277,7 @@ bool MainWindow::promptSaveDone() {
 
 
 void MainWindow::closeEvent(QCloseEvent *e) {
-  if (!promptSaveDone()) {
+  if (!promptSaveDone([this]() { close(); })) {
     e->ignore();
     return;
     }
@@ -305,19 +312,26 @@ void MainWindow::save() {
 
 
 void MainWindow::saveAs() {
-  QString fn = QFileDialog::getSaveFileName(this, tr("Kst: Save File"), _doc->fileName(), tr("Kst Sessions (*.kst)"));
-  if (fn.isEmpty()) {
-    return;
-  }
-  QString restorePath = QDir::currentPath();
-  QString kstfiledir = fn.left(fn.lastIndexOf('/')) + '/';
-  QDir::setCurrent(kstfiledir);
-  //QString currentP = QDir::currentPath();
-  _doc->save(fn);
-  QDir::setCurrent(restorePath);
-  _sessionFileName = fn;
-  setKstWindowTitle();
-  updateRecentKstFiles(fn);
+  saveAsThen(nullptr);
+}
+
+
+void MainWindow::saveAsThen(const std::function<void()> &afterSaved) {
+  saveFileDialog(this, tr("Kst: Save File"), _doc->fileName(), tr("Kst Sessions (*.kst)"),
+                 [this, afterSaved](const QString &fn) {
+    QString restorePath = QDir::currentPath();
+    QString kstfiledir = fn.left(fn.lastIndexOf('/')) + '/';
+    QDir::setCurrent(kstfiledir);
+    //QString currentP = QDir::currentPath();
+    const bool saved = _doc->save(fn);
+    QDir::setCurrent(restorePath);
+    _sessionFileName = fn;
+    setKstWindowTitle();
+    updateRecentKstFiles(fn);
+    if (saved && afterSaved) {
+      afterSaved();
+    }
+  });
 }
 
 void MainWindow::newDoc(bool force) {
@@ -325,7 +339,7 @@ void MainWindow::newDoc(bool force) {
   if (force) {
     clearApproved = true;
   } else {
-    clearApproved = promptSaveDone();
+    clearApproved = promptSaveDone([this]() { newDoc(); });
   }
 
   if (clearApproved) {
@@ -367,7 +381,7 @@ void MainWindow::newDoc(bool force) {
 }
 
 void MainWindow::open() {
-  if (!promptSaveDone()) {
+  if (!promptSaveDone([this]() { open(); })) {
     return;
   }
   const QString key = "lastOpenedKstFile";
@@ -375,12 +389,10 @@ void MainWindow::open() {
   if (fn.isEmpty()) {
       fn = _doc->fileName();
   }
-  fn = QFileDialog::getOpenFileName(this, tr("Kst: Open File"), fn, tr("Kst Sessions (*.kst)"));
-  if (fn.isEmpty()) {
-    return;
-  }
-  _settings.setValue(key, fn);
-  openFile(fn);
+  openFileDialog(this, tr("Kst: Open File"), fn, tr("Kst Sessions (*.kst)"), [this, key](const QString &fn) {
+    _settings.setValue(key, fn);
+    openFile(fn);
+  });
 }
 
 
@@ -2743,7 +2755,7 @@ void MainWindow::dropEvent(QDropEvent *event)
 {
   QString path = event->mimeData()->urls().first().toLocalFile();
   if (path.endsWith(QString(".kst"))) {
-     if (!promptSaveDone()) { // There are things to save => cancel
+     if (!promptSaveDone([this, path]() { openFile(path); })) { // There are things to save => cancel
        event->ignore();
        return;
      }

@@ -13,6 +13,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <functional>
 #include <QMainWindow>
 #include <QPointer>
 #include <QLabel>
@@ -206,7 +207,14 @@ public Q_SLOTS:
 
     void readSettings();
     void writeSettings();
-    bool promptSaveDone();
+    // True if the caller may go on (nothing to save, saved, or discarded).
+    // False if it must stop: cancelled, or the document is being saved
+    // under a name still to be chosen, in which case retry() is called once
+    // it is saved.
+    bool promptSaveDone(const std::function<void()> &retry);
+    // Asks for a file name (without a nested event loop) and saves; then
+    // calls afterSaved, if given.
+    void saveAsThen(const std::function<void()> &afterSaved);
 
     QAction* createRecentFileAction(const QString& filename, int idx, const QString& text, const char* openslot);
     void updateRecentFiles(const QString& key, QMenu *menu, QList<QAction*>& actions, QMenu* submenu, const QString& newfilename, const char* openslot);

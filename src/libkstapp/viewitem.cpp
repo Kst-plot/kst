@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "viewitem.h"
+#include "interactive.h"
 #include "objectstore.h"
 #include "applicationsettings.h"
 #include "viewitemdialog.h"
@@ -1088,22 +1089,24 @@ void ViewItem::createProtectedLayout() {
 
 
 void ViewItem::createCustomLayout(int columns) {
-  bool ok = true;
-  int default_cols = qMax(1,int(sqrt((qreal)Data::self()->plotList().count())));
-
   if (columns<1) {
-    columns = QInputDialog::getInt(view(), tr("Kst: Column Layout"),
-                                       tr("Layout in columns in order of creation.\nSelect number of columns:"),default_cols, 1,
-                                       15, 1, &ok);
+    int default_cols = qMax(1,int(sqrt((qreal)Data::self()->plotList().count())));
+    QPointer<ViewItem> self(this);
+    askInt(view(), tr("Kst: Column Layout"),
+           tr("Layout in columns in order of creation.\nSelect number of columns:"), default_cols, 1, 15, 1,
+           [self](int columns) {
+             if (self) {
+               self->createCustomLayout(columns);
+             }
+           });
+    return;
   }
 
-  if (ok) {
-    if (parentViewItem() && false) {
-      LayoutCommand *layout = new LayoutCommand(parentViewItem());
-      layout->createLayout(false, columns);
-    } else if (view()) {
-      view()->createLayout(false, columns);
-    }
+  if (parentViewItem() && false) {
+    LayoutCommand *layout = new LayoutCommand(parentViewItem());
+    layout->createLayout(false, columns);
+  } else if (view()) {
+    view()->createLayout(false, columns);
   }
 }
 

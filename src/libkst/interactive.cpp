@@ -15,7 +15,6 @@
 #include "debug.h"
 
 #include <QCoreApplication>
-#include <QFileInfo>
 #include <QInputDialog>
 #include <QPointer>
 #include <QTimer>
@@ -127,22 +126,16 @@ static void showFileDialog(QWidget *parent, const QString &caption, const QStrin
   if (refuse(QCoreApplication::translate("Kst", "file dialog"), caption)) {
     return;
   }
-  QFileDialog *dialog = new QFileDialog(parent, caption, QString(), filter);
+  // This constructor treats dir as the static QFileDialog::get...()
+  // functions do: a file in it is preselected, a missing directory falls
+  // back to the nearest existing one, and an empty one to the directory
+  // last visited.
+  QFileDialog *dialog = new QFileDialog(parent, caption, dir, filter);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setAcceptMode(acceptMode);
   dialog->setFileMode(fileMode);
   if (fileMode == QFileDialog::Directory) {
     dialog->setOption(QFileDialog::ShowDirsOnly, true);
-  }
-  if (!dir.isEmpty()) {
-    // Like the static QFileDialog::get...() functions: dir may name a file.
-    QFileInfo info(dir);
-    if (info.isDir() || fileMode == QFileDialog::Directory) {
-      dialog->setDirectory(dir);
-    } else {
-      dialog->setDirectory(info.absolutePath());
-      dialog->selectFile(info.fileName());
-    }
   }
   QObject::connect(dialog, &QFileDialog::fileSelected, dialog, [onSelected](const QString &file) {
     if (onSelected && !file.isEmpty()) {

@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "pictureitem.h"
+#include "interactive.h"
 
 #include "debug.h"
 #include "dialogdefaults.h"
@@ -78,14 +79,17 @@ void CreatePictureCommand::createItem() {
     filter += " *."+QString(formats.at(i)).toUpper() + " *." + QString(formats.at(i)).toLower();
   }
   filter += ')';
-  QString file = QFileDialog::getOpenFileName(_view, tr("Kst: Open Image"), start_dir, filter);
-  if (file.isEmpty())
-    return;
-  dialogDefaults().setValue("picture/startdir", QFileInfo(file).path());
-  _item = new PictureItem(_view, QImage(file));
-  _view->setCursor(Qt::CrossCursor);
+  QPointer<CreatePictureCommand> self(this);
+  openFileDialog(_view, tr("Kst: Open Image"), start_dir, filter, [self](const QString &file) {
+    if (!self || !self->_view) {
+      return;
+    }
+    dialogDefaults().setValue("picture/startdir", QFileInfo(file).path());
+    self->_item = new PictureItem(self->_view, QImage(file));
+    self->_view->setCursor(Qt::CrossCursor);
 
-  CreateCommand::createItem();
+    self->CreateCommand::createItem();
+  });
 }
 
 void PictureItem::creationPolygonChanged(View::CreationEvent event) {

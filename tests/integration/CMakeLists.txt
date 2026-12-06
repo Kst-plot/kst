@@ -40,5 +40,6 @@ set_target_properties(writesession PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_B
 kst_add_test(testnonblockingdialogs
   SOURCES testnonblockingdialogs.cpp
   LIBS Kst6App
+  DEFINITIONS KST_SRC_DIR=${PROJECT_SOURCE_DIR}
   LABELS integration
   TIMEOUT 60)

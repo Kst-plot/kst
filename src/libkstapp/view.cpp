@@ -12,6 +12,7 @@
  ***************************************************************************/
 
 #include "view.h"
+#include "interactive.h"
 #include "scene.h"
 #include "viewitem.h"
 #include "layoutboxitem.h"
@@ -358,14 +359,10 @@ bool View::eventFilter(QObject *obj, QEvent *event) {
 
 
 void View::createCustomLayout() {
-  bool ok;
   int default_cols = qMax(1,int(sqrt((qreal)Data::self()->plotList().count())));
-  int columns = QInputDialog::getInt(this, tr("Kst: Column Layout"),
-                                      tr("Layout in columns in order of creation.\nSelect number of columns:"),default_cols, 1,
-                                      15, 1, &ok);
-  if (ok) {
-    createLayout(false, columns);
-  }
+  askInt(this, tr("Kst: Column Layout"),
+         tr("Layout in columns in order of creation.\nSelect number of columns:"), default_cols, 1, 15, 1,
+         [this](int columns) { createLayout(false, columns); });
 }
 
 

@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "filerequester.h"
+#include "interactive.h"
 #include "geticon.h"
 
 #include <QStyle>
@@ -102,17 +103,14 @@ void FileRequester::updateFile(const QString &file) {
 
 
 void FileRequester::chooseFile() {
-  QString file;
+  // The dialog is a child of this widget, so the callback can't outlive it.
+  auto chosen = [this](const QString &file) { setFile(file); };
   if (_mode == QFileDialog::ExistingFile) {
-    file = QFileDialog::getOpenFileName(this, tr("Open File"), _file, tr("All Files (*)"));
+    openFileDialog(this, tr("Open File"), _file, tr("All Files (*)"), chosen);
   } else if (_mode == QFileDialog::Directory) {
-    file = QFileDialog::getExistingDirectory(this, tr("Logfile Directory"), _file);
+    directoryDialog(this, tr("Logfile Directory"), _file, chosen);
   } else {
-    file = QFileDialog::getSaveFileName(this, tr("Save File"), _file, tr("All Files (*)"));
-  }
-
-  if (!file.isEmpty()) {
-    setFile(file);
+    saveFileDialog(this, tr("Save File"), _file, tr("All Files (*)"), chosen);
   }
 }
 

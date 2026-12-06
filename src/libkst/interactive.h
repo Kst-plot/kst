@@ -67,9 +67,10 @@ KSTCORE_EXPORT void askQuestion(QWidget *parent, QMessageBox::Icon icon,
 
 // File dialogs shown with open(); onSelected is called with the chosen path
 // only if the user accepts.  dir may be a directory or a file (whose
-// directory is opened, with the file preselected).  The dialog deletes
-// itself when closed.  In non-interactive mode nothing is shown, the request
-// is logged, and onSelected is not called.
+// directory is opened, with the file preselected), as for the static
+// QFileDialog::get...() functions.  The dialog deletes itself when closed.
+// In non-interactive mode nothing is shown, the request is logged, and
+// onSelected is not called.
 KSTCORE_EXPORT void openFileDialog(QWidget *parent, const QString &caption, const QString &dir,
                                    const QString &filter,
                                    std::function<void(const QString &)> onSelected);

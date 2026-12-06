@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "tabwidget.h"
+#include "interactive.h"
 #include "mainwindow.h"
 #include "view.h"
 #include "viewitem.h"
@@ -175,12 +176,16 @@ void TabWidget::closeCurrentView() {
 
 void TabWidget::renameCurrentView() {
   QTabBar *tb = tabBar();
-  int idx = tb->currentIndex();
-  bool ok = false;
-  QString rc = QInputDialog::getText(this, tr("Rename Tab"), tr("Enter a new tab name:"), QLineEdit::Normal, tb->tabText(idx), &ok);
-  if (ok) {
-    tb->setTabText(idx, rc);
-  }
+  // Rename the view that was current when asked, even if another tab is
+  // chosen (or this one closed) while the dialog is up.
+  QPointer<View> view = currentView();
+  askText(this, tr("Rename Tab"), tr("Enter a new tab name:"), tb->tabText(tb->currentIndex()),
+          [this, view](const QString &name) {
+            const int idx = view ? indexOf(view) : -1;
+            if (idx >= 0) {
+              tabBar()->setTabText(idx, name);
+            }
+          });
 }
 
 void TabWidget::setCurrentViewName(QString name) {

@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "svgitem.h"
+#include "interactive.h"
 #include "debug.h"
 #include "dialogdefaults.h"
 
@@ -87,16 +88,17 @@ void SvgItem::setSvgData(const QByteArray &svgData) {
 void CreateSvgCommand::createItem() {
   QString start_dir = dialogDefaults().value("svg/startdir", ".").toString();
   QString filter = "SVG Images (*.svg *.SVG)";
-  QString file = QFileDialog::getOpenFileName(_view, tr("Kst: Open SVG Image"), start_dir, filter);
+  QPointer<CreateSvgCommand> self(this);
+  openFileDialog(_view, tr("Kst: Open SVG Image"), start_dir, filter, [self](const QString &file) {
+    if (!self || !self->_view) {
+      return;
+    }
+    dialogDefaults().setValue("svg/startdir", QFileInfo(file).path());
+    self->_item = new SvgItem(self->_view, file);
+    self->_view->setCursor(Qt::CrossCursor);
 
-  if (file.isEmpty())
-    return;
-
-  dialogDefaults().setValue("svg/startdir", QFileInfo(file).path());
-  _item = new SvgItem(_view, file);
-  _view->setCursor(Qt::CrossCursor);
-
-  CreateCommand::createItem();
+    self->CreateCommand::createItem();
+  });
 }
 
 

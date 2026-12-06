@@ -224,4 +224,26 @@ Each step is a separate commit that builds and runs on its own:
   accepts the print dialog points `CUPS_SERVER` at nothing and skips if a
   printer is still reachable: a first version sent a job to the default
   printer.
+- **Step 5 (table D), 2026-12-05:** done, through `openFileDialog()`,
+  `saveFileDialog()`, `directoryDialog()`, `askInt()` and `askText()`. The
+  helpers pass the start path to `QFileDialog`'s
+  `(parent, caption, directory, filter)` constructor, which handles it as
+  the static functions do (a file in it is preselected; empty means the
+  directory last visited). Checked on Plasma 6 / Wayland with a probe
+  program: the helper and the static call show the same native KDE dialog,
+  with the same directory, preselected file and filter, for open and save.
+  Things the plan missed:
+  - **Save prompt + Save As:** "Save" in the (still blocking) save prompt
+    on a document that has never been saved called the blocking Save As.
+    Now Save As is asynchronous, so `promptSaveDone(retry)` returns false
+    (the action stops), and once the file is saved `retry` runs the action
+    again (close, New, Open, drop of a .kst file).
+  - Qt's own non-native `QFileDialog` asks "file exists, replace?" with a
+    nested `exec()` of its own on accept. That's inside Qt, and the static
+    `getSaveFileName()` did the same; the native KDE dialog asks in its own
+    process. Left alone; set `DontConfirmOverwrite` and ask with
+    `askQuestion()` if it matters for the IPC.
+  - The column-layout input in `ViewItem::createCustomLayout` now calls
+    itself again with the answer; the tab-rename dialog renames the tab that
+    was current when it was opened.
 

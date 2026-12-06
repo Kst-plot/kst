@@ -15,6 +15,8 @@
 #include <QTreeView>
 #include <QInputDialog>
 #include <QLabel>
+#include <QTabBar>
+#include <QToolButton>
 #include <QMessageBox>
 #include <QAbstractButton>
 #include <QPrintDialog>
@@ -33,10 +35,17 @@
 #include "document.h"
 #include "interactive.h"
 #include "mainwindow.h"
+#include "filerequester.h"
+#include "tabwidget.h"
+#include "view.h"
+#include "pictureitem.h"
 #include "datamanager.h"
 #include "viewprimitivedialog.h"
 
 using namespace Kst;
+
+#define STR_(x) #x
+#define STR(x) STR_(x)
 
 namespace {
 
@@ -225,6 +234,176 @@ private Q_SLOTS:
     QTRY_VERIFY(!QApplication::activeModalWidget());
     QVERIFY(QFile::exists(pdf));
     QCOMPARE(dialogDefaults().value("print/path").toString(), pdf);
+  }
+
+  // ---- Table D: file and input dialogs
+
+  void saveAsThenOpen() {
+    setInteractive(true);
+    QTemporaryDir dir;
+    const QString kst = dir.filePath("saved.kst");
+    window()->newDoc(true);
+
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->saveAs(); }));
+    QFileDialog *fd = openDialog<QFileDialog>();
+    QVERIFY(fd);
+    QCOMPARE(fd->acceptMode(), QFileDialog::AcceptSave);
+    QCOMPARE(fd->windowModality(), Qt::WindowModal);
+    QVERIFY(fd->nameFilters().join(";").contains("*.kst"));
+    fd->selectFile(kst);
+    static_cast<QDialog *>(fd)->accept(); // QFileDialog::accept() is protected
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QVERIFY(QFile::exists(kst));
+    QVERIFY(window()->document()->isOpen());
+
+    // Open starts where the last session was opened or saved, with that file selected.
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->open(); }));
+    fd = openDialog<QFileDialog>();
+    QVERIFY(fd);
+    QCOMPARE(fd->acceptMode(), QFileDialog::AcceptOpen);
+    QCOMPARE(fd->fileMode(), QFileDialog::ExistingFile);
+    QCOMPARE(fd->directory().absolutePath(), QDir(dir.path()).absolutePath());
+    QCOMPARE(fd->selectedFiles().value(0), kst);
+    static_cast<QDialog *>(fd)->accept(); // QFileDialog::accept() is protected
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(window()->document()->fileName(), kst);
+
+    // Cancelling changes nothing.
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->saveAs(); }));
+    fd = openDialog<QFileDialog>();
+    QVERIFY(fd);
+    fd->reject();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(window()->document()->fileName(), kst);
+  }
+
+  // "Save changes?" (still blocking) on a document that was never saved: Save asks for a name
+  // without a nested loop, and New goes ahead once the document is saved.
+  void savePromptThenSaveAs() {
+    setInteractive(true);
+    QTemporaryDir dir;
+    const QString kst = dir.filePath("untitled.kst");
+    window()->newDoc(true);
+    window()->document()->setChanged(true);
+    QVERIFY(!window()->document()->isOpen());
+
+    QTimer::singleShot(100, []() {
+      QMessageBox *box = openDialog<QMessageBox>();
+      if (box) {
+        box->button(QMessageBox::Save)->click();
+      }
+    });
+    window()->newDoc(); // runs the save prompt's nested loop until the timer answers it
+    QFileDialog *fd = openDialog<QFileDialog>();
+    QVERIFY(fd); // the file dialog is up and newDoc() has returned
+    QVERIFY(window()->document()->isChanged()); // nothing cleared yet
+    fd->selectFile(kst);
+    static_cast<QDialog *>(fd)->accept(); // QFileDialog::accept() is protected
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QVERIFY(QFile::exists(kst));
+    QVERIFY(!window()->document()->isOpen()); // New went ahead after the save
+    QVERIFY(!window()->document()->isChanged());
+  }
+
+  void fileDialogNonInteractive() {
+    setInteractive(false);
+    window()->saveAs();
+    window()->open();
+    QTest::qWait(50);
+    QVERIFY(!QApplication::activeModalWidget());
+  }
+
+  void renameTab() {
+    setInteractive(true);
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->tabWidget()->renameCurrentView(); }));
+    QInputDialog *input = openDialog<QInputDialog>();
+    QVERIFY(input);
+    QCOMPARE(input->inputMode(), QInputDialog::TextInput);
+    input->setTextValue("Renamed");
+    input->accept();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QTabBar *tb = window()->tabWidget()->tabBar();
+    QCOMPARE(tb->tabText(tb->currentIndex()), QString("Renamed"));
+  }
+
+  void columnLayout() {
+    setInteractive(true);
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->tabWidget()->currentView()->createCustomLayout(); }));
+    QInputDialog *input = openDialog<QInputDialog>();
+    QVERIFY(input);
+    QCOMPARE(input->inputMode(), QInputDialog::IntInput);
+    QCOMPARE(input->intMinimum(), 1);
+    QCOMPARE(input->intMaximum(), 15);
+    input->setIntValue(2);
+    input->accept();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+  }
+
+  void pictureItemFileDialog() {
+    setInteractive(true);
+    View *view = window()->tabWidget()->currentView();
+    view->setMouseMode(View::Default);
+    const QString image = QString(STR(KST_SRC_DIR)) + "/tests/data/sessions/testimage.png";
+    dialogDefaults().setValue("picture/startdir", QFileInfo(image).path());
+
+    CreatePictureCommand *cmd = new CreatePictureCommand(view);
+    QVERIFY(returnsWithoutNestedLoop([cmd]() { cmd->createItem(); }));
+    QFileDialog *fd = openDialog<QFileDialog>();
+    QVERIFY(fd);
+    QCOMPARE(QDir(fd->directory()).absolutePath(), QFileInfo(image).absolutePath());
+    QCOMPARE(view->mouseMode(), View::Default); // nothing happens until a file is chosen
+    fd->selectFile(image);
+    static_cast<QDialog *>(fd)->accept(); // QFileDialog::accept() is protected
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(view->mouseMode(), View::Create); // the picture is now drawn with the mouse
+    view->setMouseMode(View::Default);         // abandons (and deletes) the creation
+  }
+
+  void fileRequester_data() {
+    QTest::addColumn<int>("mode");
+    QTest::newRow("open") << int(QFileDialog::ExistingFile);
+    QTest::newRow("directory") << int(QFileDialog::Directory);
+    QTest::newRow("save") << int(QFileDialog::AnyFile);
+  }
+
+  void fileRequester() {
+    QFETCH(int, mode);
+    setInteractive(true);
+    QTemporaryDir dir;
+    const QString file = dir.filePath("data.txt");
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+    const QString chosen = mode == QFileDialog::Directory ? dir.path() : file;
+    // Saving over the existing file would make Qt's own (non-native) file dialog ask
+    // "replace?" in a nested loop of its own: pick a new name instead.
+    const QString saveAs = dir.filePath("new.txt");
+
+    QWidget host(window(), Qt::Window);
+    FileRequester *requester = new FileRequester(&host);
+    requester->setMode(QFileDialog::FileMode(mode));
+    requester->setFile(chosen);
+    host.show();
+
+    QToolButton *button = requester->findChild<QToolButton *>();
+    QVERIFY(button);
+    QVERIFY(returnsWithoutNestedLoop([button]() { button->click(); }));
+    QFileDialog *fd = openDialog<QFileDialog>();
+    QVERIFY(fd);
+    QCOMPARE(fd->fileMode(), QFileDialog::FileMode(mode));
+    QCOMPARE(fd->acceptMode(), mode == QFileDialog::AnyFile ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+    if (mode == QFileDialog::Directory) {
+      QCOMPARE(QDir(fd->directory()).absolutePath(), QDir(dir.path()).absolutePath());
+    } else {
+      QCOMPARE(fd->selectedFiles().value(0), file); // starts on the current file
+    }
+    const QString expected = mode == QFileDialog::AnyFile ? saveAs : chosen;
+    if (mode == QFileDialog::AnyFile) {
+      fd->selectFile(saveAs);
+    }
+    static_cast<QDialog *>(fd)->accept(); // QFileDialog::accept() is protected
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(QFileInfo(requester->file()).absoluteFilePath(), QFileInfo(expected).absoluteFilePath());
   }
 
   // ---- Table E: processEvents() removed
