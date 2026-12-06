@@ -216,4 +216,12 @@ Each step is a separate commit that builds and runs on its own:
   box parented to the dialog would vanish with it. `showMessageBox()`
   therefore creates the box once control is back in the event loop, on the
   dialog if it is still shown, else on the window the dialog belongs to.
+- **Step 4 (table C), 2026-12-05:** done. The two "clear settings"
+  confirmations use `askQuestion()`; non-interactively they refuse (the
+  question's default, Ok, would wipe the settings nobody asked to clear)
+  instead of taking the default. The print dialog is opened with `open()`;
+  the `QPrinter` is on the heap and deleted with the dialog. The test that
+  accepts the print dialog points `CUPS_SERVER` at nothing and skips if a
+  printer is still reachable: a first version sent a job to the default
+  printer.
 

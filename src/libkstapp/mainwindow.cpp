@@ -909,28 +909,37 @@ void MainWindow::savePrinterDefaults(QPrinter *printer) {
 }
 
 void MainWindow::print() {
-  QPrinter printer(QPrinter::ScreenResolution);
-  printer.setResolution(300);
+  if (!isInteractive()) {
+    Debug::self()->log(tr("Non-interactive: the print dialog is not shown."), Debug::Warning);
+    return;
+  }
+  // The printer must outlive the dialog, which is shown with open() and
+  // answered through finished().
+  QPrinter *printer = new QPrinter(QPrinter::ScreenResolution);
+  printer->setResolution(300);
 
-  setPrinterDefaults(&printer);
+  setPrinterDefaults(printer);
 
 #ifndef Q_OS_WIN
   // QPrintDialog: Cannot be used on non-native printers
-  printer.setOutputFileName(dialogDefaults().value("print/path", "./print.pdf").toString());
+  printer->setOutputFileName(dialogDefaults().value("print/path", "./print.pdf").toString());
 #endif
-  QPointer<QPrintDialog> pd = new QPrintDialog(&printer, this);
+  QPrintDialog *pd = new QPrintDialog(printer, this);
+  pd->setAttribute(Qt::WA_DeleteOnClose);
   pd->setOption(QPrintDialog::PrintToFile);
   pd->setOption(QPrintDialog::PrintPageRange, true);
   pd->setOption(QAbstractPrintDialog::PrintShowPageSize,true);
-
-  if (pd->exec() == QDialog::Accepted) {
-    QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
-    printToPrinter(&printer);
-    QApplication::restoreOverrideCursor();
-    savePrinterDefaults(&printer);
-  }
-  dialogDefaults().setValue("print/path", printer.outputFileName());
-  delete pd;
+  connect(pd, &QObject::destroyed, [printer]() { delete printer; });
+  connect(pd, &QDialog::finished, this, [this, printer](int result) {
+    if (result == QDialog::Accepted) {
+      QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
+      printToPrinter(printer);
+      QApplication::restoreOverrideCursor();
+      savePrinterDefaults(printer);
+    }
+    dialogDefaults().setValue("print/path", printer->outputFileName());
+  });
+  pd->open();
 }
 #endif
 
@@ -2531,46 +2540,39 @@ void MainWindow::showThemeDialog() {
 
 
 void MainWindow::clearDefaults() {
-
-  QMessageBox confirmationBox;
-  confirmationBox.setText(tr("Clear all settings and defaults?"));
-  confirmationBox.setInformativeText(tr("You are about to clear all settings defaults in all dialogs in kst.\nThis can not be undone."));
-  confirmationBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-  confirmationBox.setDefaultButton(QMessageBox::Ok);
-  int confirmed = confirmationBox.exec();
-
-  switch (confirmed) {
-  case QMessageBox::Ok:
-    dialogDefaults().clear();
-    ApplicationSettings::self()->clear();
-    DataSourcePluginManager::settingsObject().clear();
-    break;
-  case QMessageBox::Cancel:
-  default:
-    // cancel: do nothing at all.
-    break;
+  if (!isInteractive()) {
+    // The question's default is Ok, but nobody asked for this: keep the settings.
+    Debug::self()->log(tr("Non-interactive: settings not cleared."), Debug::Warning);
+    return;
   }
+  askQuestion(this, QMessageBox::NoIcon, tr("Kst"), tr("Clear all settings and defaults?"),
+              QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok,
+              [](QMessageBox::StandardButton answer) {
+                if (answer == QMessageBox::Ok) {
+                  dialogDefaults().clear();
+                  ApplicationSettings::self()->clear();
+                  DataSourcePluginManager::settingsObject().clear();
+                }
+                // cancel: do nothing at all.
+              },
+              tr("You are about to clear all settings defaults in all dialogs in kst.\nThis can not be undone."));
 }
 
 void MainWindow::clearDataSourceSettings() {
-
-  QMessageBox confirmationBox;
-  confirmationBox.setText(tr("Clear datasource settings?"));
-  confirmationBox.setInformativeText(tr("You are about to clear all\nconfiguration settings for\nall datasources/file types."));
-  confirmationBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-  confirmationBox.setDefaultButton(QMessageBox::Ok);
-  int confirmed = confirmationBox.exec();
-
-  switch (confirmed) {
-  case QMessageBox::Ok:
-    DataSourcePluginManager::settingsObject().clear();
-    break;
-  case QMessageBox::Cancel:
-  default:
-    // cancel: do nothing at all.
-    break;
+  if (!isInteractive()) {
+    // The question's default is Ok, but nobody asked for this: keep the settings.
+    Debug::self()->log(tr("Non-interactive: settings not cleared."), Debug::Warning);
+    return;
   }
-
+  askQuestion(this, QMessageBox::NoIcon, tr("Kst"), tr("Clear datasource settings?"),
+              QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok,
+              [](QMessageBox::StandardButton answer) {
+                if (answer == QMessageBox::Ok) {
+                  DataSourcePluginManager::settingsObject().clear();
+                }
+                // cancel: do nothing at all.
+              },
+              tr("You are about to clear all\nconfiguration settings for\nall datasources/file types."));
 }
 
 

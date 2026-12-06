@@ -16,6 +16,9 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
+#include <QAbstractButton>
+#include <QPrintDialog>
+#include <QPrinterInfo>
 #include <QPointer>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -26,6 +29,7 @@
 
 #include "application.h"
 #include "debug.h"
+#include "dialogdefaults.h"
 #include "document.h"
 #include "interactive.h"
 #include "mainwindow.h"
@@ -164,6 +168,65 @@ private Q_SLOTS:
     QVERIFY(loggedSince(logBefore, Debug::Error, "plugin failed"));
   }
 
+  // ---- Table C: questions and the print dialog
+
+  void clearDefaultsAsks() {
+    setInteractive(true);
+    dialogDefaults().setValue("test/marker", 42);
+
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->clearDefaults(); }));
+    QMessageBox *box = openDialog<QMessageBox>();
+    QVERIFY(box);
+    QCOMPARE(box->windowModality(), Qt::WindowModal);
+    QCOMPARE(box->defaultButton(), box->button(QMessageBox::Ok));
+    box->button(QMessageBox::Cancel)->click();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(dialogDefaults().value("test/marker").toInt(), 42); // cancelled: kept
+
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->clearDefaults(); }));
+    box = openDialog<QMessageBox>();
+    QVERIFY(box);
+    box->button(QMessageBox::Ok)->click();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QVERIFY(!dialogDefaults().contains("test/marker")); // cleared
+  }
+
+  void clearDefaultsNonInteractive() {
+    setInteractive(false);
+    dialogDefaults().setValue("test/marker", 42);
+    window()->clearDefaults();
+    QVERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(dialogDefaults().value("test/marker").toInt(), 42); // nobody asked: kept
+    dialogDefaults().remove("test/marker");
+  }
+
+  void printDialog() {
+    setInteractive(true);
+    QTemporaryDir dir;
+    const QString pdf = dir.filePath("print.pdf");
+    dialogDefaults().setValue("print/path", pdf);
+
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->print(); }));
+    QPrintDialog *pd = openDialog<QPrintDialog>();
+    QVERIFY(pd);
+    pd->reject();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QVERIFY(!QFile::exists(pdf));
+
+    // Accepting prints for real: only when no real printer can be reached (main() points CUPS
+    // at nothing), so that the only destination is the pdf file.
+    if (!QPrinterInfo::availablePrinters().isEmpty()) {
+      QSKIP("a real printer is reachable; not accepting the print dialog");
+    }
+    QVERIFY(returnsWithoutNestedLoop([]() { window()->print(); }));
+    pd = openDialog<QPrintDialog>();
+    QVERIFY(pd);
+    pd->accept();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QVERIFY(QFile::exists(pdf));
+    QCOMPARE(dialogDefaults().value("print/path").toString(), pdf);
+  }
+
   // ---- Table E: processEvents() removed
 
   // The tree's header is sized to its contents when shown, then left for the user to resize.
@@ -199,6 +262,10 @@ int main(int argc, char **argv) {
   QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settings.path());
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+  // No real printer: the print test must never send a job to one.
+  qputenv("CUPS_SERVER", QFile::encodeName(settings.filePath("no-cups-here.sock")));
+  qputenv("PRINTER", "");
+  qputenv("LPDEST", "");
   Kst::Application application(argc, argv);
   Q_INIT_RESOURCE(icons);
   application.initMainWindow();
