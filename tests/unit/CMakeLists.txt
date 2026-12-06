@@ -45,3 +45,9 @@ foreach(test_name testdatasourcepreparation testmatrixframecount)
     LIBS Kst6Core
     LABELS unit)
 endforeach()
+
+# IPC framing, value encoding, version negotiation and error responses (devel-docs/ipc_protocol.md)
+kst_add_test(testipcprotocol
+  SOURCES testipcprotocol.cpp
+  LIBS Kst6App
+  LABELS unit)

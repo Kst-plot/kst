@@ -1278,6 +1278,10 @@ void addViewItems(Registry &r) {
     PlotItem *p = static_cast<PlotItem *>(cmd->item());
     const bool placed = props.contains(QStringLiteral("pos")) || props.contains(QStringLiteral("size"));
     if (placed) {
+      // Not in a layout: the item goes straight into the scene, as one
+      // drawn with the mouse does.
+      view->scene()->addItem(p);
+      view->configurePlotFontDefaults(p);
       const Value pos = props.value(QStringLiteral("pos"));
       const Value size = props.value(QStringLiteral("size"));
       placeItem(p, props.contains(QStringLiteral("pos")) ? pos.x : 0.5,

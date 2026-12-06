@@ -13,13 +13,50 @@
 #include "ipcprotocol.h"
 
 #include <QtEndian>
-#include <QStringDecoder>
 
 #include <cmath>
 #include <limits>
 
 namespace Kst {
 namespace Ipc {
+
+// Strict UTF-8 (RFC 3629): no overlong forms, no surrogates, nothing above
+// U+10FFFF.
+static bool isValidUtf8(const QByteArray &bytes) {
+  const auto *p = reinterpret_cast<const unsigned char *>(bytes.constData());
+  const qsizetype n = bytes.size();
+  qsizetype i = 0;
+  while (i < n) {
+    const unsigned char c = p[i];
+    if (c < 0x80) {
+      ++i;
+      continue;
+    }
+    int more;
+    uint cp;
+    uint min;
+    if ((c & 0xe0) == 0xc0) {
+      more = 1; cp = c & 0x1f; min = 0x80;
+    } else if ((c & 0xf0) == 0xe0) {
+      more = 2; cp = c & 0x0f; min = 0x800;
+    } else if ((c & 0xf8) == 0xf0) {
+      more = 3; cp = c & 0x07; min = 0x10000;
+    } else {
+      return false;
+    }
+    for (int k = 1; k <= more; ++k) {
+      if (i + k >= n || (p[i + k] & 0xc0) != 0x80) {
+        return false;
+      }
+      cp = (cp << 6) | (p[i + k] & 0x3f);
+    }
+    if (cp < min || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+      return false;
+    }
+    i += more + 1;
+  }
+  return true;
+}
 
 const char ProtocolVersion[] = "0.1";
 
@@ -119,9 +156,7 @@ FrameReader::Status FrameReader::next(QByteArray *json, QString *error) {
   *json = _buffer.mid(8, jsonLength);
   _buffer.remove(0, 4 + length);
 
-  QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-  (void)decoder.decode(*json);
-  if (decoder.hasError()) {
+  if (!isValidUtf8(*json)) {
     *error = QStringLiteral("frame is not valid UTF-8");
     return Bad;
   }

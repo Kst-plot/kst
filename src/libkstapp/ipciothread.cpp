@@ -230,6 +230,15 @@ void IoServer::handleFrame(Connection *c, const QByteArray &json) {
   QJsonParseError parseError;
   QJsonDocument doc = QJsonDocument::fromJson(json, &parseError);
   if (parseError.error != QJsonParseError::NoError) {
+    // QJsonDocument only parses objects and arrays; valid JSON of another
+    // kind (5, "x", null) is an invalid request, not a parse error.
+    const QJsonDocument wrapped = QJsonDocument::fromJson("[" + json + "]");
+    if (wrapped.isArray() && wrapped.array().size() == 1) {
+      write(c, errorResponse(QJsonValue::Null, Error{ErrorCode::InvalidRequest,
+                                                     QStringLiteral("a message must be a JSON object or array"),
+                                                     QJsonObject()}));
+      return;
+    }
     write(c, errorResponse(QJsonValue::Null,
                            Error{ErrorCode::ParseError,
                                  QStringLiteral("JSON parse error at offset %1: %2")
