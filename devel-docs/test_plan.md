@@ -1,11 +1,21 @@
 # Kst test cleanup and strategy plan
 
-Status (2026-12-05): steps 1-3 done; steps 4-8 open. 22 tests (18 unit, 2 integration, 2 ssdb),
+Status (2026-12-05): steps 1-4 done; steps 5-8 open. 24 tests (20 unit, 2 integration, 2 ssdb),
 all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks in `tests/lsan.supp`).
 - Steps 1-2 (commit 70ef67f7): `kst_add_test()` helper; `tests/common/`; `tests/unit/` with the 8
   revived legacy tests; labels. `core/testplotnanhandling.cpp` removed (dead end: it tested NaN
   guards that were never committed).
-- Step 3: the other 6 legacy tests revived; see "Step 3 results" below.
+- Step 3 (commits c7501230 fixes, 3f4d7ddd tests): the other 6 legacy tests revived; see
+  "Step 3 results" below.
+- Step 4: the ASCII tests are unit tests (they need no plugin or file), `tests/unit/testasciiatof`
+  and `testasciifilebuffer`, compiling `kst_atof.cpp` / `asciifilebuffer.cpp` + `asciifiledata.cpp`
+  in. testasciifilebuffer passed as is, once its misspelled `initTestcase` (never run) and the
+  Qt 5 `qCompare` specialisation were fixed. testasciiatof expected NaN for unparsable times
+  but predates the NaN mode (2e85c2ee, 2013; the default gives 0): it now sets NaN mode, and has
+  the nan/inf/previous-mode checks. Found and fixed: a field with no digits that is not
+  nan/inf (`-`, `+`, `.`, `-abc`) read as +-0 in every mode; now the empty value, so a `-`
+  placeholder honours "Interpret empty value as" (the branch is off the path of real numbers).
+  `asciifilegenerator.cpp` is left in `tests/datasources/ascii/` for step 5.
 
 ## 1. Current situation (survey of 2026-12-05)
 

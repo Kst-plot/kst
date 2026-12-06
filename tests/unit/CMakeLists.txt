@@ -9,3 +9,19 @@ foreach(test_name testcsd testeditablematrix testeqparser testgeneratedmatrix te
     LIBS Kst6Core Kst6Math
     LABELS unit)
 endforeach()
+
+# The ASCII datasource's parser and file buffer, compiled in from the plugin's sources.
+set(ascii_dir ${PROJECT_SOURCE_DIR}/src/datasources/ascii)
+kst_add_test(testasciiatof
+  SOURCES testasciiatof.cpp ${ascii_dir}/kst_atof.cpp
+  LIBS Kst6Core
+  DEFINITIONS KST_USE_KST_ATOF
+  LABELS unit)
+kst_add_test(testasciifilebuffer
+  SOURCES testasciifilebuffer.cpp ${ascii_dir}/asciifilebuffer.cpp ${ascii_dir}/asciifiledata.cpp
+  LIBS Kst6Core
+  DEFINITIONS KST_SMALL_PRREALLOC
+  LABELS unit)
+foreach(test_name testasciiatof testasciifilebuffer)
+  target_include_directories(${test_name} PRIVATE ${ascii_dir})
+endforeach()

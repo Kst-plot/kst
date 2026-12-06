@@ -396,7 +396,7 @@ void TestDataSource::testAsciiSpecialValues() {
     {"nan", nan}, {"NaN", nan}, {"-nan", nan}, {"+nan", nan},
     {"inf", inf}, {"Inf", inf}, {"INFINITY", inf}, {"+inf", inf}, {"-inf", -inf},
     {"1e400", inf}, {"-1e400", -inf}, {"2.5", 2.5}, {"-0.125", -0.125},
-    {"abc", empty},
+    {"abc", empty}, {"-", empty},
   };
   QStringList tokens;
   for (const auto &c : cases) {
