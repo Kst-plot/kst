@@ -105,6 +105,7 @@ double LexicalCast::fromDouble(const char* signedp) const
     if (specialValue((const char*)p - 1, neg, &special)) {
       return special;
     }
+    return nanValue(); // unparsable ("-", ".", "-abc"): the empty value, not -0
   }
 
   negexp = 1;
