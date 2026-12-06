@@ -26,7 +26,6 @@
 #include "debug.h"
 #include "objectstore.h"
 #include "updatemanager.h"
-#include "scalarscriptinterface.h"
 
 namespace Kst {
 
@@ -54,10 +53,6 @@ QString VScalar::_automaticDescriptiveName() const {
 
 QString VScalar::typeString() const {
   return staticTypeString;
-}
-
-ScriptInterface* VScalar::createScriptInterface() {
-  return new ScalarVectorSI(this);
 }
 
 void VScalar::change(DataSourcePtr in_datasource, const QString &in_field, qint64 in_f0) {

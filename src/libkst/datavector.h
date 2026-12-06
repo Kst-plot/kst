@@ -140,12 +140,10 @@ class KSTCORE_EXPORT DataVector : public Vector, public DataPrimitive
     virtual void internalUpdate();
 
     //implemented in Vector too but must not be virtual.
-    QByteArray scriptInterface(QList<QByteArray> &command);
 
     /** does the vector represent ctime? */
     virtual bool isCTime() const;
 
-    virtual ScriptInterface* createScriptInterface();
 
   protected:
     DataVector(ObjectStore *store);

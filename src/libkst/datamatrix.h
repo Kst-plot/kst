@@ -140,7 +140,6 @@ class KSTCORE_EXPORT DataMatrix : public Matrix, public DataPrimitive
     virtual LabelInfo yLabelInfo() const;
     virtual LabelInfo titleInfo() const;
 
-    virtual ScriptInterface* createScriptInterface();
 
     qint64 fileLength() const;
 

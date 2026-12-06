@@ -27,7 +27,6 @@
 #include "datacollection.h"
 #include "objectstore.h"
 #include "dataobjectplugin.h"
-#include "dataobjectscriptinterface.h"
 
 namespace Kst {
 
@@ -52,11 +51,6 @@ void BasicPlugin::_initializeShortName() {
     max_pluginnum = _pluginnum;
   _pluginnum++;
 
-}
-
-
-ScriptInterface* BasicPlugin::createScriptInterface() {
-  return new PluginSI(this);
 }
 
 

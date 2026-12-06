@@ -107,7 +107,6 @@ target_sources(Kst6App PRIVATE
     arrowitem.h
     arrowitemdialog.h
     arrowpropertiestab.h
-    arrowscriptinterface.h
     axis.h
     axistab.h
     baddatasourcedialog.h
@@ -116,7 +115,6 @@ target_sources(Kst6App PRIVATE
     bugreportwizard.h
     builtindatasources.h
     builtingraphics.h
-    buttonitem.h
     cartesianrenderitem.h
     changedatasampledialog.h
     changefiledialog.h
@@ -171,16 +169,13 @@ target_sources(Kst6App PRIVATE
     labelitemdialog.h
     labelpropertiestab.h
     labelrenderer.h
-    labelscriptinterface.h
     labeltab.h
     layoutboxitem.h
     layouttab.h
     legenditem.h
     legenditemdialog.h
-    legendscriptinterface.h
     legendtab.h
     linedimensionstab.h
-    lineedititem.h
     lineitem.h
     lineitemdialog.h
     logdialog.h
@@ -198,7 +193,6 @@ target_sources(Kst6App PRIVATE
     plotitemmanager.h
     plotmarkers.h
     plotrenderitem.h
-    plotscriptinterface.h
     pluginmenuitemaction.h
     powerspectrumdialog.h
     primitivemodel.h
@@ -206,7 +200,6 @@ target_sources(Kst6App PRIVATE
     scalardialog.h
     scalarmodel.h
     scene.h
-    scriptserver.h
     selectionrect.h
     sessionmodel.h
     sharedaxisboxitem.h
@@ -225,7 +218,6 @@ target_sources(Kst6App PRIVATE
     viewgridlayout.h
     viewitem.h
     viewitemdialog.h
-    viewitemscriptinterface.h
     viewmatrixdialog.h
     viewprimitivedialog.h
     viewvectordialog.h
@@ -236,7 +228,6 @@ target_sources(Kst6App PRIVATE
     arrowitem.cpp
     arrowitemdialog.cpp
     arrowpropertiestab.cpp
-    arrowscriptinterface.cpp
     axis.cpp
     axistab.cpp
     baddatasourcedialog.cpp
@@ -245,7 +236,6 @@ target_sources(Kst6App PRIVATE
     bugreportwizard.cpp
     builtindatasources.cpp
     builtingraphics.cpp
-    buttonitem.cpp
     cartesianrenderitem.cpp
     changedatasampledialog.cpp
     changefiledialog.cpp
@@ -299,16 +289,13 @@ target_sources(Kst6App PRIVATE
     labelitemdialog.cpp
     labelpropertiestab.cpp
     labelrenderer.cpp
-    labelscriptinterface.cpp
     labeltab.cpp
     layoutboxitem.cpp
     layouttab.cpp
     legenditem.cpp
     legenditemdialog.cpp
-    legendscriptinterface.cpp
     legendtab.cpp
     linedimensionstab.cpp
-    lineedititem.cpp
     lineitem.cpp
     lineitemdialog.cpp
     logdialog.cpp
@@ -326,7 +313,6 @@ target_sources(Kst6App PRIVATE
     plotitemmanager.cpp
     plotmarkers.cpp
     plotrenderitem.cpp
-    plotscriptinterface.cpp
     pluginmenuitemaction.cpp
     powerspectrumdialog.cpp
     primitivemodel.cpp
@@ -334,7 +320,6 @@ target_sources(Kst6App PRIVATE
     scalardialog.cpp
     scalarmodel.cpp
     scene.cpp
-    scriptserver.cpp
     selectionrect.cpp
     sessionmodel.cpp
     sharedaxisboxitem.cpp
@@ -353,7 +338,6 @@ target_sources(Kst6App PRIVATE
     viewgridlayout.cpp
     viewitem.cpp
     viewitemdialog.cpp
-    viewitemscriptinterface.cpp
     viewmatrixdialog.cpp
     viewprimitivedialog.cpp
     viewvectordialog.cpp

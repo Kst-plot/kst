@@ -139,15 +139,8 @@ bool Document::save(const QString& to) {
   xml.writeStartDocument();
   xml.writeStartElement("kst");
   xml.writeAttribute("version", ObjectStore::CurrentSessionVersionString);
-  if (_win->scriptServerNameSet()) {
-    QString server_name = _win->scriptServerName();
-    QString user_name = "--"+kstApp->userName();
-    if (server_name.endsWith(user_name)) {
-      server_name.remove(server_name.lastIndexOf(user_name),10000);
-      xml.writeAttribute("scriptServerNameHasUserName", QVariant(true).toString());
-    }
-
-    xml.writeAttribute("scriptServerName", server_name);
+  if (_win->sessionNameSet()) {
+    xml.writeAttribute("sessionName", _win->sessionName());
   }
 
   xml.writeStartElement("data");
@@ -286,13 +279,13 @@ bool Document::open(const QString& file) {
         QXmlStreamAttributes attrs = xml.attributes();
         objectStore()->sessionVersionString = attrs.value("version").toString();
         objectStore()->sessionVersion = ObjectStore::encodedSessionVersion(objectStore()->sessionVersionString);
-        QString server_name = attrs.value("scriptServerName").toString();
-        if (attrs.value("scriptServerNameHasUserName").toString() == "true") {
-          server_name += "--"  + kstApp->userName();
+        // sessionName; older versions of kst wrote scriptServerName.
+        QString session_name = attrs.value("sessionName").toString();
+        if (session_name.isEmpty()) {
+          session_name = attrs.value("scriptServerName").toString();
         }
-
-        if (!server_name.isEmpty()) {
-          _win->setScriptServerName(server_name);
+        if (!session_name.isEmpty()) {
+          _win->setSessionName(session_name);
         }
       } else if (n == "data") {
         if (state != Unknown) {

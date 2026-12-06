@@ -48,7 +48,7 @@ void CurvePlacement::updateButtons() {
 
 
 CurvePlacement::Place CurvePlacement::place() const {
-  if (/*(!isVisible()) ||*/ _noPlot->isChecked())   //the dialogscriptinterface hides dialogs.
+  if (/*(!isVisible()) ||*/ _noPlot->isChecked())
                                                     //instead, before calling place() make sure
                                                     //editmode()==New
     return NoPlot;

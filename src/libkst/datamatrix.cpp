@@ -25,7 +25,6 @@
 #include "datacollection.h"
 #include "debug.h"
 #include "objectstore.h"
-#include "matrixscriptinterface.h"
 
 
 // xStart, yStart < 0             count from end
@@ -131,11 +130,6 @@ void DataMatrix::releaseConsumer() {
   _consumerId = 0;
   _consumerSource = 0L;
 }
-
-ScriptInterface* DataMatrix::createScriptInterface() {
-  return new DataMatrixSI(this);
-}
-
 
 void DataMatrix::change(DataSourcePtr file, const QString &field,
                         int xStart, int yStart,

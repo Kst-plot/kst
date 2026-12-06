@@ -50,7 +50,6 @@ class AboutDialog;
 class ShortcutDialog;
 class TabWidget;
 class View;
-class ScriptServer;
 class ViewVectorDialog;
 
 
@@ -76,9 +75,12 @@ class MainWindow : public QMainWindow
     void updateRecentKstFiles(const QString& newfilename = QString());
 
     void setKstWindowTitle();
-    QString scriptServerName();
-    bool scriptServerNameSet();
-    void setScriptServerName(QString server_name);
+    // The session name shown in the title bar and reported to IPC clients:
+    // set explicitly (--session-name, a loaded .kst, IPC), else the base
+    // name of the session file, else "kst".
+    QString sessionName() const;
+    bool sessionNameSet() const { return _sessionNameSet; }
+    void setSessionName(const QString &name);
 
 public Q_SLOTS:
     void copyTab();
@@ -231,7 +233,6 @@ public Q_SLOTS:
     Document *_doc;
     TabWidget *_tabWidget;
     QUndoGroup *_undoGroup;
-    ScriptServer* _scriptServer;
     QSettings& _settings;
 
     DataManager *_dataManager;
@@ -391,8 +392,9 @@ public Q_SLOTS:
     int _ae_autosave_period;
     QTimer *_ae_Timer;
     QString _sessionFileName;
+    QString _sessionName;
+    bool _sessionNameSet;
 
-    friend class ScriptServer;
 };
 
 }

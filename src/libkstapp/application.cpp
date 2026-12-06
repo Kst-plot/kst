@@ -24,7 +24,6 @@
 #include "datasource.h"
 #include "dialogdefaults.h"
 #include "datasourcepluginmanager.h"
-//#include "dialogscriptinterface.h"
 #include "settings.h"
 #include "geticon.h"
 #include "interactive.h"

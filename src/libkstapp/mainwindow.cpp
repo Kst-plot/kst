@@ -64,7 +64,6 @@
 #include "settings.h"
 
 #include "dialoglauncher.h"
-#include "scriptserver.h"
 
 #include "geticon.h"
 
@@ -121,10 +120,10 @@ MainWindow::MainWindow() :
     _ae_export_all(false),
     _ae_autosave_period(0),
     _ae_Timer(0),
-    _sessionFileName(QString())
+    _sessionFileName(QString()),
+    _sessionNameSet(false)
 {
   _doc = new Document(this);
-  _scriptServer = new ScriptServer(_doc->objectStore());
   _videoMapper = new QSignalMapper(this);
 
   _tabWidget = new TabWidget(this);
@@ -174,8 +173,6 @@ MainWindow::~MainWindow() {
   _doc = 0;
   delete _viewVectorDialog;
   _viewVectorDialog = 0;
-  delete _scriptServer;
-  _scriptServer = 0;
 }
 
 
@@ -368,7 +365,6 @@ void MainWindow::newDoc(bool force) {
     delete _doc;
     resetNameIndexes();
     _doc = new Document(this);
-    _scriptServer->setStore(_doc->objectStore());
     if (_debugDialog) {
       _debugDialog->setObjectStore(_doc->objectStore());
     }
@@ -418,35 +414,30 @@ void MainWindow::updateRecentKstFiles(const QString& filename)
 void MainWindow::setKstWindowTitle()
 {
   QString title = "Kst";
-  QString server_name = _scriptServer->serverName;
-  QString user_name = "--"+kstApp->userName();
-
-  if (server_name.endsWith(user_name)) {
-    server_name.remove(server_name.lastIndexOf(user_name),10000);
-  }
-
   if (!_sessionFileName.isEmpty()) {
     title += " - " + _sessionFileName;
   }
-  if (scriptServerNameSet()) {
-    title += " -- " + server_name;
+  if (_sessionNameSet) {
+    title += " -- " + _sessionName;
   }
   setWindowTitle(title);
 }
 
-QString MainWindow::scriptServerName()
+QString MainWindow::sessionName() const
 {
-  return _scriptServer->serverName;
+  if (_sessionNameSet) {
+    return _sessionName;
+  }
+  if (!_sessionFileName.isEmpty()) {
+    return QFileInfo(_sessionFileName).completeBaseName();
+  }
+  return QStringLiteral("kst");
 }
 
-bool MainWindow::scriptServerNameSet()
+void MainWindow::setSessionName(const QString &name)
 {
-  return _scriptServer->serverNameSet;
-}
-
-void MainWindow::setScriptServerName(QString server_name)
-{
-  _scriptServer->setScriptServerName(server_name);
+  _sessionName = name;
+  _sessionNameSet = !name.isEmpty();
   setKstWindowTitle();
 }
 
@@ -592,7 +583,6 @@ void MainWindow::autoExportImage() {
 bool MainWindow::initFromCommandLine() {
   delete _doc;
   _doc = new Document(this);
-  _scriptServer->setStore(_doc->objectStore());
 
   CommandLineParser P(_doc, this);
 
@@ -619,6 +609,9 @@ bool MainWindow::initFromCommandLine() {
   if (!P.kstFileName().isEmpty()) {
     _sessionFileName = P.kstFileName();
     setKstWindowTitle();
+  }
+  if (!P.sessionName().isEmpty()) {
+    setSessionName(P.sessionName());
   }
   _doc->setChanged(false);
   return ok;

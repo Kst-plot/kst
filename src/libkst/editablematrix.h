@@ -40,7 +40,6 @@ class KSTCORE_EXPORT EditableMatrix : public Matrix {
 
     virtual QString _automaticDescriptiveName() const;
 
-    ScriptInterface* createScriptInterface();
 };
 
 typedef SharedPtr<EditableMatrix> EditableMatrixPtr;

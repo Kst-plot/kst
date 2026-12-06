@@ -35,7 +35,6 @@
 #include "psdcalculator.h"
 #include "objectstore.h"
 
-#include "dataobjectscriptinterface.h"
 
 using namespace std;
 
@@ -78,11 +77,6 @@ void PSD::_initializeShortName() {
   if (_psdnum>max_psdnum)
     max_psdnum = _psdnum;
   _psdnum++;
-}
-
-
-ScriptInterface* PSD::createScriptInterface() {
-  return new SpectrumSI(this);
 }
 
 
