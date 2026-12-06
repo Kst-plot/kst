@@ -1,9 +1,11 @@
 # Kst test cleanup and strategy plan
 
-Status: steps 1 and 2 done 2026-12-05 (uncommitted at time of writing); steps 3-8 open.
-Done: `kst_add_test()` helper in `tests/CMakeLists.txt`; `tests/common/` (testnextcolor.h, ksttest.h);
-`tests/unit/` with the 8 revived legacy tests; labels `unit` / `ssdb`; 16 tests pass.
-`core/testplotnanhandling.cpp` was removed (dead end: it tested NaN guards that were never committed).
+Status (2026-12-05): steps 1-3 done; steps 4-8 open. 22 tests (18 unit, 2 integration, 2 ssdb),
+all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks in `tests/lsan.supp`).
+- Steps 1-2 (commit 70ef67f7): `kst_add_test()` helper; `tests/common/`; `tests/unit/` with the 8
+  revived legacy tests; labels. `core/testplotnanhandling.cpp` removed (dead end: it tested NaN
+  guards that were never committed).
+- Step 3: the other 6 legacy tests revived; see "Step 3 results" below.
 
 ## 1. Current situation (survey of 2026-12-05)
 
@@ -101,14 +103,83 @@ Each step is its own commit. Suggested model per step in brackets.
    - Every bug fix gets a regression test in the right tier.
    - pyKst demos become scripted end-to-end tests after the IPC rewrite (see `ipc_plan.md`), not before.
 
-## 4. Open decisions
+## 4. Step 3 results
+
+Stale expectations (updated, with the history that made them stale):
+- testhistogram: `GeneratedVector::changeRange` sets min/max at once (since at least 2011).
+- testmatrix: `Matrix::change()` allocates, so `setValue` works at once.
+- testlabelparser: `x^y^z` nests as `x^{y^{z}}` since 26cadcd4 (2011); it used to be a parse error.
+- testdatasource / testdatamatrix: ASCII columns are `"Column N"`; default comment character is
+  `#` only (a752c8f4, 2011); `dataInfo("")` is no longer whole-file info; from a given start, skip
+  reads are not aligned (520c4f32, 2013); counting from the end, the window ends at the last
+  complete skip block (015c6f92, 2026); FITS images are also vectors, and the matrix uses the
+  file's WCS unless the scale is overridden (2026).
+- The tests used `DataSource::internalUpdate()` (a no-op since the update-loop rewrite) and bare
+  `loadSource()` (updates disabled); they now use `internalDataSourceUpdate()` and
+  `findOrLoadSource()`, as the app does.
+- QImage tests read `src/images/kst.png`, the app icon, redrawn in 2016; they now generate their
+  own image (`tests/common/testimage.h`).
+
+Real bugs found and fixed:
+- `Matrix::calcNoSpikeRange()`: min/max taken over the NaN pixels only (6ec4b5d0, 2015), so a 0%
+  "smart threshold" in the image dialog gave +-1e300.
+- Editable/generated matrices, data matrix scale overrides, generated vectors: doubles saved to
+  session files with 6 significant digits (`QString::number(x)`), e.g. xmin 1234567.125 came
+  back as 1234570. Now `'g', 17`, as DataVector already did.
+- QImage source: INDEX missing from the vector list since bd1b5fe8 (2010), though `read()`
+  supports it: the data wizard defaulted x to GRAY for images, `kst image.png -y GRAY` (x defaults
+  to INDEX) drew empty curves, and INDEX vectors on images stayed empty. (The plugin's static
+  `fieldList()`, which does list INDEX, is dead code: `fieldListForSource()` has no callers.)
+- ASCII source: comment lines never recognised when counting columns (Qt 6 port aed67c17, 2025:
+  `anchoredPattern` vs the line's trailing newline), giving phantom "Column N" fields.
+- ASCII source: explicit special values. Before: `nan`, `-nan`, `+nan`, `-inf` and `+inf` read
+  as 0 or -0 (Kst's own parser, `KST_USE_KST_ATOF`, is used on every platform), only unsigned `inf`
+  worked, and in fixed-width columns `inf` read as 0 too. Now `nan`/`inf`/`infinity`, any case,
+  signed or not, read as NaN/+-inf in every column mode and whatever "Interpret empty value as"
+  says; that setting applies to empty or unparsable fields only. A NaN does not become the
+  "previous" value; an inf does. The check (`LexicalCast::specialValue`) is cold and runs only
+  for fields without digits: no measurable cost to parsing numbers (benchmarked).
+- ASCII source: with no time format set, an unparsable field (`abc`) in whitespace/custom columns
+  went to `LexicalCast::fromTime()`, which "parsed" it with an empty format as 0, so "Interpret
+  empty value as NaN/previous" was ignored for it. `_timeFormatLength` was also uninitialised and
+  never reset.
+- ASCII source, all GCC builds: "Interpret empty value as: previous" was compiled out and hidden in
+  the dialog. `src/datasources/CMakeLists.txt` defined `KST_NO_THREAD_LOCAL` when
+  `NOT GCC_VERSION VERSION_GREATER 4.2`, and `GCC_VERSION` is never set. Guard removed (it was for
+  GCC <= 4.2); Clang and MSVC builds always had the option.
+- ASCII source: each destroyed source leaked its open QFile and 16 KB buffer.
+
+Test infrastructure added: `tests/integration/` (label `integration`); `tests/common/testimage.h`,
+`testsettings.h` (tests no longer read or write the user's `~/.config/kst`); `tests/lsan.supp`;
+integration tests fail (not skip) when a fixture is missing, and skip only when a plugin was not
+built.
+
+## 5. Open decisions
 
 - Should `KST_BUILD_TESTS` default to ON, or switch to the standard `BUILD_TESTING` + `include(CTest)`?
 - Rendering tests: image comparison is brittle across fonts and platforms. Proposal: only "renders without NaN warnings" smoke tests, like `testplotnanhandling`.
-- Is `1e300` from `minValueNoSpike()` a bug? (Step 3.)
+- Explicit `nan`/`inf` in ASCII files keep their meaning regardless of the "Interpret empty
+  value as" setting (step 3). Decided 2026-12-05.
+- The "previous" option now appears in the ASCII dialog on Linux (see step 3 results).
 
-## 5. Notes for whoever picks this up
+## 6. Known bugs found, not fixed
 
-- Build dir: `build/` (Release, `KST_BUILD_TESTS=ON`); `build-asan/` for ASAN. Run `ninja && ctest` in `build/`.
+- Equation parser leaks the nodes it built when a parse fails (no `%destructor` in
+  `src/libkstmath/eparse.y`; the grammar is untyped, so this needs typing it). Suppressed in
+  `tests/lsan.supp`.
+- libkstmath saves some doubles with 6 significant digits too: histogram min/max
+  (`histogram.cpp`), PSD/CSD sample rate (`psd.cpp`, `csd.cpp`). Same fix as in libkst; a session
+  round-trip test (step 6) would catch the rest.
+- `Matrix::calcNoSpikeRange()` samples `size_t(rand() * (NS-1) / RAND_MAX)`, which almost never
+  picks the last pixel. Negligible for real images.
+- ASCII "previous" mode keeps the previous value in a thread-local, and multithreaded parsing
+  splits the file into chunks read in worker threads, so an empty field at the start of a chunk
+  may repeat a value from that worker's last read rather than the row above. Not checked.
+- `testwizardssdb` and `testapplicationsettings` still isolate settings by hand; they could use
+  `tests/common/testsettings.h`.
+
+## 7. Notes for whoever picks this up
+
+- Build dir: `build/` (Release, `KST_BUILD_TESTS=ON`); `build-asan/` for ASAN+UBSan. Run `ninja && ctest` in either. UBSan only prints (`runtime error`), it does not fail a test: grep the verbose output.
 - Plugins are found relative to the executable, so tests that load datasource plugins must run with output in `${CMAKE_BINARY_DIR}/bin`.
 - A scratch project that builds the legacy tests against the built libraries (include dirs: `tests`, `build`, `src/libkst`, `build/src/libkst`, `src/libkstmath`, `build/src/libkstmath`; defs `KST_USE_QTEST_MAIN`, `KST_SRC_DIR`; link `libKst6Core.so`, `libKst6Math.so`, Qt6 Test/Widgets/Xml/Network) worked without changes for 11 of the 14 legacy tests.

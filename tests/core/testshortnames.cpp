@@ -69,7 +69,10 @@ private:
   }
 
 private Q_SLOTS:
-  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  void initTestCase() {
+    QStandardPaths::setTestModeEnabled(true);
+    Builtins::initPrimitives(); // once, as the application does: each call registers new factories
+  }
   void init() { NamedObject::resetNameIndex(); }
 
   // both parts of "name (X1)" match: that object, even if the short name is duplicated
@@ -155,7 +158,6 @@ private Q_SLOTS:
   // X1..X13), so its X5 and X6 collide with saved scalars that claim them.
   // This is what happens when a data source gains meta scalars.
   void testRepairOverflowingSlaves() {
-    Builtins::initPrimitives();
     ObjectStore store;
 
     const QString variables =
@@ -273,7 +275,6 @@ private Q_SLOTS:
   // element claims X20.., and the second claims X10..X19 but overflows into
   // X20..X22.  The overflowing (later) slaves move, not the earlier ones.
   void testRepairOverflowAgainstLoadOrder() {
-    Builtins::initPrimitives();
     ObjectStore store;
 
     NamedObject::beginSessionLoad();
@@ -313,7 +314,6 @@ private Q_SLOTS:
   // A primitive whose data source is missing from <data> loads it on demand.
   // The source's meta scalars must not use up the primitive's saved number.
   void testOnDemandSourceKeepsPrimitiveNumber() {
-    Builtins::initPrimitives();
     DataSourcePluginManager::init();
     TestNextColor colors;
     QTemporaryDir dir;

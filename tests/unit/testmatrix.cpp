@@ -84,12 +84,12 @@ void TestMatrix::testMatrix() {
   QVERIFY(m2->setValueRaw(2, 2, 6.0)); //fails
 
   Kst::MatrixPtr um1 = Kst::kst_cast<Kst::Matrix>(_store.createObject<Kst::Matrix>());
-  um1->change(3, 3, 0, 0, 1, 1);
+  um1->change(3, 3, 0, 0, 1, 1); // change() allocates the matrix, so it can be set at once
   um1->setEditable(true);
   um1->zero();
-  QVERIFY(!um1->setValue(0, 0, 1.0));
-  QVERIFY(!um1->setValue(1, 1, 1.0));
-  QVERIFY(!um1->setValue(2, 2, 1.0));
+  QVERIFY(um1->setValue(0, 0, 1.0));
+  QVERIFY(um1->setValue(1, 1, 1.0));
+  QVERIFY(um1->setValue(2, 2, 1.0));
 
   QVERIFY(um1->resize(3, 3, false));
   um1->zero();
@@ -164,17 +164,37 @@ void TestMatrix::testMatrix() {
   QVERIFY(sm->setValueRaw(1, 0, 1.0));
   QVERIFY(sm->setValueRaw(1, 1, 1.1));
 
+  // no clipping: the full range of the data
   sm->calcNoSpikeRange(0);
   QCOMPARE(sm->minValueNoSpike(), 0.0);
-  QCOMPARE(sm->maxValueNoSpike(), 0.0);
+  QCOMPARE(sm->maxValueNoSpike(), 1.1);
 
   sm->calcNoSpikeRange(-100);
   QCOMPARE(sm->minValueNoSpike(), 0.0);
-  QCOMPARE(sm->maxValueNoSpike(), 0.0);
+  QCOMPARE(sm->maxValueNoSpike(), 1.1);
 
+  // clipping (more than half is clamped to just under half): a range within the data,
+  // from random sampling
   sm->calcNoSpikeRange(0.9);
-  QVERIFY(sm->minValueNoSpike() >= 1E+300 );
-  QVERIFY(sm->maxValueNoSpike() <= -1E+300);
+  QVERIFY(sm->minValueNoSpike() >= 0.0);
+  QVERIFY(sm->maxValueNoSpike() <= 1.1);
+  QVERIFY(sm->minValueNoSpike() <= sm->maxValueNoSpike());
+
+  // NaNs are ignored
+  QVERIFY(sm->setValueRaw(0, 0, NAN));
+  sm->calcNoSpikeRange(0);
+  QCOMPARE(sm->minValueNoSpike(), 0.1);
+  QCOMPARE(sm->maxValueNoSpike(), 1.1);
+
+  // all NaN: zero range
+  for (int x = 0; x < 2; ++x) {
+    for (int y = 0; y < 2; ++y) {
+      QVERIFY(sm->setValueRaw(x, y, NAN));
+    }
+  }
+  sm->calcNoSpikeRange(0);
+  QCOMPARE(sm->minValueNoSpike(), 0.0);
+  QCOMPARE(sm->maxValueNoSpike(), 0.0);
 }
 
 QTEST_MAIN(TestMatrix)

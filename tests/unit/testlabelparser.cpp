@@ -18,6 +18,11 @@
 
 static Kst::ObjectStore _store;
 
+// The chunk colors the tests expect come from here.
+static Label::Parsed *parse(const QString &text) {
+  return Label::parse(text, QColor(Qt::black));
+}
+
 void TestLabelParser::cleanupTestCase() {
   _store.clear();
 }
@@ -54,15 +59,15 @@ void TestLabelParser::dumpTree(Label::Parsed *l) {
 
 
 void TestLabelParser::testLabelParser() {
-  Label::Parsed *parsed = Label::parse("");
+  Label::Parsed *parsed = parse("");
   QVERIFY(parsed != 0L);
   QVERIFY(parsed->chunk->prev == 0L);
   QVERIFY(parsed->chunk->next == 0L);
-  QVERIFY(parsed->chunk->text == QString::null);
+  QVERIFY(parsed->chunk->text == QString());
   QCOMPARE(parsed->chunk->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("a");
+  parsed = parse("a");
   QVERIFY(parsed != 0L);
   QVERIFY(parsed->chunk->prev == 0L);
   QVERIFY(parsed->chunk->next == 0L);
@@ -70,7 +75,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(parsed->chunk->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("\\]");
+  parsed = parse("\\]");
   QVERIFY(parsed != 0L);
   QVERIFY(parsed->chunk->prev == 0L);
   QVERIFY(parsed->chunk->next == 0L);
@@ -78,7 +83,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(parsed->chunk->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("\\\\");
+  parsed = parse("\\\\");
   QVERIFY(parsed != 0L);
   QVERIFY(parsed->chunk->prev == 0L);
   QVERIFY(parsed->chunk->next == 0L);
@@ -86,7 +91,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(parsed->chunk->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("\\tau");
+  parsed = parse("\\tau");
   QVERIFY(parsed != 0L);
   QVERIFY(parsed->chunk->prev == 0L);
   QVERIFY(parsed->chunk->next == 0L);
@@ -94,21 +99,21 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(parsed->chunk->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("\\t");
+  parsed = parse("\\t");
   QVERIFY(parsed != 0L);
   QCOMPARE(parsed->chunk->text, QString(""));
   QCOMPARE(parsed->chunk->tab, true);
   QCOMPARE(parsed->chunk->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("\\n");
+  parsed = parse("\\n");
   QVERIFY(parsed != 0L);
   QCOMPARE(parsed->chunk->text, QString(""));
   QCOMPARE(parsed->chunk->linebreak, true);
   QCOMPARE(parsed->chunk->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("\\tau\\Theta");
+  parsed = parse("\\tau\\Theta");
   QVERIFY(parsed != 0L);
   QVERIFY(parsed->chunk->next == 0L);
   QVERIFY(parsed->chunk->text[0] == QChar(0x3A4 + 0x20));
@@ -118,7 +123,7 @@ void TestLabelParser::testLabelParser() {
 
   Label::Chunk *c = 0L;
 
-  parsed = Label::parse("\\taufoo bar\\n\\Theta");
+  parsed = parse("\\taufoo bar\\n\\Theta");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next != 0L);
@@ -134,13 +139,42 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->text, QString(QChar(0x398)));
   delete parsed;
 
-  parsed = Label::parse("x^y^z");
-  QVERIFY(parsed == 0L);
+  // repeated scripts nest (x^y^z is x^{y^{z}}), since 2011; they used to be parse errors
+  parsed = parse("x^y^z");
+  QVERIFY(parsed != 0L);
+  c = parsed->chunk;
+  QCOMPARE(c->text, QString("x"));
+  QVERIFY(c->next == 0L);
+  QVERIFY(c->down == 0L);
+  QVERIFY(c->up != 0L);
+  c = c->up;
+  QCOMPARE(c->text, QString("y"));
+  QCOMPARE(c->vOffset, Label::Chunk::Up);
+  QVERIFY(c->up != 0L);
+  c = c->up;
+  QCOMPARE(c->text, QString("z"));
+  QCOMPARE(c->vOffset, Label::Chunk::Up);
+  QVERIFY(c->up == 0L);
+  QVERIFY(c->next == 0L);
+  delete parsed;
 
-  parsed = Label::parse("x_y_z");
-  QVERIFY(parsed == 0L);
+  parsed = parse("x_y_z");
+  QVERIFY(parsed != 0L);
+  c = parsed->chunk;
+  QCOMPARE(c->text, QString("x"));
+  QVERIFY(c->up == 0L);
+  QVERIFY(c->down != 0L);
+  c = c->down;
+  QCOMPARE(c->text, QString("y"));
+  QCOMPARE(c->vOffset, Label::Chunk::Down);
+  QVERIFY(c->down != 0L);
+  c = c->down;
+  QCOMPARE(c->text, QString("z"));
+  QCOMPARE(c->vOffset, Label::Chunk::Down);
+  QVERIFY(c->down == 0L);
+  delete parsed;
 
-  parsed = Label::parse("x^y_z");
+  parsed = parse("x^y_z");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->prev == 0L);
@@ -165,7 +199,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::Down);
   delete parsed;
 
-  parsed = Label::parse("x^{}");
+  parsed = parse("x^{}");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->prev == 0L);
@@ -192,7 +226,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("x^{y+1}_{z-1}");
+  parsed = parse("x^{y+1}_{z-1}");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->prev == 0L);
@@ -226,7 +260,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("x\\^y");
+  parsed = parse("x\\^y");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->prev == 0L);
@@ -237,7 +271,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("x^{y^{q+1} + 1}_{z-1}");
+  parsed = parse("x^{y^{q+1} + 1}_{z-1}");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->prev == 0L);
@@ -298,7 +332,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("{2*2}");
+  parsed = parse("{2*2}");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next == 0L);
@@ -309,7 +343,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::None);
   delete parsed;
 
-  parsed = Label::parse("x^100");
+  parsed = parse("x^100");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next != 0L);
@@ -326,7 +360,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::Up);
   delete parsed;
 
-  parsed = Label::parse("x^100*200");
+  parsed = parse("x^100*200");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next != 0L);
@@ -343,7 +377,7 @@ void TestLabelParser::testLabelParser() {
   QCOMPARE(c->vOffset, Label::Chunk::Up);
   delete parsed;
 
-  parsed = Label::parse("[ a ^label ]");
+  parsed = parse("[ a ^label ]");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next == 0L);
@@ -353,7 +387,7 @@ void TestLabelParser::testLabelParser() {
   QVERIFY(c->scalar);
   delete parsed;
 
-  parsed = Label::parse("[vector[2]]");
+  parsed = parse("[vector[2]]");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next == 0L);
@@ -364,7 +398,7 @@ void TestLabelParser::testLabelParser() {
   QVERIFY(c->vector);
   delete parsed;
 
-  parsed = Label::parse("[a][b]");
+  parsed = parse("[a][b]");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next != 0L);
@@ -380,7 +414,7 @@ void TestLabelParser::testLabelParser() {
   QVERIFY(c->scalar);
   delete parsed;
 
-  parsed = Label::parse("[a]*[b]");
+  parsed = parse("[a]*[b]");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next != 0L);
@@ -402,7 +436,7 @@ void TestLabelParser::testLabelParser() {
   QVERIFY(c->scalar);
   delete parsed;
 
-  parsed = Label::parse("[x]^[a]_[b][c]");
+  parsed = parse("[x]^[a]_[b][c]");
   QVERIFY(parsed != 0L);
   c = parsed->chunk;
   QVERIFY(c->next != 0L);
@@ -430,49 +464,49 @@ void TestLabelParser::testLabelParser() {
   QVERIFY(c->scalar);
   delete parsed;
 
-  parsed = Label::parse("Ends in a \\");
+  parsed = parse("Ends in a \\");
   delete parsed;
 
-  parsed = Label::parse("_");
+  parsed = parse("_");
   delete parsed;
 
-  parsed = Label::parse("A weird { case }");
+  parsed = parse("A weird { case }");
   delete parsed;
 
-  parsed = Label::parse("x^y^foo{ case }");
+  parsed = parse("x^y^foo{ case }");
   delete parsed;
 
-  parsed = Label::parse("x^5\\");
+  parsed = parse("x^5\\");
   delete parsed;
 
-  parsed = Label::parse("}");
+  parsed = parse("}");
   delete parsed;
 
-  parsed = Label::parse("Average period (ADU)");
+  parsed = parse("Average period (ADU)");
   delete parsed;
 
-  parsed = Label::parse("PSD (ADU/{Hz^{1/2}})");
+  parsed = parse("PSD (ADU/{Hz^{1/2}})");
   delete parsed;
 
-  parsed = Label::parse("\\Sigma^{(x+5)^2}_{5+1} + \\Pi^{\\Sigma^{i-j}_{i+j}}_{x = 0} + 5");
+  parsed = parse("\\Sigma^{(x+5)^2}_{5+1} + \\Pi^{\\Sigma^{i-j}_{i+j}}_{x = 0} + 5");
   QVERIFY(parsed != 0L);
   // more to test here
   delete parsed;
 
-  parsed = Label::parse("A test \\textbf{bold \\textit{italicbold}} \\textit{italic}\n42^{\\textbf{42}^{42}} 42^\\textbf{42^{42}} 42^{42}\n\\underline{a whole\\tregion  underlined}");
+  parsed = parse("A test \\textbf{bold \\textit{italicbold}} \\textit{italic}\n42^{\\textbf{42}^{42}} 42^\\textbf{42^{42}} 42^{42}\n\\underline{a whole\\tregion  underlined}");
   //dumpTree(parsed);
   // FIXME
   delete parsed;
 
-  parsed = Label::parse("\\textbf{\\textit{italicbold}bold}");
+  parsed = parse("\\textbf{\\textit{italicbold}bold}");
   // FIXME
   delete parsed;
 
-  parsed = Label::parse("\\textcolor{red}{red}black");
+  parsed = parse("\\textcolor{red}{red}black");
   // FIXME
   delete parsed;
 
-  parsed = Label::parse("\\textbf{bold}unbold");
+  parsed = parse("\\textbf{bold}unbold");
   // FIXME
   delete parsed;
 

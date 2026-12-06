@@ -23,6 +23,16 @@
 KSTMATH_EXPORT extern /*"C"*/ int yyparse(Kst::ObjectStore *store);
 KSTMATH_EXPORT extern /*"C"*/ void *ParsedEquation;
 KSTMATH_EXPORT extern /*"C"*/ struct yy_buffer_state *yy_scan_string(const char*);
+KSTMATH_EXPORT extern /*"C"*/ void yy_delete_buffer(struct yy_buffer_state *);
+
+namespace {
+// the scanner's buffer for one equation, deleted (as enodes.cpp does) when done
+struct ScanBuffer {
+  explicit ScanBuffer(const char *equation) : buffer(yy_scan_string(equation)) {}
+  ~ScanBuffer() { yy_delete_buffer(buffer); }
+  struct yy_buffer_state *buffer;
+};
+}
 
 bool optimizerFailed = false;
 
@@ -45,7 +55,7 @@ void TestEqParser::cleanupTestCase() {
 bool TestEqParser::validateText(const char *equation, const char *expect) {
   bool failure = false;
   QString txt;
-  yy_scan_string(equation);
+  ScanBuffer scan(equation);
   int rc = yyparse(&_store);
   if (rc == 0) {
     vectorsUsed.clear();
@@ -80,7 +90,7 @@ bool TestEqParser::validateText(const char *equation, const char *expect) {
 
 
 bool TestEqParser::validateEquation(const char *equation, double x, double result, const double tol) {
-  yy_scan_string(equation);
+  ScanBuffer scan(equation);
   int rc = yyparse(&_store);
   if (rc == 0) {
     vectorsUsed.clear();
@@ -134,7 +144,7 @@ bool TestEqParser::validateEquation(const char *equation, double x, double resul
 
 bool TestEqParser::validateParserFailures(const char *equation) {
   bool success = true;
-  yy_scan_string(equation);
+  ScanBuffer scan(equation);
   if (0 == yyparse(&_store)) {
     printf("Test of (%s) parsing passed, but should have failed.\n", equation);
     success = false;

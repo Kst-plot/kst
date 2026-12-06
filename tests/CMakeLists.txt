@@ -1,7 +1,8 @@
 # Kst tests. Enabled with -DKST_BUILD_TESTS=ON; run with ctest from the build directory.
 #
-# Labels select a tier:  ctest -L unit   (fast, no plugins or external files)
-#                        ctest -L ssdb   (needs the SSDB Rust binaries)
+# Labels select a tier:  ctest -L unit          (fast, no plugins or external files)
+#                        ctest -L integration   (datasource plugins reading fixture files)
+#                        ctest -L ssdb          (needs the SSDB Rust binaries)
 # See devel-docs/test_plan.md for the plan behind the layout.
 
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
@@ -14,8 +15,9 @@ set(CMAKE_AUTOMOC ON)
 #     [DEFINITIONS <defs...>]   compile definitions
 #     [TIMEOUT <seconds>])
 #
-# The executable goes to <build>/bin because datasource plugins are found relative to it, and the
-# test runs with the offscreen Qt platform.
+# The executable goes to <build>/bin because datasource plugins are found relative to it. The test
+# runs with the offscreen Qt platform and, in a sanitizer build, the known leaks in lsan.supp
+# suppressed.
 function(kst_add_test name)
   cmake_parse_arguments(T "" "TIMEOUT" "SOURCES;LIBS;LABELS;DEFINITIONS" ${ARGN})
   add_executable(${name} ${T_SOURCES})
@@ -26,7 +28,8 @@ function(kst_add_test name)
   endif()
   set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
   add_test(NAME ${name} COMMAND ${name})
-  set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  set_tests_properties(${name} PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_FUNCTION_LIST_DIR}/lsan.supp:print_suppressions=0")
   if(T_LABELS)
     set_tests_properties(${name} PROPERTIES LABELS "${T_LABELS}")
   endif()
@@ -36,4 +39,5 @@ function(kst_add_test name)
 endfunction()
 
 add_subdirectory(unit)
+add_subdirectory(integration)
 add_subdirectory(core)

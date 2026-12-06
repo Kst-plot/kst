@@ -13,14 +13,19 @@
 #define TESTDATAMATRIX_H
 
 #include <QObject>
+#include <QTemporaryDir>
 
 class TestDataMatrix : public QObject
 {
   Q_OBJECT
   private Q_SLOTS:
+    void initTestCase();
     void cleanupTestCase();
 
     void testDataMatrix();
+
+  private:
+    QTemporaryDir _settingsDir;
 };
 
 #endif

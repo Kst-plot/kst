@@ -9,21 +9,31 @@
  *                                                                         *
  ***************************************************************************/
 
-#ifndef TESTEDITABLEMATRIX_H
-#define TESTEDITABLEMATRIX_H
+#ifndef TESTDATASOURCE_H
+#define TESTDATASOURCE_H
 
 #include <QObject>
-#include <QDomDocument>
+#include <QStringList>
+#include <QTemporaryDir>
 
-class TestEditableMatrix : public QObject
+class TestDataSource : public QObject
 {
   Q_OBJECT
-  private:
-    QDomDocument makeDOMElement(const QString& tag, const int nx, const int ny, const double xmin, const double ymin, const double xstep, const double ystep, const int dataSize);
   private Q_SLOTS:
+    void initTestCase();
     void cleanupTestCase();
 
-    void testEditableMatrix();
+    void testAscii();
+    void testAsciiSpecialValues_data();
+    void testAsciiSpecialValues();
+    void testAsciiPreviousValue();
+    void testDirfile();
+    void testQImageSource();
+    void testFITSImage();
+
+  private:
+    QStringList _plugins;
+    QTemporaryDir _settingsDir;
 };
 
 #endif

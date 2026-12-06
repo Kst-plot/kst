@@ -33,7 +33,7 @@ void TestHistogram::testHistogram() {
   QCOMPARE(gvp->length(), 1);
 
   gvp->changeRange(0, 10, 100);
-  QCOMPARE(gvp->max(), 0.0);
+  QCOMPARE(gvp->max(), 10.0); // changeRange sets the range at once; no update needed
   QCOMPARE(gvp->length(), 100);
 
   gvp->internalUpdate();

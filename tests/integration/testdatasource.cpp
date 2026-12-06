@@ -13,9 +13,13 @@
 
 #include <QtTest>
 
+#include <cmath>
+#include <limits>
+
 #include <QDir>
 #include <QFile>
 #include <QSettings>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 
 #include "math_kst.h"
@@ -29,6 +33,8 @@
 #include "datasourcepluginmanager.h"
 
 #include "colorsequence.h"
+#include "testimage.h"
+#include "testsettings.h"
 
 #define STRINGIFY(x) #x
 #define TOSTRING(x) STRINGIFY(x)
@@ -38,6 +44,8 @@
 static Kst::ObjectStore _store;
 
 void TestDataSource::initTestCase() {
+  QVERIFY(_settingsDir.isValid());
+  isolateTestSettings(_settingsDir.path());
   Kst::DataSourcePluginManager::init();
   _plugins = Kst::DataSourcePluginManager::pluginList();
 
@@ -58,31 +66,31 @@ void TestDataSource::testAscii() {
     QTemporaryFile tf;
     tf.open();
     QTextStream ts(&tf);
-    ts << ";" << Qt::endl;
-    ts << " ;" << Qt::endl;
+    // comment lines, also indented ones, are skipped (the default comment character is "#")
+    ts << "#" << Qt::endl;
+    ts << " #" << Qt::endl;
     ts << "#;" << Qt::endl;
-    ts << "c comment comment" << Qt::endl;
-    ts << "\t!\t!\t!\t!" << Qt::endl;
+    ts << "# comment comment" << Qt::endl;
+    ts << "\t#\t!\t!\t!" << Qt::endl;
     ts << "2.0" << Qt::endl;
     ts << "1" << Qt::endl;
     ts << ".2" << Qt::endl;
     ts.flush();
 
-    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, tf.fileName());
+    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, tf.fileName());
 
     QVERIFY(dsp);
+    dsp->internalDataSourceUpdate(); // count the rows, as the update manager would
     QVERIFY(dsp->isValid());
     QVERIFY(dsp->hasConfigWidget());
     QCOMPARE(dsp->fileType(), QLatin1String("ASCII file"));
     QVERIFY(dsp->vector().isValid("INDEX"));
-    QVERIFY(dsp->vector().isValid("1"));
-    QVERIFY(!dsp->vector().isValid("0"));
-    QVERIFY(!dsp->vector().isValid("2"));
-    QCOMPARE(dsp->vector().dataInfo(QString::null).samplesPerFrame, 1);
+    QVERIFY(dsp->vector().isValid("Column 1"));
+    QVERIFY(!dsp->vector().isValid("Column 0"));
+    QVERIFY(!dsp->vector().isValid("Column 2"));
     QCOMPARE(dsp->vector().dataInfo("INDEX").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo("1").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo(QString::null).frameCount, 3);
-    QCOMPARE(dsp->vector().dataInfo("1").frameCount, 3);
+    QCOMPARE(dsp->vector().dataInfo("Column 1").samplesPerFrame, 1);
+    QCOMPARE(dsp->vector().dataInfo("Column 1").frameCount, 3);
     QCOMPARE(dsp->vector().dataInfo("INDEX").frameCount, 3);
     QCOMPARE(dsp->fileName(), tf.fileName());
     QCOMPARE(dsp->vector().list().count(), 2);
@@ -92,7 +100,7 @@ void TestDataSource::testAscii() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "1", 0, -1, 0, false, false);
+    rvp->change(dsp, "Column 1", 0, false, -1, true, 0, false, false);
     rvp->internalUpdate();
     rvp->unlock();
     QVERIFY(rvp->isValid());
@@ -104,7 +112,7 @@ void TestDataSource::testAscii() {
     rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "INDEX", 0, -1, 0, false, false);
+    rvp->change(dsp, "INDEX", 0, false, -1, true, 0, false, false);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -126,24 +134,23 @@ void TestDataSource::testAscii() {
     ts << "inf\t1" << Qt::endl;
     ts << "0.000000000000000000000000000000000000000000000000 0" << Qt::endl;
 
-    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, tf.fileName());
+    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, tf.fileName());
 
     QVERIFY(dsp);
+    dsp->internalDataSourceUpdate(); // count the rows, as the update manager would
     QVERIFY(dsp->isValid());
     QVERIFY(dsp->hasConfigWidget());
     QCOMPARE(dsp->fileType(), QLatin1String("ASCII file"));
     QVERIFY(dsp->vector().isValid("INDEX"));
-    QVERIFY(dsp->vector().isValid("1"));
-    QVERIFY(!dsp->vector().isValid("0"));
-    QVERIFY(dsp->vector().isValid("2"));
-    QVERIFY(!dsp->vector().isValid("3"));
-    QCOMPARE(dsp->vector().dataInfo(QString::null).samplesPerFrame, 1);
+    QVERIFY(dsp->vector().isValid("Column 1"));
+    QVERIFY(!dsp->vector().isValid("Column 0"));
+    QVERIFY(dsp->vector().isValid("Column 2"));
+    QVERIFY(!dsp->vector().isValid("Column 3"));
     QCOMPARE(dsp->vector().dataInfo("INDEX").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo("1").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo("2").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo(QString::null).frameCount, 4);
-    QCOMPARE(dsp->vector().dataInfo("1").frameCount, 4);
-    QCOMPARE(dsp->vector().dataInfo("2").frameCount, 4);
+    QCOMPARE(dsp->vector().dataInfo("Column 1").samplesPerFrame, 1);
+    QCOMPARE(dsp->vector().dataInfo("Column 2").samplesPerFrame, 1);
+    QCOMPARE(dsp->vector().dataInfo("Column 1").frameCount, 4);
+    QCOMPARE(dsp->vector().dataInfo("Column 2").frameCount, 4);
     QCOMPARE(dsp->vector().dataInfo("INDEX").frameCount, 4);
     QCOMPARE(dsp->vector().list().count(), 3);
     QVERIFY(!dsp->isEmpty());
@@ -151,7 +158,7 @@ void TestDataSource::testAscii() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "1", 0, -1, 0, false, false);
+    rvp->change(dsp, "Column 1", 0, false, -1, true, 0, false, false);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -167,7 +174,7 @@ void TestDataSource::testAscii() {
     rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "2", 0, -1, 0, false, false);
+    rvp->change(dsp, "Column 2", 0, false, -1, true, 0, false, false);
     rvp->writeLock();
     rvp->internalUpdate();
     rvp->unlock();
@@ -188,24 +195,23 @@ void TestDataSource::testAscii() {
     QTextStream ts(&tf);
     ts << "2 4" << Qt::endl;
 
-    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, tf.fileName());
+    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, tf.fileName());
 
     QVERIFY(dsp);
+    dsp->internalDataSourceUpdate(); // count the rows, as the update manager would
     QVERIFY(dsp->isValid());
     QVERIFY(dsp->hasConfigWidget());
     QCOMPARE(dsp->fileType(), QLatin1String("ASCII file"));
     QVERIFY(dsp->vector().isValid("INDEX"));
-    QVERIFY(dsp->vector().isValid("1"));
-    QVERIFY(!dsp->vector().isValid("0"));
-    QVERIFY(dsp->vector().isValid("2"));
-    QVERIFY(!dsp->vector().isValid("3"));
-    QCOMPARE(dsp->vector().dataInfo(QString::null).samplesPerFrame, 1);
+    QVERIFY(dsp->vector().isValid("Column 1"));
+    QVERIFY(!dsp->vector().isValid("Column 0"));
+    QVERIFY(dsp->vector().isValid("Column 2"));
+    QVERIFY(!dsp->vector().isValid("Column 3"));
     QCOMPARE(dsp->vector().dataInfo("INDEX").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo("1").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo("2").samplesPerFrame, 1);
-    QCOMPARE(dsp->vector().dataInfo(QString::null).frameCount, 1);
-    QCOMPARE(dsp->vector().dataInfo("1").frameCount, 1);
-    QCOMPARE(dsp->vector().dataInfo("2").frameCount, 1);
+    QCOMPARE(dsp->vector().dataInfo("Column 1").samplesPerFrame, 1);
+    QCOMPARE(dsp->vector().dataInfo("Column 2").samplesPerFrame, 1);
+    QCOMPARE(dsp->vector().dataInfo("Column 1").frameCount, 1);
+    QCOMPARE(dsp->vector().dataInfo("Column 2").frameCount, 1);
     QCOMPARE(dsp->vector().dataInfo("INDEX").frameCount, 1);
     QCOMPARE(dsp->vector().list().count(), 3);
     QVERIFY(!dsp->isEmpty());
@@ -214,7 +220,7 @@ void TestDataSource::testAscii() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "1", 0, -1, 0, false, false);
+    rvp->change(dsp, "Column 1", 0, false, -1, true, 0, false, false);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -225,7 +231,7 @@ void TestDataSource::testAscii() {
     rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "2", 0, -1, 0, false, false);
+    rvp->change(dsp, "Column 2", 0, false, -1, true, 0, false, false);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -242,9 +248,10 @@ void TestDataSource::testAscii() {
     QTextStream ts(&tf);
     ts << ";" << Qt::endl;
 
-    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, tf.fileName());
+    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, tf.fileName());
 
     QVERIFY(dsp);
+    dsp->internalDataSourceUpdate(); // count the rows, as the update manager would
     QVERIFY(dsp->hasConfigWidget());
     QCOMPARE(dsp->fileType(), QLatin1String("ASCII file"));
     tf.close();
@@ -258,17 +265,16 @@ void TestDataSource::testAscii() {
       ts << i << " " <<  i + 100 << " " << i + 1000 << Qt::endl;
     }
 
-    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, tf.fileName());
-    dsp->internalUpdate();
+    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, tf.fileName());
+    dsp->internalDataSourceUpdate();
 
     QVERIFY(dsp);
     QVERIFY(dsp->isValid());
     QVERIFY(dsp->hasConfigWidget());
     QCOMPARE(dsp->fileType(), QLatin1String("ASCII file"));
-    QCOMPARE(dsp->vector().dataInfo(QString::null).frameCount, 39000);
-    QCOMPARE(dsp->vector().dataInfo("1").frameCount, 39000);
-    QCOMPARE(dsp->vector().dataInfo("2").frameCount, 39000);
-    QCOMPARE(dsp->vector().dataInfo("3").frameCount, 39000);
+    QCOMPARE(dsp->vector().dataInfo("Column 1").frameCount, 39000);
+    QCOMPARE(dsp->vector().dataInfo("Column 2").frameCount, 39000);
+    QCOMPARE(dsp->vector().dataInfo("Column 3").frameCount, 39000);
     QCOMPARE(dsp->vector().dataInfo("INDEX").frameCount, 39000);
     QCOMPARE(dsp->vector().list().count(), 4);
     QVERIFY(!dsp->isEmpty());
@@ -276,7 +282,7 @@ void TestDataSource::testAscii() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "1", 0, -1, 0, false, false);
+    rvp->change(dsp, "Column 1", 0, false, -1, true, 0, false, false);
     rvp->internalUpdate();
     rvp->unlock();
     QVERIFY(rvp->isValid());
@@ -285,7 +291,7 @@ void TestDataSource::testAscii() {
     rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "2", 0, -1, 10, true, false);
+    rvp->change(dsp, "Column 2", 0, false, -1, true, 10, true, false);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -299,7 +305,7 @@ void TestDataSource::testAscii() {
     rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "3", 0, -1, 10, true, true);
+    rvp->change(dsp, "Column 3", 0, false, -1, true, 10, true, true);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -324,6 +330,110 @@ void TestDataSource::testAscii() {
 }
 
 
+namespace {
+
+// Column 2 of an ASCII file, read with the given column type (0 whitespace, 1 fixed width 10) and
+// "Interpret empty value as" mode (0 zero, 1 NaN, 2 previous). Every row is "1" then a token.
+QVector<double> readAsciiTokens(Kst::ObjectStore *store, const QStringList &tokens, int columnType,
+                                int nanMode) {
+  QSettings &settings = Kst::DataSourcePluginManager::settingsObject();
+  settings.beginGroup("ASCII file");
+  settings.setValue("Column Type", columnType);
+  settings.setValue("Column Width", 10);
+  settings.setValue("NaN value", nanMode);
+  settings.endGroup();
+
+  QVector<double> values; // empty on failure, which the callers' size checks catch
+  QTemporaryFile tf;
+  if (!tf.open()) {
+    return values;
+  }
+  for (const QString &token : tokens) {
+    tf.write(QString("%1%2\n").arg("1", -10).arg(token, -10).toLatin1()); // fixed width 10
+  }
+  tf.flush();
+
+  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(store, tf.fileName());
+  if (dsp) {
+    dsp->internalDataSourceUpdate();
+    Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(store->createObject<Kst::DataVector>());
+    rvp->writeLock();
+    rvp->change(dsp, "Column 2", 0, false, -1, true, 0, false, false);
+    rvp->internalUpdate();
+    rvp->unlock();
+    for (int i = 0; i < rvp->length(); ++i) {
+      values << rvp->value(i);
+    }
+  }
+
+  settings.remove("ASCII file"); // back to the defaults for the other tests
+  return values;
+}
+
+}
+
+// Explicit "nan" and "inf" (any case, signed or not) keep their meaning in every column mode and
+// whatever "Interpret empty value as" says; that setting applies to empty or unparsable fields.
+void TestDataSource::testAsciiSpecialValues_data() {
+  QTest::addColumn<int>("columnType");
+  QTest::addColumn<int>("nanMode");
+  QTest::newRow("whitespace, empty is zero") << 0 << 0;
+  QTest::newRow("whitespace, empty is NaN") << 0 << 1;
+  QTest::newRow("fixed width, empty is zero") << 1 << 0;
+  QTest::newRow("fixed width, empty is NaN") << 1 << 1;
+}
+
+void TestDataSource::testAsciiSpecialValues() {
+  if (!_plugins.contains("ASCII File Reader"))
+    QSKIP("...couldn't find plugin.", SkipAll);
+  QFETCH(int, columnType);
+  QFETCH(int, nanMode);
+
+  const double inf = std::numeric_limits<double>::infinity();
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double empty = nanMode == 1 ? nan : 0.0;
+  const QList<QPair<QString, double>> cases = {
+    {"nan", nan}, {"NaN", nan}, {"-nan", nan}, {"+nan", nan},
+    {"inf", inf}, {"Inf", inf}, {"INFINITY", inf}, {"+inf", inf}, {"-inf", -inf},
+    {"1e400", inf}, {"-1e400", -inf}, {"2.5", 2.5}, {"-0.125", -0.125},
+    {"abc", empty},
+  };
+  QStringList tokens;
+  for (const auto &c : cases) {
+    tokens << c.first;
+  }
+
+  const QVector<double> values = readAsciiTokens(&_store, tokens, columnType, nanMode);
+  QCOMPARE(values.size(), int(cases.size()));
+  for (int i = 0; i < cases.size(); ++i) {
+    const double expected = cases[i].second;
+    const double actual = values[i];
+    const QString what = QString("token \"%1\": got %2").arg(cases[i].first).arg(actual);
+    if (std::isnan(expected)) {
+      QVERIFY2(std::isnan(actual), qPrintable(what));
+    } else {
+      QVERIFY2(actual == expected, qPrintable(what)); // exact, and inf == inf
+    }
+  }
+}
+
+// With "Interpret empty value as: previous", an empty field repeats the last number or explicit
+// infinity, never an explicit NaN (one NaN would otherwise fill every following empty field).
+void TestDataSource::testAsciiPreviousValue() {
+  if (!_plugins.contains("ASCII File Reader"))
+    QSKIP("...couldn't find plugin.", SkipAll);
+
+  const QVector<double> values =
+      readAsciiTokens(&_store, {"5", "nan", "abc", "-inf", "abc"}, 0, 2);
+  QCOMPARE(values.size(), 5);
+  QCOMPARE(values[0], 5.0);
+  QVERIFY(std::isnan(values[1]));
+  QCOMPARE(values[2], 5.0);
+  QVERIFY(values[3] == -std::numeric_limits<double>::infinity());
+  QVERIFY(values[4] == -std::numeric_limits<double>::infinity());
+}
+
+
 void TestDataSource::testDirfile() {
   if (!_plugins.contains("DirFile Reader"))
     QSKIP("...couldn't find plugin.", SkipAll);
@@ -331,16 +441,16 @@ void TestDataSource::testDirfile() {
   //These tests assume that the dirfile was generated with dirfile_maker
 
   {
-    QString fifteen = QDir::currentPath() + QDir::separator() + QString("tests") +
+    QString fifteen = QString(TOSTRING(KST_SRC_DIR)) + QDir::separator() + QString("tests") +
                       QDir::separator() + QString("dirfile_testcase") +
                       QDir::separator() + QString("15count");
     if (!QFile::exists(fifteen + QDir::separator() + "format")) {
-      QSKIP("...unable to perform test.  Datafile missing", SkipAll);
+      QFAIL("test dirfile missing");
     }
     printf("Opening dirfile = %s for test.\n", fifteen.toLatin1().data());
 
-    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, fifteen);
-    dsp->internalUpdate();
+    Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, fifteen);
+    dsp->internalDataSourceUpdate();
 
     QVERIFY(dsp);
     QVERIFY(dsp->isValid());
@@ -369,12 +479,11 @@ void TestDataSource::testDirfile() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "INDEX", 0, -1, 5, true, false);
+    rvp->change(dsp, "INDEX", 0, false, -1, true, 5, true, false);
     rvp->internalUpdate();
     rvp->unlock();
 
-    //We should have length equal to three...  items {0, 5, 10}
-    //NOTE: The last item, index #14, does not fit in the skip boundary...
+    // 17 frames: items {0, 5, 10}; frames 15 and 16 do not fill a skip block
     QCOMPARE(3, rvp->length());
     QCOMPARE(0.0, rvp->value(0));
     QCOMPARE(5.0, rvp->value(1));
@@ -397,17 +506,17 @@ void TestDataSource::testDirfile() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "INDEX", 3, -1, 5, true, false);
+    rvp->change(dsp, "INDEX", 3, false, -1, true, 5, true, false);
     rvp->internalUpdate();
     rvp->unlock();
 
-    //We should have length equal to two...  items {5, 10}
+    // from a given start, samples are not aligned to skip boundaries (since 2013): items {3, 8}
     QCOMPARE(2, rvp->length());
-    QCOMPARE(5.0, rvp->value(0));
-    QCOMPARE(10.0, rvp->value(1));
+    QCOMPARE(3.0, rvp->value(0));
+    QCOMPARE(8.0, rvp->value(1));
 
     QCOMPARE(10, rvp->numFrames());
-    QCOMPARE(5, rvp->startFrame());
+    QCOMPARE(3, rvp->startFrame());
 
     QCOMPARE(-1, rvp->reqNumFrames());
     QCOMPARE(3, rvp->reqStartFrame());
@@ -423,7 +532,7 @@ void TestDataSource::testDirfile() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "INDEX", 0, 11, 5, true, false);
+    rvp->change(dsp, "INDEX", 0, false, 11, false, 5, true, false);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -449,17 +558,18 @@ void TestDataSource::testDirfile() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "INDEX", -1, 10, 5, true, false);
+    rvp->change(dsp, "INDEX", -1, true, 10, false, 5, true, false);
     rvp->internalUpdate();
     rvp->unlock();
 
-    //We should have length equal to two...  items {5, 10}
+    // counting from the end, the window ends at the last complete skip block (frames 15 and 16
+    // do not fill one) and starts on a skip boundary: items {5, 10}
     QCOMPARE(2, rvp->length());
-    QCOMPARE(10.0, rvp->value(0));
-    QCOMPARE(15.0, rvp->value(1));
+    QCOMPARE(5.0, rvp->value(0));
+    QCOMPARE(10.0, rvp->value(1));
 
     QCOMPARE(10, rvp->numFrames());
-    QCOMPARE(10, rvp->startFrame());
+    QCOMPARE(5, rvp->startFrame());
 
     QCOMPARE(10, rvp->reqNumFrames());
     QCOMPARE(-1, rvp->reqStartFrame());
@@ -474,69 +584,21 @@ void TestDataSource::testDirfile() {
 }
 
 
-void TestDataSource::testCDF() {
-  return; //FIXME remove when we actually have some tests for this datasource.
-
-  if (!_plugins.contains("CDF File Reader"))
-    QSKIP("...couldn't find plugin.", SkipAll);
-}
-
-
-void TestDataSource::testFrame() {
-  return; //FIXME remove when we actually have some tests for this datasource.
-
-  if (!_plugins.contains("Frame Reader"))
-    QSKIP("...couldn't find plugin.", SkipAll);
-}
-
-
-void TestDataSource::testIndirect() {
-  return; //FIXME remove when we actually have some tests for this datasource.
-
-  if (!_plugins.contains("Indirect File Reader"))
-    QSKIP("...couldn't find plugin.", SkipAll);
-}
-
-
-void TestDataSource::testLFI() {
-  return; //FIXME remove when we actually have some tests for this datasource.
-
-  if (!_plugins.contains("LFIIO Reader"))
-    QSKIP("...couldn't find plugin.", SkipAll);
-}
-
-
-void TestDataSource::testPlanck() {
-  return; //FIXME remove when we actually have some tests for this datasource.
-
-  if (!_plugins.contains("PLANCK Plugin"))
-    QSKIP("...couldn't find plugin.", SkipAll);
-}
-
-
-void TestDataSource::testStdin() {
-}
-
 void TestDataSource::testQImageSource() {
   bool ok = true;
 
   if (!_plugins.contains("QImage Source Reader"))
     QSKIP("...couldn't find plugin.", SkipAll);
 
-  //These tests assume that the image kst.png exists in src/images
-  QString imageFile = QString(TOSTRING(KST_SRC_DIR)) + QDir::separator() + QString("src") +
-                      QDir::separator() + QString("images") + QDir::separator() + QString("kst.png");
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString imageFile = TestImage::write(dir.path());
+  QVERIFY(!imageFile.isEmpty());
 
-  if (!QFile::exists(imageFile)) {
-    QSKIP("...unable to perform test.  Image file missing.", SkipAll);
-  }
-
-  printf("Opening image = %s for test.\n", imageFile.toLatin1().data());
-
-  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, imageFile);
-  dsp->internalUpdate();
-
+  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, imageFile);
   QVERIFY(dsp);
+  dsp->internalDataSourceUpdate();
+
   QVERIFY(dsp->isValid());
   QVERIFY(!dsp->hasConfigWidget());
   QCOMPARE(dsp->fileType(), QLatin1String("QImage image"));
@@ -564,9 +626,7 @@ void TestDataSource::testQImageSource() {
 
   {
     Kst::DataMatrixPtr matrix = Kst::kst_cast<Kst::DataMatrix>(_store.createObject<Kst::DataMatrix>());
-    matrix->change(dsp, "GRAY", 0, 0,
-        -1, -1, false,
-        false, 0, 0, 0, 1, 1);
+    matrix->change(dsp, "GRAY", 0, 0, -1, -1, false, false, 0, 0, false, 0, 0, 1, 1);
 
     matrix->writeLock();
     matrix->internalUpdate();
@@ -583,20 +643,23 @@ void TestDataSource::testQImageSource() {
     QCOMPARE(matrix->minValue(), 0.0);
     QCOMPARE(matrix->maxValue(), 255.0);
 
-    QCOMPARE(matrix->minValuePositive(), 7.0);
+    QCOMPARE(matrix->minValuePositive(), 1.0);
 
     QCOMPARE(matrix->sampleCount(), 1024);
 
-    QCOMPARE(matrix->value(0, 0, &ok), 0.0);
+    // y points up: matrix (x, y) is image pixel (x, 31 - y)
+    QCOMPARE(matrix->value(0, 0, &ok), TestImage::matrixValue(0, 0));
     QVERIFY(ok);
-    QCOMPARE(matrix->value(25, 3, &ok), 81.0);
+    QCOMPARE(matrix->value(25, 3, &ok), TestImage::matrixValue(25, 3));
+    QVERIFY(ok);
+    QCOMPARE(matrix->value(0, 31, &ok), 0.0); // the top left pixel
     QVERIFY(ok);
   }
   {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "INDEX", 0, -1, 1, false, false);
+    rvp->change(dsp, "INDEX", 0, false, -1, true, 1, false, false);
     rvp->internalUpdate();
     rvp->unlock();
 
@@ -618,6 +681,20 @@ void TestDataSource::testQImageSource() {
     QCOMPARE(0, rvp->skip());
     QCOMPARE(false, rvp->doAve());
   }
+  {
+    // the gray vector reads the image row by row from the top
+    Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
+
+    rvp->writeLock();
+    rvp->change(dsp, "GRAY", 0, false, -1, true, 1, false, false);
+    rvp->internalUpdate();
+    rvp->unlock();
+
+    QCOMPARE(rvp->length(), 1024);
+    for (int i : {0, 1, 31, 32, 255, 256, 1000, 1023}) {
+      QCOMPARE(rvp->value(i), double(TestImage::gray(i % 32, i / 32)));
+    }
+  }
 }
 
 
@@ -628,17 +705,17 @@ void TestDataSource::testFITSImage() {
     QSKIP("...couldn't find plugin.", SkipAll);
 
   //These tests assume that the fits image test.fits exists in tests/fitsimage_testcase
-  QString imageFile = QDir::currentPath() + QDir::separator() + QString("tests") +
+  QString imageFile = QString(TOSTRING(KST_SRC_DIR)) + QDir::separator() + QString("tests") +
                       QDir::separator() + QString("fitsimage_testcase") + QDir::separator() + QString("test.fits");
 
   if (!QFile::exists(imageFile)) {
-    QSKIP("...unable to perform test.  Image file missing.", SkipAll);
+    QFAIL("test image missing");
   }
 
   printf("Opening image = %s for test.\n", imageFile.toLatin1().data());
 
-  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, imageFile);
-  dsp->internalUpdate();
+  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, imageFile);
+  dsp->internalDataSourceUpdate();
 
   QVERIFY(dsp);
   QVERIFY(dsp->isValid());
@@ -652,7 +729,9 @@ void TestDataSource::testFITSImage() {
   //TODO test samples per frame?
 
   QCOMPARE(dsp->fileName(), imageFile);
-  QCOMPARE(dsp->vector().list().count(), 2);
+  // INDEX, the default image "1", and every image HDU by name (images as vectors, since 2026)
+  QCOMPARE(dsp->vector().list(), QStringList({"INDEX", "1", "flux", "hits", "var", "flags", "zero",
+                                              "naive", "naivar"}));
   QVERIFY(dsp->vector().isListComplete());
 
   QVERIFY(!dsp->isEmpty());
@@ -661,9 +740,35 @@ void TestDataSource::testFITSImage() {
   QVERIFY(!dsp->matrix().isValid("foo"));
 
   {
+    // the file's own world coordinates (WCS): 10 arcsec pixels, CRVAL at pixel CRPIX
     Kst::DataMatrixPtr matrix = Kst::kst_cast<Kst::DataMatrix>(_store.createObject<Kst::DataMatrix>());
-    matrix->change(dsp, "1", 0, 0,
-        -1, -1, false, false, 0, 0, 0, 1, 1);
+    matrix->change(dsp, "1", 0, 0, -1, -1, false, false, 0, 0, false, 0, 0, 1, 1);
+
+    matrix->writeLock();
+    matrix->internalUpdate();
+    matrix->unlock();
+
+    const double step = 0.00277777777777778; // |CDELT1|, |CDELT2|
+    const double minX = 41.5791666666667 - 160 * step; // CRVAL1 - CRPIX1 * step
+    const double minY = -30.2747222222222 - 105 * step; // CRVAL2 - CRPIX2 * step
+    QCOMPARE(matrix->xNumSteps(), 280);
+    QCOMPARE(matrix->yNumSteps(), 210);
+    QCOMPARE(matrix->xStepSize(), step);
+    QCOMPARE(matrix->yStepSize(), step);
+    QCOMPARE(matrix->minX(), minX);
+    QCOMPARE(matrix->minY(), minY);
+
+    QCOMPARE(matrix->minValue(), -86.297431945800781);
+    QCOMPARE(matrix->maxValue(), 487.873565673828125);
+
+    // the same pixel as (12, 61) in pixel coordinates below
+    QCOMPARE(matrix->value(minX + 12.5 * step, minY + 61.5 * step, &ok), -17.691156387329102);
+    QVERIFY(ok);
+  }
+  {
+    // pixel coordinates, overriding the file's scale
+    Kst::DataMatrixPtr matrix = Kst::kst_cast<Kst::DataMatrix>(_store.createObject<Kst::DataMatrix>());
+    matrix->change(dsp, "1", 0, 0, -1, -1, false, false, 0, 0, true, 0, 0, 1, 1);
 
     matrix->writeLock();
     matrix->internalUpdate();
@@ -694,7 +799,7 @@ void TestDataSource::testFITSImage() {
     Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
 
     rvp->writeLock();
-    rvp->change(dsp, "INDEX", 0, -1, 1, false, false);
+    rvp->change(dsp, "INDEX", 0, false, -1, true, 1, false, false);
     rvp->internalUpdate();
     rvp->unlock();
 

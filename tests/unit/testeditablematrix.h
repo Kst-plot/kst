@@ -9,32 +9,19 @@
  *                                                                         *
  ***************************************************************************/
 
-#ifndef TESTDATASOURCE_H
-#define TESTDATASOURCE_H
+#ifndef TESTEDITABLEMATRIX_H
+#define TESTEDITABLEMATRIX_H
 
 #include <QObject>
-#include <QStringList>
 
-class TestDataSource : public QObject
+class TestEditableMatrix : public QObject
 {
   Q_OBJECT
   private Q_SLOTS:
-    void initTestCase();
     void cleanupTestCase();
 
-    void testAscii();
-    void testDirfile();
-    void testCDF();
-    void testFrame();
-    void testIndirect();
-    void testLFI();
-    void testPlanck();
-    void testStdin();
-    void testQImageSource();
-    void testFITSImage();
-
-  private:
-    QStringList _plugins;
+    void testEditableMatrix();
+    void testSaveAndLoad();
 };
 
 #endif

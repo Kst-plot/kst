@@ -13,16 +13,28 @@
 
 #include <QtTest>
 
+
 #include "datamatrix.h"
 #include "datasource.h"
 #include "math_kst.h"
 #include "datacollection.h"
 #include "objectstore.h"
 #include "datasourcepluginmanager.h"
+#include "testimage.h"
+#include "testnextcolor.h"
+#include "testsettings.h"
+
+#include <QTemporaryDir>
 
 #include <QXmlStreamAttributes>
 
 static Kst::ObjectStore _store;
+static TestNextColor _colors; // data sources take their color from the application
+
+void TestDataMatrix::initTestCase() {
+  QVERIFY(_settingsDir.isValid());
+  isolateTestSettings(_settingsDir.path());
+}
 
 void TestDataMatrix::cleanupTestCase() {
   _store.clear();
@@ -53,23 +65,18 @@ void TestDataMatrix::testDataMatrix() {
   if (!_plugins.contains("QImage Source Reader"))
     QSKIP("...couldn't find plugin.", SkipAll);
 
-  //These tests assume that the image kst.png exists in src/images
-  QString imageFile = QDir::currentPath() + QDir::separator() + QString("src") +
-                      QDir::separator() + QString("images") + QDir::separator() + QString("kst.png");
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString imageFile = TestImage::write(dir.path());
+  QVERIFY(!imageFile.isEmpty());
 
-  if (!QFile::exists(imageFile)) {
-    QSKIP("...unable to perform test.  Image file missing.", SkipAll);
-  }
-
-  printf("Opening image = %s for test.\n", imageFile.toLatin1().data());
-
-  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::loadSource(&_store, imageFile);
-  dsp->internalUpdate();
-
+  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, imageFile);
   QVERIFY(dsp);
+  dsp->internalDataSourceUpdate();
+
   QVERIFY(dsp->isValid());
 
-  m1->change(dsp, "GRAY", 0, 0, -1, -1, false, false, 1, 0, 0.0, 0.0, 1.0, 1.0);
+  m1->change(dsp, "GRAY", 0, 0, -1, -1, false, false, 1, 0, false, 0.0, 0.0, 1.0, 1.0);
 
   m1->writeLock();
   m1->internalUpdate();
@@ -85,14 +92,17 @@ void TestDataMatrix::testDataMatrix() {
   QCOMPARE(m1->minValue(), 0.0);
   QCOMPARE(m1->maxValue(), 255.0);
 
-  QCOMPARE(m1->minValuePositive(), 7.0);
+  QCOMPARE(m1->minValuePositive(), 1.0);
 
   QCOMPARE(m1->sampleCount(), 1024);
 
-  QCOMPARE(m1->value(0, 0, &ok), 0.0);
-  QVERIFY(ok);
-  QCOMPARE(m1->value(25, 3, &ok), 81.0);
-  QVERIFY(ok);
+  // y points up: matrix (x, y) is image pixel (x, 31 - y)
+  for (int x = 0; x < 32; ++x) {
+    for (int y = 0; y < 32; ++y) {
+      QCOMPARE(m1->value(x, y, &ok), TestImage::matrixValue(x, y));
+      QVERIFY(ok);
+    }
+  }
 }
 
 QTEST_MAIN(TestDataMatrix)
