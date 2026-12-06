@@ -727,7 +727,7 @@ Principles:
 | **0** | `devel-docs/demodal_plan.md`: non-interactive mode, unprompted dialogs removed, easy nested loops removed | headless / CLI export safe |
 | **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots |
 | **1b Plugins** | generic plugins (inputs/outputs/params via `describe`). A separate sub-phase so phase 1 can be tested internally first | — |
-| **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes, `wait_for_data()` | **i** image viewer, **iv** headless export |
+| **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05) | **i** image viewer, **iv** headless export |
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation |
 | **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully |

@@ -1,6 +1,6 @@
 # Kst IPC Protocol
 
-Status: **draft for review** (protocol version `0.1`). Written at the start of
+Status: **reviewed 2026-12-05** (protocol version `0.1`). Written at the start of
 IPC phase 1; see `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -559,7 +559,7 @@ types.
 | `session.remove_tab` | `{index}` | `{}` | Deletes the tab's view items. Removing the last tab leaves one empty tab (as the GUI does). |
 | `session.rename_tab` | `{index, name}` | `{}` | |
 | `session.cleanup_layout` | `{tab?, columns?}` | `{}` | *Cleanup layout* of the tab (default current); `columns` absent = automatic. |
-| `session.wait_for_data` | `{timeout_ms?}` | `{}` | Runs an update now and returns when nothing is pending (data sources opened, vectors read, dependents updated). |
+| `session.wait_for_data` | — | `{}` | Runs an update now and answers when nothing is pending (data sources opened, vectors read, dependents updated). While waiting it does not occupy the GUI thread: other connections' requests run, this connection's later requests wait behind it, and `cancel` removes it like a queued request. |
 | `session.quit` | — | `{}` | Answered, then `session.closing` sent to every client, then kst exits without asking to save. |
 
 Session properties (`session.get`/`set`, also listed in `describe` under the
@@ -667,7 +667,7 @@ review the naming. All have the `object` properties (`handle`, `type`,
 
 | type | inherits | creatable | main properties | methods |
 |---|---|---|---|---|
-| `data_source` | object | yes | `file` (path, required, create-only), `source_type` (ro, plugin name), `fields` (ro list), `scalars`, `strings` (ro lists), `frame_count` (ro) | `field_info {field}`, `options`, `set_option {name, value}` |
+| `data_source` | object | yes | `file` (path, required, create-only), `source_type` (ro, plugin name), `fields` (ro list), `scalars`, `strings` (ro lists), `frame_count` (ro) | `field_info {field}` |
 | `vector` | object | abstract | `length`, `min`, `max`, `mean`, `first`, `last` (ro) | — |
 | `data_vector` | vector | yes | `data_source`, `field`, `start`, `num_frames`, `count_from_end`, `skip`, `skip_average` | — |
 | `generated_vector` | vector | yes | `min`, `max`, `num_samples` | — |
@@ -687,7 +687,10 @@ review the naming. All have the `object` properties (`handle`, `type`,
 | `view_item` | object | abstract | `tab` (ro after create), `pos`, `size` | `raise`, `lower` |
 | `plot` | view_item | yes | `title`, `x_label`, `y_label` (`""` = auto), `x_log`, `y_log`, `x_range`, `y_range`, `x_zoom_mode`, `y_zoom_mode`, `show_legend`, `relations` (ro) | `add {object}`, `remove {object}`, `auto_zoom` |
 
-Images, editable vectors/matrices, vector values and export are phase 2;
+Data sources open with their plugin's default configuration (as from the
+command line without `--ascii...` options); typed per-plugin options, listed
+in `describe`, come in a later phase. Images, editable vectors/matrices,
+vector values and export are phase 2;
 plugins phase 1b; labels, legends, boxes, lines, arrows, pictures after that.
 
 ---
