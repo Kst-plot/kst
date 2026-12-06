@@ -886,7 +886,9 @@ QJsonObject Server::describe(const QJsonObject &params) const {
     session.insert(QStringLiteral("inherits"), QJsonValue::Null);
     session.insert(QStringLiteral("doc"), QStringLiteral("The session's properties, for session.get and session.set."));
     QJsonObject props;
+    QJsonArray order;
     for (const PropInfo &p : sessionProps()) {
+      order.append(p.name);
       QJsonObject o;
       o.insert(QStringLiteral("type"), p.type.toJson());
       o.insert(QStringLiteral("access"), QStringLiteral("rw"));
@@ -894,6 +896,7 @@ QJsonObject Server::describe(const QJsonObject &params) const {
       props.insert(p.name, o);
     }
     session.insert(QStringLiteral("properties"), props);
+    session.insert(QStringLiteral("property_order"), order);
     session.insert(QStringLiteral("methods"), QJsonObject());
     typeTable.insert(QStringLiteral("session"), session);
   }

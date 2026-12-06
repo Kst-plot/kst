@@ -251,10 +251,13 @@ QJsonObject Registry::describeTypes(const QStringList &only) const {
       o.insert(QStringLiteral("doc"), t.doc);
     }
     QJsonObject props;
+    QJsonArray order;   // JSON objects lose their key order
     for (const PropInfo *p : properties(t)) {
       props.insert(p->name, propJson(*p));
+      order.append(p->name);
     }
     o.insert(QStringLiteral("properties"), props);
+    o.insert(QStringLiteral("property_order"), order);
     QJsonObject methods;
     for (const MethodInfo *m : this->methods(t)) {
       QJsonObject mo;

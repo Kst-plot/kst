@@ -274,7 +274,7 @@ connection first (`hello_required`).
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
   "protocol_version": "0.1",
-  "kst_version": "2.1.0",
+  "kst_version": "3.2.1",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
               "headless": false, "socket": "/run/user/1000/kst/4711.sock"},
@@ -348,7 +348,7 @@ and docs are generated from it.
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
   "protocol_version": "0.1",
-  "kst_version": "2.1.0",
+  "kst_version": "3.2.1",
   "types": {
     "object": {
       "abstract": true, "inherits": null, "doc": "Base of every kst object.",
@@ -437,13 +437,19 @@ name; any subtype matches), `list` (+ `items`: a descriptor). Any descriptor
 may have `"nullable": true`.
 
 **Property descriptors:** `type`; `access` (`"rw"` or `"ro"`); `required`
-(must be given to `object.create`; default false); `default` (value used when
+(must be given to `object.create`; default false); `create_only` (true if it
+can be given to `object.create` but not changed by `object.set`; it can
+still be read); `default` (value used when
 not given at creation; absent if it depends on other things); `doc`;
 `since` (protocol version that added it; absent = `0.1`).
 
 **Method descriptors:** `args` (name → argument descriptor, like a property
 descriptor without `access`), `returns` (a type descriptor or `null`),
 `writes` (section 6.3), `doc`, `since`.
+
+**`property_order`** (per type): the property names in the order kst
+applies them (section 5.7), inherited ones first. JSON objects carry no
+reliable key order, so `properties` cannot.
 
 **Inheritance:** each type lists **all** its properties and methods,
 inherited ones included, so a simple client never has to walk the
@@ -471,6 +477,8 @@ types.
   loading** (data sources open and vectors read in kst's update cycle);
   values read straight after creation may be empty until the next update.
   See `session.wait_for_data` (section 5.11).
+- The props given are applied in the type's `property_order` (section
+  5.4), which is not necessarily the order given (section 5.7).
 - **`data_source` is special:** kst keeps one data source per file. Creating
   one for a file that is already open returns the existing handle, with
   `"existing": true` in the result.
@@ -478,7 +486,7 @@ types.
   the current tab). Without `pos`/`size` the item is added to the tab's
   automatic layout, like plots created from the GUI's dialogs; with them it
   is placed at that position and size, given as fractions of the tab
-  (`[0,0]` top left, `[1,1]` bottom right).
+  (`[0,0]` top left, `[1,1]` bottom right). `pos` is the item's centre.
 
 ### 5.6 `object.get`
 
@@ -498,8 +506,12 @@ types.
 → `{}`
 
 - All props are validated first; if any is invalid nothing is changed.
-- The props are then applied **in the order given** (order matters for a few
-  properties, e.g. setting a range then a zoom mode). If applying fails part
+- The props are then applied **in the type's `property_order`** (from
+  `describe`), not in the order given: JSON objects have no reliable key order, and
+  kst's JSON parser sorts them. Where order matters the registry's order is
+  the useful one (e.g. a plot's `x_range` is applied before `x_zoom_mode`, so
+  both can be set at once). To force another order, send separate requests
+  or a batch. If applying fails part
   way (`operation_failed`), the props applied before it stay applied; the
   error's `data.param` names the one that failed.
 - Changes go through the same code path as the object's edit dialog (lock,
@@ -554,12 +566,12 @@ types.
 | `session.clear` | — | `{}` | Like *File → New Session*, without asking. |
 | `session.get` | `{props?}` | `{props}` | Session properties, below. |
 | `session.set` | `{props}` | `{}` | |
-| `session.tabs` | — | `{tabs: [{index, name}], current}` | |
-| `session.add_tab` | `{name?}` | `{index}` | |
+| `session.tabs` | — | `{tabs: [{index, name}], current}` | Names as shown, without the `&` that marks a keyboard shortcut; `rename_tab` takes the name the same way. |
+| `session.add_tab` | `{name?}` | `{index}` | The new tab becomes the current tab. |
 | `session.remove_tab` | `{index}` | `{}` | Deletes the tab's view items. Removing the last tab leaves one empty tab (as the GUI does). |
 | `session.rename_tab` | `{index, name}` | `{}` | |
 | `session.cleanup_layout` | `{tab?, columns?}` | `{}` | *Cleanup layout* of the tab (default current); `columns` absent = automatic. |
-| `session.wait_for_data` | — | `{}` | Runs an update now and answers when nothing is pending (data sources opened, vectors read, dependents updated). While waiting it does not occupy the GUI thread: other connections' requests run, this connection's later requests wait behind it, and `cancel` removes it like a queued request. |
+| `session.wait_for_data` | — | `{}` | Runs a forced update cycle now (even when paused) and answers when it is done: data sources re-read, vectors read, dependents updated. Like any request it occupies the GUI thread while it runs. |
 | `session.quit` | — | `{}` | Answered, then `session.closing` sent to every client, then kst exits without asking to save. |
 
 Session properties (`session.get`/`set`, also listed in `describe` under the
@@ -667,24 +679,24 @@ review the naming. All have the `object` properties (`handle`, `type`,
 
 | type | inherits | creatable | main properties | methods |
 |---|---|---|---|---|
-| `data_source` | object | yes | `file` (path, required, create-only), `source_type` (ro, plugin name), `fields` (ro list), `scalars`, `strings` (ro lists), `frame_count` (ro) | `field_info {field}` |
-| `vector` | object | abstract | `length`, `min`, `max`, `mean`, `first`, `last` (ro) | — |
-| `data_vector` | vector | yes | `data_source`, `field`, `start`, `num_frames`, `count_from_end`, `skip`, `skip_average` | — |
-| `generated_vector` | vector | yes | `min`, `max`, `num_samples` | — |
-| `scalar` | object | yes (editable) | `value` (rw) | — |
+| `data_source` | object | yes | `file` (path, required, create-only), `source_type` (ro, plugin name), `fields`, `scalars`, `strings`, `matrices` (ro lists), `frame_count` (ro) | `field_info {field}` |
+| `vector` | object | abstract | `length`, `min`, `max`, `mean` (ro) | — |
+| `data_vector` | vector | yes | `data_source`, `field`, `start`, `num_frames`, `count_from_end`, `skip`, `skip_average`, `samples_per_frame` (ro) | — |
+| `generated_vector` | vector | yes | `from`, `to`, `num_samples` | — |
+| `scalar` | object | yes (editable) | `value` (rw; `operation_failed` unless `editable`), `editable` (ro) | — |
 | `data_scalar` | scalar | yes | `data_source`, `field` | — |
 | `vector_scalar` | scalar | yes | `data_source`, `field`, `frame` (`-1` = last) | — |
-| `string` | object | yes (editable) | `value` (rw) | — |
+| `string` | object | yes (editable) | `value`, `editable` (ro), as for `scalar` | — |
 | `data_string` | string | yes | `data_source`, `field` | — |
 | `matrix` | object | abstract | `width`, `height`, `min`, `max` (ro) | — |
-| `data_matrix` | matrix | yes | `data_source`, `field`, `start`, `count`, `skip`, ... | — |
+| `data_matrix` | matrix | yes | `data_source`, `field`, `x_start`, `y_start`, `x_count`, `y_count` (`-1` = to the end), `skip`, `skip_average`, `frame` | — |
 | `data_object` | object | abstract | `outputs` (ro: output name → handle) | — |
 | `equation` | data_object | yes | `equation`, `x`, `interpolate`; outputs `x_out`, `y_out` | — |
 | `histogram` | data_object | yes | `vector`, `num_bins`, `range`, `auto_range`, `normalization` (`number`, `percent`, `fraction`, `peak_one`); outputs `bins`, `counts` | — |
-| `spectrum` | data_object | yes | `vector`, `sample_rate`, `fft_length_exponent`, `average`, `interleaved_average`, `apodize`, `apodize_function`, `remove_mean`, `output` (`amplitude_spectral_density`, ...), `vector_units`, `rate_units`; outputs `frequency`, `spectrum` | — |
-| `relation` | object | abstract | — | — |
-| `curve` | relation | yes | `x`, `y`, `x_error`, `y_error`, `x_minus_error`, `y_minus_error`, `color`, `line_width`, `line_style`, `has_lines`, `has_points`, `point_type`, `point_size`, `has_bars`, `bar_fill_color`, `ignore_in_auto_scale` | — |
-| `view_item` | object | abstract | `tab` (ro after create), `pos`, `size` | `raise`, `lower` |
+| `spectrum` | data_object | yes | `vector`, `sample_rate`, `fft_length_exponent`, `average`, `apodize`, `apodize_function`, `gaussian_sigma`, `remove_mean`, `output` (`amplitude_spectral_density`, ...), `vector_units`, `rate_units`; outputs `frequency`, `spectrum` | — |
+| `relation` | object | abstract | `ignore_in_auto_scale` | — |
+| `curve` | relation | yes | `x`, `y`, `x_error`, `y_error`, `x_minus_error`, `y_minus_error`, `color`, `line_width`, `line_style`, `has_lines`, `has_points`, `point_type`, `point_size`, `point_density`, `has_bars`, `bar_fill_color`, `has_head`, `head_color` | — |
+| `view_item` | object | abstract | `tab` (create-only), `pos` (centre), `size` | — |
 | `plot` | view_item | yes | `title`, `x_label`, `y_label` (`""` = auto), `x_log`, `y_log`, `x_range`, `y_range`, `x_zoom_mode`, `y_zoom_mode`, `show_legend`, `relations` (ro) | `add {object}`, `remove {object}`, `auto_zoom` |
 
 Data sources open with their plugin's default configuration (as from the
