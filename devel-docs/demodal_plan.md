@@ -1,7 +1,8 @@
 # Plan: Remove the Easy Nested Event Loops (De-modal, Phase 0)
 
-Status: **planned 2026-12-05**, not started. A small preliminary project to do
-**before** the IPC work in `devel-docs/ipc_plan.md`.
+Status: **done 2026-12-05** (all six steps; see "Progress" at the end). A
+small preliminary project to do **before** the IPC work in
+`devel-docs/ipc_plan.md`.
 
 ## Why
 
@@ -246,4 +247,23 @@ Each step is a separate commit that builds and runs on its own:
   - The column-layout input in `ViewItem::createCustomLayout` now calls
     itself again with the answer; the tab-rename dialog renames the tab that
     was current when it was opened.
+- **Step 6 (check), 2026-12-05:** done. `tests/check_nested_event_loops.sh`,
+  run by ctest as `nested_event_loops` (label `lint`), fails on a static
+  `QMessageBox::warning/critical/question/information/about(...)`,
+  `QFileDialog::get…()`, `QInputDialog::get…()` or `processEvents()` call in
+  `src/` that isn't in `tests/nested_event_loops.allow` (matched by file and
+  line text, not line number), and on allowlist lines that no longer match.
+  Still allowed: the ascii loader's three `processEvents()`, the save
+  prompt, "plot all N curves?" and `fatalError`. It doesn't look at
+  `exec()`; the out-of-scope modal edit dialogs use that.
+
+Verified: everything by automated tests in the offscreen platform
+(`testnonblockingdialogs`: each converted kind of site opens its dialog
+and returns at once, the answer is acted on, and nothing is shown
+non-interactively; `testdatasource`: ascii read errors are logged), the
+CLI acceptance tests by hand, and the native file dialogs on Plasma 6 /
+Wayland with a probe program and screenshots. Not clicked through by hand
+in the real GUI: in particular, whether a window-modal box really blocks
+input to the window behind it on Wayland (offscreen tests check the
+modality flag only).
 

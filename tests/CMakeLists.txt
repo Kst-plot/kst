@@ -39,6 +39,15 @@ function(kst_add_test name)
   endif()
 endfunction()
 
+# No new nested event loops (static QMessageBox/QFileDialog/QInputDialog calls, processEvents());
+# known sites are in nested_event_loops.allow. See devel-docs/demodal_plan.md.
+find_program(KST_BASH bash)
+if(KST_BASH)
+  add_test(NAME nested_event_loops
+    COMMAND ${KST_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/check_nested_event_loops.sh ${PROJECT_SOURCE_DIR})
+  set_tests_properties(nested_event_loops PROPERTIES LABELS lint)
+endif()
+
 add_subdirectory(unit)
 add_subdirectory(integration)
 add_subdirectory(ssdb)
