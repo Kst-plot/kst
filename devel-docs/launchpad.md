@@ -15,7 +15,39 @@ Then edit `./CMakeLists.txt` and bump at least one of these numbers:
     set(kst_version_minor 2)
     set(kst_version_patch 0)
 
-Build and run the tests before you commit.
+Then run the tests that KDE GitLab can't (see "Tests before a release" below) before you commit.
+
+### Tests before a release
+
+The unit and integration tests run on invent.kde.org for every push and merge request
+(`.kde-ci.yml`). Check that the latest pipeline on master passed. Launchpad runs no tests: the PPA
+build leaves `KST_BUILD_TESTS` off.
+
+Two kinds of test only run locally, in a sanitizer build (AddressSanitizer for memory errors and
+leaks, UBSan for undefined behaviour) that includes the SSDB plugin:
+
+- the whole suite under the sanitizers;
+- the SSDB tests (label `ssdb`), which need the Rust workspace next to kst (`../ss/cmd-tlm`).
+
+Build the SSDB binaries the tests run, then build and test (create `build-asan` once, as shown):
+
+    (cd ../ss/cmd-tlm && cargo build --release -p database -p ssdb-synth)
+    cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKST_BUILD_TESTS=ON \
+        -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+        -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+        -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined \
+        -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address,undefined \
+        -DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=address,undefined
+    cmake --build build-asan
+    cd build-asan && ctest --output-on-failure
+
+All tests must pass. Two things don't fail a test, so check them in the output:
+
+    ctest -V 2>&1 | grep -E "runtime error|SKIP"
+
+UBSan only prints `runtime error` lines. A test skips (`SKIP`) when what it needs is missing,
+such as an SSDB binary or an optional datasource plugin. Look at any line that shows up.
+Known leaks in Qt and in the equation parser are suppressed in `tests/lsan.supp`.
 
 ## 2. Check the datasource plugin IID (only if datasource ABI changed)
 

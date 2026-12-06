@@ -1,6 +1,6 @@
 # Kst test cleanup and strategy plan
 
-Status (2026-12-05): steps 1-6 done; steps 7-8 open. 25 tests (18 unit, 5 integration, 2 ssdb),
+Status (2026-12-05): steps 1-8 done (7: KDE CI to be confirmed by its first pipeline). 25 tests (18 unit, 5 integration, 2 ssdb),
 all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks in `tests/lsan.supp`).
 - Steps 1-2 (commit 70ef67f7): `kst_add_test()` helper; `tests/common/`; `tests/unit/` with the 8
   revived legacy tests; labels. `core/testplotnanhandling.cpp` removed (dead end: it tested NaN
@@ -137,10 +137,22 @@ Each step is its own commit. Suggested model per step in brackets.
    - Move SSDB tests to `tests/ssdb/`.
 6. **Session round-trip tier** [Opus: design work]
    Keep a few `.kst` files from different session versions in `tests/data/sessions/`. Each is loaded, saved, reloaded, and checked (object counts, names, key properties). This is probably the highest-value new test given the recent line-width and short-name changes.
-7. **CI** [Sonnet]
-   GitHub Actions: build on Ubuntu, `ctest -L "unit|integration"`. Add an ASAN job (a `build-asan` config already exists locally). SSDB tests stay local unless the Rust workspace is easy to build in CI.
+7. **CI** (decided 2026-12-05): what KDE GitLab can run, it runs; the rest is a local release
+   step. All developers push to invent.kde.org (GitHub is only the mirror Launchpad imports), so
+   its CI sees every change.
+   - KDE GitLab: `.kde-ci.yml` sets `-DKST_BUILD_TESTS=ON`; unit and integration tests run on
+     every push and merge request, and `require-passing-tests-on: ['@all']` fails the pipeline
+     on a failing test. Integration tests whose optional plugin is missing from KDE's image skip.
+   - Locally before each release (`devel-docs/launchpad.md`, "Tests before a release"): the
+     whole suite in the ASAN+UBSan build, including the SSDB tests, checking the output for
+     `runtime error` and `SKIP`.
+   - Launchpad: no tests. `KST_BUILD_TESTS` stays OFF by default (comment in `CMakeLists.txt`).
+     Optional extra lock: an empty `override_dh_auto_test:` in `debian/rules` on UBUNTU-NOBLE.
 8. **Policy**
-   - Every bug fix gets a regression test in the right tier.
+   - Every bug fix gets a regression test in the right tier (unit, integration, ssdb; a session
+     problem gets a fixture in `tests/data/sessions`).
+   - Tests must pass on invent.kde.org before merging, and in the local ASAN build before a
+     release.
    - pyKst demos become scripted end-to-end tests after the IPC rewrite (see `ipc_plan.md`), not before.
 
 ## 4. Step 3 results
@@ -196,7 +208,9 @@ built.
 
 ## 5. Open decisions
 
-- Should `KST_BUILD_TESTS` default to ON, or switch to the standard `BUILD_TESTING` + `include(CTest)`?
+- `KST_BUILD_TESTS` stays, OFF by default, rather than the standard `BUILD_TESTING` +
+  `include(CTest)`, which defaults to ON and would make packaging builds (the Launchpad PPA)
+  build and run the tests. Decided 2026-12-05.
 - Rendering tests: image comparison is brittle across fonts and platforms. Proposal: only "renders without NaN warnings" smoke tests, like `testplotnanhandling`.
 - Explicit `nan`/`inf` in ASCII files keep their meaning regardless of the "Interpret empty
   value as" setting (step 3). Decided 2026-12-05.

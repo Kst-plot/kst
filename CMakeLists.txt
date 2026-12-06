@@ -79,7 +79,9 @@ include_directories(${CMAKE_BINARY_DIR})
 
 add_subdirectory(src)
 
-# Tests (see tests/CMakeLists.txt and devel-docs/test_plan.md)
+# Tests (see tests/CMakeLists.txt and devel-docs/test_plan.md). Keep this OFF by default, and
+# don't switch to the standard BUILD_TESTING (default ON): packaging builds such as the Launchpad
+# PPA would then build and run the tests. KDE GitLab CI turns it on (.kde-ci.yml).
 option(KST_BUILD_TESTS "Build the tests" OFF)
 if(KST_BUILD_TESTS)
     enable_testing()
