@@ -24,7 +24,9 @@
 #include <QFileInfo>
 #include <QLibraryInfo>
 #include <QPluginLoader>
+#include <QMutex>
 #include <QRecursiveMutex>
+#include <QSet>
 #include <QTextDocument>
 #include <QUrl>
 #include <QXmlStreamWriter>
@@ -46,6 +48,10 @@ using namespace Kst;
 
 // Protect shared plugin admission/cache state, never the network preparation.
 static QRecursiveMutex managerMutex;
+
+// Missing files already reported by loadSource().
+static QMutex reportedMissingMutex;
+static QSet<QString> reportedMissing;
 
 QStringList Kst::pluginSearchPaths()
 {
@@ -390,8 +396,22 @@ DataSourcePtr DataSourcePluginManager::loadSource(ObjectStore *store, const QStr
   }
 
   if (!QFileInfo(fn).exists() && !pluginRecognizesNonFileSource(filename, fn, type)) {
-    Debug::self()->log(QObject::tr("File '%1' does not exist.").arg(fn), Debug::Warning);
+    // Every vector, matrix, scalar and string read from a missing file tries
+    // to load it again: report each missing file once, until it turns up.
+    bool firstReport;
+    {
+      QMutexLocker lock(&reportedMissingMutex);
+      firstReport = !reportedMissing.contains(fn);
+      reportedMissing.insert(fn);
+    }
+    if (firstReport) {
+      Debug::self()->log(QObject::tr("File '%1' does not exist.").arg(fn), Debug::Warning);
+    }
     return 0;
+  }
+  {
+    QMutexLocker lock(&reportedMissingMutex);
+    reportedMissing.remove(fn);
   }
 
   DataSourcePtr dataSource = findPluginFor(store, fn, type);
