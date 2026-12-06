@@ -20,6 +20,7 @@
 //#include "math_kst.h"
 
 #include "kst_atof.h"
+#include "interactive.h"
 //#include "measuretime.h"
 #include "debug.h"
 
@@ -250,7 +251,10 @@ Kst::Object::UpdateType AsciiSource::internalDataSourceUpdate(bool read_complete
   if (_fileSize - _lastFileSize > 100 * 1024 * 1024 && read_completely) {
     _showFieldProgress = true;
     emitProgress(1, tr("Parsing '%1' ...").arg(_filename));
-    QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    {
+      NestedEventLoop nested;
+      QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    }
     QFuture<bool> future = QtConcurrent::run(&AsciiDataReader::findAllDataRows, &_reader, read_completely, &file, _fileSize, col_count);
     _busy = true;
     while (_busy) {
@@ -265,6 +269,7 @@ Kst::Object::UpdateType AsciiSource::internalDataSourceUpdate(bool read_complete
       } else {
         ms::sleep(500);
         emitProgress(1 + 99.0 * _reader.progressValue() / 100.0, tr("Parsing '%1': %2 rows").arg(_filename).arg(QString::number(_reader.progressRows())));
+        NestedEventLoop nested;
         QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
       }
     }
@@ -596,6 +601,7 @@ void AsciiSource::emitProgress(int percent, const QString& message)
   }
   emit progress(percent, message);
   _progressTimer.restart();
+  NestedEventLoop nested;
   QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 }
 

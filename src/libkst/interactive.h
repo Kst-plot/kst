@@ -88,6 +88,19 @@ KSTCORE_EXPORT void askInt(QWidget *parent, const QString &title, const QString 
 KSTCORE_EXPORT void askText(QWidget *parent, const QString &title, const QString &label,
                             const QString &text, std::function<void(const QString &)> onText);
 
+// The nested event loops that remain (processEvents() while the ascii source
+// loads, the save prompt on quit) hold a NestedEventLoop while they run, so
+// that the IPC server does not start script commands in the middle of them
+// (devel-docs/ipc_plan.md, "Interim execution gate").
+class KSTCORE_EXPORT NestedEventLoop {
+  public:
+    NestedEventLoop();
+    ~NestedEventLoop();
+    NestedEventLoop(const NestedEventLoop &) = delete;
+    NestedEventLoop &operator=(const NestedEventLoop &) = delete;
+};
+KSTCORE_EXPORT bool inNestedEventLoop();
+
 }
 
 #endif

@@ -82,6 +82,14 @@ class MainWindow : public QMainWindow
     bool sessionNameSet() const { return _sessionNameSet; }
     void setSessionName(const QString &name);
 
+    // For scripts (the IPC server): open, save and clear the session
+    // without asking anything.  On failure they return false and say why.
+    bool openSession(const QString &file, QString *error);
+    bool saveSession(const QString &file, QString *error);
+    void clearSession();
+    // Pause or resume data source updates, as the Pause action does.
+    void setPaused(bool paused);
+
 public Q_SLOTS:
     void copyTab();
     void toggleStatusBar();

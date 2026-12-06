@@ -12,6 +12,8 @@
 
 #include "interactive.h"
 
+#include <atomic>
+
 #include "debug.h"
 
 #include <QCoreApplication>
@@ -30,6 +32,23 @@ bool isInteractive() {
   }
   const QVariant v = app->property(interactiveProperty);
   return v.isValid() ? v.toBool() : true;
+}
+
+
+static std::atomic<int> nestedEventLoops{0};
+
+NestedEventLoop::NestedEventLoop() {
+  nestedEventLoops.fetch_add(1);
+}
+
+
+NestedEventLoop::~NestedEventLoop() {
+  nestedEventLoops.fetch_sub(1);
+}
+
+
+bool inNestedEventLoop() {
+  return nestedEventLoops.load() > 0;
 }
 
 

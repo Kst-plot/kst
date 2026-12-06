@@ -257,6 +257,7 @@ bool MainWindow::promptSaveDone(const std::function<void()> &retry) {
   else { // Changes registered: ask the user
     // Still a blocking question (devel-docs/demodal_plan.md, table A):
     // closeEvent() needs the answer before it returns.
+    NestedEventLoop nested;
     int rc = QMessageBox::warning(this, tr("Kst: Save Prompt"), tr("Your document has been modified.\nSave changes?"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (rc == QMessageBox::Save) {
       if (!_doc->isOpen()) {
@@ -623,6 +624,14 @@ void MainWindow::openFile(const QString &file) {
     return;
   }
 
+  QString lastError;
+  if (!openSession(file, &lastError)) {
+    showMessageBox(this, QMessageBox::Critical, tr("Kst"), tr("Error opening document:\n  '%1'\n%2\n").arg(file, lastError));
+  }
+}
+
+
+bool MainWindow::openSession(const QString &file, QString *error) {
   _openingFile = true;
   const bool wasPaused = UpdateManager::self()->paused();
   UpdateManager::self()->setPaused(true);
@@ -636,16 +645,43 @@ void MainWindow::openFile(const QString &file) {
   UpdateManager::self()->setPaused(wasPaused);
   _openingFile = false;
 
-  if (!ok) {
-    QString lastError = _doc->lastError();
-    if (lastError.isEmpty())
-      lastError = tr("For details see Help->Debug Dialog->Log.");
-    showMessageBox(this, QMessageBox::Critical, tr("Kst"), tr("Error opening document:\n  '%1'\n%2\n").arg(file, lastError));
+  if (!ok && error) {
+    *error = _doc->lastError();
+    if (error->isEmpty())
+      *error = tr("For details see Help->Debug Dialog->Log.");
   }
 
   _sessionFileName = file;
   setKstWindowTitle();
   updateRecentKstFiles(file);
+  return ok;
+}
+
+
+bool MainWindow::saveSession(const QString &file, QString *error) {
+  if (!_doc->save(file)) {
+    if (error) {
+      *error = _doc->lastError();
+    }
+    return false;
+  }
+  _sessionFileName = _doc->fileName();
+  setKstWindowTitle();
+  return true;
+}
+
+
+void MainWindow::clearSession() {
+  newDoc(true);
+  _sessionFileName.clear();
+  setKstWindowTitle();
+}
+
+
+void MainWindow::setPaused(bool paused) {
+  if (_pauseAct->isChecked() != paused) {
+    _pauseAct->setChecked(paused);   // toggled() calls pause()
+  }
 }
 
 
