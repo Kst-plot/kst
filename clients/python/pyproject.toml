@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pykst"
+version = "3.0.0.dev0"
+description = "Script the kst plotting program from Python"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "GPL-2.0-or-later" }
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://kst-plot.kde.org/"
+Source = "https://invent.kde.org/graphics/kst-plot"
+
+[tool.setuptools.packages.find]
+where = ["src"]

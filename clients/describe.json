@@ -1,0 +1,2089 @@
+{
+ "errors": {
+  "blocked": 8,
+  "cancelled": 9,
+  "data_source_error": 6,
+  "dependency_failed": 10,
+  "hello_required": 2,
+  "in_use": 7,
+  "internal": -32603,
+  "invalid_params": -32602,
+  "invalid_request": -32600,
+  "no_such_object": 3,
+  "no_such_type": 4,
+  "operation_failed": 5,
+  "parse_error": -32700,
+  "unknown_method": -32601,
+  "version_mismatch": 1
+ },
+ "methods": {
+  "cancel": {
+   "doc": "Removes requests that have not started from the queue.",
+   "writes": false
+  },
+  "describe": {
+   "doc": "This description.",
+   "writes": false
+  },
+  "hello": {
+   "doc": "Handshake: negotiates the protocol version.",
+   "writes": false
+  },
+  "object.call": {
+   "doc": "Calls an object method: {handle, method, args} -> {value?}. Whether it writes depends on the method.",
+   "writes": true
+  },
+  "object.create": {
+   "doc": "Creates an object: {type, props} -> {handle, type}.",
+   "writes": true
+  },
+  "object.delete": {
+   "doc": "Deletes an object: {handle, cascade?} -> {deleted}.",
+   "writes": true
+  },
+  "object.get": {
+   "doc": "Reads properties: {handle, props?} -> {handle, type, props}.",
+   "writes": false
+  },
+  "object.list": {
+   "doc": "Lists objects: {type?, name?, tab?} -> {objects}.",
+   "writes": false
+  },
+  "object.set": {
+   "doc": "Sets properties: {handle, props}.",
+   "writes": true
+  },
+  "ping": {
+   "doc": "Liveness and status; answered at once, even while kst is busy.",
+   "writes": false
+  },
+  "session.add_tab": {
+   "doc": "Adds a tab, which becomes the current tab: {name?} -> {index}.",
+   "writes": true
+  },
+  "session.cleanup_layout": {
+   "doc": "Cleans up a tab's layout: {tab?, columns?}.",
+   "writes": true
+  },
+  "session.clear": {
+   "doc": "Clears the session (File > New Session).",
+   "writes": true
+  },
+  "session.get": {
+   "doc": "Reads session properties: {props?} -> {props}.",
+   "writes": false
+  },
+  "session.info": {
+   "doc": "Facts about this kst session.",
+   "writes": false
+  },
+  "session.open": {
+   "doc": "Replaces the session with a .kst file: {file}.",
+   "writes": true
+  },
+  "session.quit": {
+   "doc": "Quits kst without asking to save.",
+   "writes": true
+  },
+  "session.remove_tab": {
+   "doc": "Removes a tab and its view items: {index}.",
+   "writes": true
+  },
+  "session.rename_tab": {
+   "doc": "Renames a tab: {index, name}.",
+   "writes": true
+  },
+  "session.save": {
+   "doc": "Saves the session: {file?} -> {file}.",
+   "writes": true
+  },
+  "session.set": {
+   "doc": "Sets session properties: {props}.",
+   "writes": true
+  },
+  "session.tabs": {
+   "doc": "Lists the tabs: -> {tabs: [{index, name}], current}.",
+   "writes": false
+  },
+  "session.wait_for_data": {
+   "doc": "Runs an update cycle now and answers when it is done.",
+   "writes": true
+  }
+ },
+ "protocol_version": "0.1",
+ "types": {
+  "curve": {
+   "abstract": false,
+   "doc": "y against x, with optional error bars.",
+   "handle_prefix": "C",
+   "inherits": "relation",
+   "methods": {},
+   "properties": {
+    "bar_fill_color": {
+     "access": "rw",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "color": {
+     "access": "rw",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "has_bars": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "has_head": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "has_lines": {
+     "access": "rw",
+     "default": true,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "has_points": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "head_color": {
+     "access": "rw",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "ignore_in_auto_scale": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "line_style": {
+     "access": "rw",
+     "default": "solid",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "line_width": {
+     "access": "rw",
+     "default": 1,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "point_density": {
+     "access": "rw",
+     "default": 0,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "point_size": {
+     "access": "rw",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "point_type": {
+     "access": "rw",
+     "default": 0,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_error": {
+     "access": "rw",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "vector"
+     }
+    },
+    "x_minus_error": {
+     "access": "rw",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_error": {
+     "access": "rw",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "vector"
+     }
+    },
+    "y_minus_error": {
+     "access": "rw",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "ignore_in_auto_scale",
+    "x",
+    "y",
+    "x_error",
+    "y_error",
+    "x_minus_error",
+    "y_minus_error",
+    "color",
+    "line_width",
+    "line_style",
+    "has_lines",
+    "has_points",
+    "point_type",
+    "point_size",
+    "point_density",
+    "has_bars",
+    "bar_fill_color",
+    "has_head",
+    "head_color"
+   ]
+  },
+  "data_matrix": {
+   "abstract": false,
+   "doc": "A matrix read from a matrix field of a data source.",
+   "handle_prefix": "M",
+   "inherits": "matrix",
+   "methods": {},
+   "properties": {
+    "data_source": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "data_source"
+     }
+    },
+    "field": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "frame": {
+     "access": "rw",
+     "default": -1,
+     "doc": "For image streams: the frame; -1 is the last.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "height": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "max": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "skip": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Read one element in every skip; 0 reads every element.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "skip_average": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "width": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "x_count": {
+     "access": "rw",
+     "default": -1,
+     "doc": "Columns; -1 reads to the end.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "x_start": {
+     "access": "rw",
+     "default": 0,
+     "doc": "First column; -1 counts from the end.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "y_count": {
+     "access": "rw",
+     "default": -1,
+     "doc": "Rows; -1 reads to the end.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "y_start": {
+     "access": "rw",
+     "default": 0,
+     "doc": "First row; -1 counts from the end.",
+     "type": {
+      "kind": "int"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "width",
+    "height",
+    "min",
+    "max",
+    "data_source",
+    "field",
+    "x_start",
+    "y_start",
+    "x_count",
+    "y_count",
+    "skip",
+    "skip_average",
+    "frame"
+   ]
+  },
+  "data_object": {
+   "abstract": true,
+   "doc": "Anything that computes outputs from inputs.",
+   "inherits": "object",
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "default": null,
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs"
+   ]
+  },
+  "data_scalar": {
+   "abstract": false,
+   "doc": "A scalar field of a data source.",
+   "handle_prefix": "X",
+   "inherits": "scalar",
+   "methods": {},
+   "properties": {
+    "data_source": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "data_source"
+     }
+    },
+    "editable": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "field": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "value": {
+     "access": "rw",
+     "default": 0,
+     "type": {
+      "kind": "float"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "value",
+    "editable",
+    "data_source",
+    "field"
+   ]
+  },
+  "data_source": {
+   "abstract": false,
+   "doc": "A data file (or other source) opened by one of kst's data source plugins, with its default configuration. kst keeps one per file.",
+   "handle_prefix": "DS",
+   "inherits": "object",
+   "methods": {
+    "field_info": {
+     "args": {
+      "field": {
+       "required": true,
+       "type": {
+        "kind": "string"
+       }
+      }
+     },
+     "doc": "Frame count and samples per frame of a vector field.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
+   "properties": {
+    "fields": {
+     "access": "ro",
+     "default": null,
+     "doc": "Vector fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "file": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The file, on kst's machine.",
+     "required": true,
+     "type": {
+      "kind": "path"
+     }
+    },
+    "frame_count": {
+     "access": "ro",
+     "default": null,
+     "doc": "Frames in the source (of its INDEX field, or else its first field).",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "matrices": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "scalars": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "source_type": {
+     "access": "ro",
+     "default": null,
+     "doc": "The data source plugin that reads it.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "strings": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "file",
+    "source_type",
+    "fields",
+    "scalars",
+    "strings",
+    "matrices",
+    "frame_count"
+   ]
+  },
+  "data_string": {
+   "abstract": false,
+   "doc": "A string field of a data source.",
+   "handle_prefix": "T",
+   "inherits": "string",
+   "methods": {},
+   "properties": {
+    "data_source": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "data_source"
+     }
+    },
+    "editable": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "field": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "value": {
+     "access": "rw",
+     "default": "",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "value",
+    "editable",
+    "data_source",
+    "field"
+   ]
+  },
+  "data_vector": {
+   "abstract": false,
+   "doc": "A vector read from a field of a data source.",
+   "handle_prefix": "V",
+   "inherits": "vector",
+   "methods": {},
+   "properties": {
+    "count_from_end": {
+     "access": "rw",
+     "default": false,
+     "doc": "Read the last num_frames frames (num_frames must not be -1).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "data_source": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "data_source"
+     }
+    },
+    "field": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "length": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "max": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "mean": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "num_frames": {
+     "access": "rw",
+     "default": -1,
+     "doc": "Number of frames; -1 reads to the end.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "samples_per_frame": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "skip": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Read one frame in every skip; 0 reads every frame.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "skip_average": {
+     "access": "rw",
+     "default": false,
+     "doc": "With skip, average the skipped frames instead of dropping them.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "start": {
+     "access": "rw",
+     "default": 0,
+     "doc": "First frame. Ignored if count_from_end.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "length",
+    "min",
+    "max",
+    "mean",
+    "data_source",
+    "field",
+    "start",
+    "num_frames",
+    "count_from_end",
+    "skip",
+    "skip_average",
+    "samples_per_frame"
+   ]
+  },
+  "equation": {
+   "abstract": false,
+   "doc": "y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in brackets, e.g. \"sin([V1]) * [X2]\".",
+   "handle_prefix": "E",
+   "inherits": "data_object",
+   "methods": {},
+   "properties": {
+    "equation": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "interpolate": {
+     "access": "rw",
+     "default": true,
+     "doc": "Interpolate vectors of other lengths to x's length.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "default": null,
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_out": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_out": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "equation",
+    "x",
+    "interpolate",
+    "x_out",
+    "y_out"
+   ]
+  },
+  "generated_vector": {
+   "abstract": false,
+   "doc": "Evenly spaced values from 'from' to 'to'.",
+   "handle_prefix": "V",
+   "inherits": "vector",
+   "methods": {},
+   "properties": {
+    "from": {
+     "access": "rw",
+     "default": 0,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "length": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "max": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "mean": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "num_samples": {
+     "access": "rw",
+     "default": 100,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "to": {
+     "access": "rw",
+     "default": 1,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "length",
+    "min",
+    "max",
+    "mean",
+    "from",
+    "to",
+    "num_samples"
+   ]
+  },
+  "histogram": {
+   "abstract": false,
+   "doc": "A histogram of a vector.",
+   "handle_prefix": "H",
+   "inherits": "data_object",
+   "methods": {},
+   "properties": {
+    "auto_range": {
+     "access": "rw",
+     "default": false,
+     "doc": "Recompute bins and range whenever the vector changes.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "bins": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "counts": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "normalization": {
+     "access": "rw",
+     "default": "number",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "number",
+       "percent",
+       "fraction",
+       "peak_one"
+      ]
+     }
+    },
+    "num_bins": {
+     "access": "rw",
+     "doc": "Default: chosen from the vector.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "default": null,
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "range": {
+     "access": "rw",
+     "doc": "Default: the vector's range.",
+     "type": {
+      "kind": "range"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "vector",
+    "num_bins",
+    "range",
+    "auto_range",
+    "normalization",
+    "bins",
+    "counts"
+   ]
+  },
+  "matrix": {
+   "abstract": true,
+   "doc": "Any matrix.",
+   "handle_prefix": "M",
+   "inherits": "object",
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "height": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "max": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "width": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "width",
+    "height",
+    "min",
+    "max"
+   ]
+  },
+  "object": {
+   "abstract": true,
+   "doc": "Base of every kst object.",
+   "inherits": null,
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name"
+   ]
+  },
+  "plot": {
+   "abstract": false,
+   "doc": "A plot. Without pos and size at creation it joins the tab's automatic layout.",
+   "handle_prefix": "P",
+   "inherits": "view_item",
+   "methods": {
+    "add": {
+     "args": {
+      "object": {
+       "required": true,
+       "type": {
+        "kind": "handle",
+        "of": "relation"
+       }
+      }
+     },
+     "doc": "Show a curve or image in this plot.",
+     "returns": null,
+     "writes": true
+    },
+    "auto_zoom": {
+     "args": {},
+     "doc": "Zoom to show all the data (both axes become auto).",
+     "returns": null,
+     "writes": true
+    },
+    "remove": {
+     "args": {
+      "object": {
+       "required": true,
+       "type": {
+        "kind": "handle",
+        "of": "relation"
+       }
+      }
+     },
+     "doc": "Stop showing a curve or image in this plot (it is not deleted).",
+     "returns": null,
+     "writes": true
+    }
+   },
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "relations": {
+     "access": "ro",
+     "default": null,
+     "doc": "The curves and images it shows.",
+     "type": {
+      "items": {
+       "kind": "handle",
+       "of": "relation"
+      },
+      "kind": "list"
+     }
+    },
+    "show_legend": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab.",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "title": {
+     "access": "rw",
+     "default": "",
+     "doc": "\"\" = automatic.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x_label": {
+     "access": "rw",
+     "default": "",
+     "doc": "\"\" = automatic.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x_log": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "x_range": {
+     "access": "rw",
+     "doc": "Setting it makes the x axis fixed.",
+     "type": {
+      "kind": "range"
+     }
+    },
+    "x_zoom_mode": {
+     "access": "rw",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "auto",
+       "auto_border",
+       "fixed",
+       "spike_insensitive",
+       "mean_centered"
+      ]
+     }
+    },
+    "y_label": {
+     "access": "rw",
+     "default": "",
+     "doc": "\"\" = automatic.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "y_log": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "y_range": {
+     "access": "rw",
+     "doc": "Setting it makes the y axis fixed.",
+     "type": {
+      "kind": "range"
+     }
+    },
+    "y_zoom_mode": {
+     "access": "rw",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "auto",
+       "auto_border",
+       "fixed",
+       "spike_insensitive",
+       "mean_centered"
+      ]
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "tab",
+    "pos",
+    "size",
+    "title",
+    "x_label",
+    "y_label",
+    "x_log",
+    "y_log",
+    "x_range",
+    "y_range",
+    "x_zoom_mode",
+    "y_zoom_mode",
+    "show_legend",
+    "relations"
+   ]
+  },
+  "relation": {
+   "abstract": true,
+   "doc": "Something a plot shows: a curve or an image.",
+   "inherits": "object",
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "ignore_in_auto_scale": {
+     "access": "rw",
+     "default": false,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "ignore_in_auto_scale"
+   ]
+  },
+  "scalar": {
+   "abstract": false,
+   "doc": "A scalar. Created ones are editable; others (data object outputs, vector statistics, data source scalars) are read-only.",
+   "handle_prefix": "X",
+   "inherits": "object",
+   "methods": {},
+   "properties": {
+    "editable": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "value": {
+     "access": "rw",
+     "default": 0,
+     "type": {
+      "kind": "float"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "value",
+    "editable"
+   ]
+  },
+  "session": {
+   "abstract": true,
+   "doc": "The session's properties, for session.get and session.set.",
+   "inherits": null,
+   "methods": {},
+   "properties": {
+    "current_tab": {
+     "access": "rw",
+     "doc": "Index of the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "The session name.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "paused": {
+     "access": "rw",
+     "doc": "Data source updates paused.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "update_period_ms": {
+     "access": "rw",
+     "doc": "Minimum time between update cycles.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "window_state": {
+     "access": "rw",
+     "doc": "The main window. Ignored when headless.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "normal",
+       "minimized",
+       "maximized",
+       "hidden"
+      ]
+     }
+    }
+   },
+   "property_order": [
+    "name",
+    "current_tab",
+    "paused",
+    "update_period_ms",
+    "window_state"
+   ]
+  },
+  "spectrum": {
+   "abstract": false,
+   "doc": "The spectrum of a vector.",
+   "handle_prefix": "S",
+   "inherits": "data_object",
+   "methods": {},
+   "properties": {
+    "apodize": {
+     "access": "rw",
+     "default": true,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "apodize_function": {
+     "access": "rw",
+     "default": "original",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "original",
+       "bartlett",
+       "blackman",
+       "connes",
+       "cosine",
+       "gaussian",
+       "hamming",
+       "hann",
+       "welch",
+       "uniform"
+      ]
+     }
+    },
+    "average": {
+     "access": "rw",
+     "default": true,
+     "doc": "Interleaved average of FFTs of length 2^fft_length_exponent.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "fft_length_exponent": {
+     "access": "rw",
+     "default": 12,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "frequency": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "gaussian_sigma": {
+     "access": "rw",
+     "default": 1,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "rw",
+     "default": "power_spectral_density",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "amplitude_spectral_density",
+       "power_spectral_density",
+       "amplitude_spectrum",
+       "power_spectrum"
+      ]
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "default": null,
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "rate_units": {
+     "access": "rw",
+     "default": "Hz",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "remove_mean": {
+     "access": "rw",
+     "default": true,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "sample_rate": {
+     "access": "rw",
+     "default": 100,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "spectrum": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "vector_units": {
+     "access": "rw",
+     "default": "V",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "vector",
+    "sample_rate",
+    "average",
+    "fft_length_exponent",
+    "apodize",
+    "apodize_function",
+    "gaussian_sigma",
+    "remove_mean",
+    "output",
+    "vector_units",
+    "rate_units",
+    "frequency",
+    "spectrum"
+   ]
+  },
+  "string": {
+   "abstract": false,
+   "doc": "A string. Created ones are editable; others are read-only.",
+   "handle_prefix": "T",
+   "inherits": "object",
+   "methods": {},
+   "properties": {
+    "editable": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "value": {
+     "access": "rw",
+     "default": "",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "value",
+    "editable"
+   ]
+  },
+  "vector": {
+   "abstract": true,
+   "doc": "Any vector.",
+   "handle_prefix": "V",
+   "inherits": "object",
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "length": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "int"
+     }
+    },
+    "max": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "mean": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "length",
+    "min",
+    "max",
+    "mean"
+   ]
+  },
+  "vector_scalar": {
+   "abstract": false,
+   "doc": "One frame of a vector field of a data source.",
+   "handle_prefix": "X",
+   "inherits": "scalar",
+   "methods": {},
+   "properties": {
+    "data_source": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "data_source"
+     }
+    },
+    "editable": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "field": {
+     "access": "rw",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "frame": {
+     "access": "rw",
+     "default": -1,
+     "doc": "The frame; -1 is the last.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "value": {
+     "access": "rw",
+     "default": 0,
+     "type": {
+      "kind": "float"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "value",
+    "editable",
+    "data_source",
+    "field",
+    "frame"
+   ]
+  },
+  "view_item": {
+   "abstract": true,
+   "doc": "Anything drawn on a tab: plots, labels, legends, boxes, ...",
+   "handle_prefix": "D",
+   "inherits": "object",
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab.",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "tab",
+    "pos",
+    "size"
+   ]
+  }
+ }
+}

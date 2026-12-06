@@ -3,6 +3,7 @@
 # Labels select a tier:  ctest -L unit          (fast, no plugins or external files)
 #                        ctest -L integration   (datasource plugins reading fixture files)
 #                        ctest -L ssdb          (needs the SSDB Rust binaries)
+#                        ctest -L clients       (pykst and kstrs against a headless kst)
 # Layout: unit/, integration/, ssdb/ (one per label); common/ shared headers; data/ fixtures.
 # Manual data generators live in tools/, not here. See devel-docs/test_plan.md.
 
@@ -46,6 +47,21 @@ if(KST_BASH)
   add_test(NAME nested_event_loops
     COMMAND ${KST_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/check_nested_event_loops.sh ${PROJECT_SOURCE_DIR})
   set_tests_properties(nested_event_loops PROPERTIES LABELS lint)
+endif()
+
+# The scripting clients in clients/ against the kst built here (devel-docs/ipc_protocol.md).
+# Optional: each needs its toolchain (python3; cargo, with serde_json in its cache or reachable).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND TARGET kst)
+  add_test(NAME pykst
+    COMMAND ${Python3_EXECUTABLE} -m unittest discover -s tests
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/clients/python)
+  # The checked-in schema and generated layer match what this kst describes.
+  add_test(NAME pykst_generated_current
+    COMMAND ${Python3_EXECUTABLE} tools/generate.py --check --kst $<TARGET_FILE:kst>
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/clients/python)
+  set_tests_properties(pykst pykst_generated_current PROPERTIES
+    LABELS clients TIMEOUT 300 ENVIRONMENT "KST_BINARY=$<TARGET_FILE:kst>")
 endif()
 
 add_subdirectory(unit)

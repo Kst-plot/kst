@@ -1,0 +1,50 @@
+# pykst
+
+Script the [kst](https://kst-plot.kde.org/) plotting program from Python 3.
+
+pykst talks to a running kst over a local socket, using kst's scripting
+protocol (`devel-docs/ipc_protocol.md` in the kst sources). It needs kst 3.2
+or later with protocol 0.1; it has no dependencies outside the standard
+library. (This is not the old Python 2 pykst of kst 2.x.)
+
+```python
+import pykst as kst
+
+k = kst.connect()                      # the running kst session
+# k = kst.start()                      # or a headless kst of your own
+
+ds = k.data_source(file="data.dat")
+x = k.data_vector(data_source=ds, field="Column 1")
+y = k.data_vector(data_source=ds, field="Column 2", num_frames=1000, count_from_end=True)
+c = k.curve(x=x, y=y, color="red", line_width=2)
+p = k.plot(title="y against x")
+p.add(object=c)
+p.y_log = True
+
+k.wait_for_data()
+print(y.length, y.mean)
+```
+
+* `connect()` finds the session: by name (`connect("flight")`), by
+  `$KST_SESSION`, or the only one running. `pykst.sessions()` lists them.
+* `start()` runs a private kst (`--headless` by default) that exits when the
+  client closes.
+* Every kst type has a class (`DataVector`, `Curve`, `Plot`, ...) and a
+  method on the client to create one (`k.data_vector(...)`). Properties are
+  read from and written to kst on access. `k["V3"]` looks an object up by
+  handle; `k.objects(type="vector", name="gyro x")` lists objects.
+* `with k.batch(): ...` sends the writes in the block as one request.
+* Errors from kst raise `pykst.KstError` subclasses (`NoSuchObject`,
+  `InvalidParams`, `InUse`, ...); connection problems raise `NotRunning`,
+  `ConnectionClosed`, `Timeout`, `KstUnresponsive`, `StartupFailed`.
+
+## Development
+
+The typed classes in `src/pykst/_generated.py` are generated from kst's
+`describe`, checked in as `clients/describe.json`:
+
+    tools/generate.py --dump --kst ../../build/bin/kst   # after changing kst's types
+    tools/generate.py --check --kst ../../build/bin/kst  # what ctest runs
+
+Tests run against a headless kst: `KST_BINARY=... python3 -m unittest discover -s tests`
+(or `ctest -L clients` in kst's build directory).

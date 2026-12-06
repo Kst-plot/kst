@@ -1,0 +1,87 @@
+"""pykst: script kst from Python.
+
+    import pykst as kst
+
+    k = kst.connect()                 # the running kst session (see connect())
+    ds = k.data_source(file="data.dat")
+    x = k.data_vector(data_source=ds, field="Column 1")
+    y = k.data_vector(data_source=ds, field="Column 2")
+    c = k.curve(x=x, y=y, color="red")
+    p = k.plot(title="y vs x")
+    p.add(object=c)
+
+Objects are named by handles (kst's short names, e.g. ``V3``); ``k["V3"]``
+looks one up. Properties are read from and written to kst on access.
+The protocol is described in kst's devel-docs/ipc_protocol.md.
+"""
+
+from __future__ import annotations
+
+from typing import Optional, Sequence
+
+__version__ = "3.0.0.dev0"
+
+from . import errors
+from ._generated import *  # noqa: F401,F403
+from ._generated import Client
+from ._generated import __all__ as _generated_all
+from ._session import SessionInfo, runtime_directory
+from ._session import sessions as _sessions
+from ._session import resolve as _resolve
+from ._session import start_process as _start_process
+from ._transport import PROTOCOL_VERSIONS, Connection
+from .client import UNSET, Batch, KstObject, Tab
+from .errors import (Blocked, Cancelled, ConnectionClosed, DataSourceError, DependencyFailed, InUse,  # noqa: F401
+                     InvalidParams, KstError, KstUnresponsive, NoSuchObject, NoSuchType, NotRunning,
+                     OperationFailed, PykstError, StartupFailed, Timeout, UnknownMethod, VersionMismatch)
+
+
+def sessions() -> list:
+    """The running (listed) kst sessions of this user."""
+    return _sessions()
+
+
+def connect(name: Optional[str] = None, *, path: Optional[str] = None, most_recent: bool = False,
+            start: bool = False, client_name: str = "pykst", **start_args) -> Client:
+    """Connects to a running kst session.
+
+    Which one:
+
+    1. ``name`` (a session name, or a socket path) or ``path``;
+    2. else ``$KST_SESSION`` (set by kst for programs it starts);
+    3. else the only session running; with several, an error lists them,
+       unless ``most_recent=True`` picks the one used last.
+
+    With no session to connect to, raises :class:`NotRunning`, or, with
+    ``start=True``, starts one as :func:`start` does (``start_args`` are passed on).
+    """
+    try:
+        socket = _resolve(name, path=path, most_recent=most_recent)
+        return Client(Connection(socket, client_name, __version__))
+    except NotRunning:
+        if not start:
+            raise
+    return globals()["start"](name=name if name and "/" not in name else None,
+                              client_name=client_name, **start_args)
+
+
+def start(*, headless: bool = True, kst: Optional[str] = None, name: Optional[str] = None,
+          args: Sequence[str] = (), timeout: float = 30.0, client_name: str = "pykst") -> Client:
+    """Starts a kst of its own and connects to it.
+
+    The session is private (other scripts cannot find it) and owned by the
+    returned client: kst exits when the client closes. ``headless`` runs it
+    without a window. ``kst`` is the program to run (default ``$KST_BINARY``,
+    else ``kst`` on the PATH); ``args`` are passed on to it (e.g. a .kst file).
+    """
+    connection, process = _start_process(headless=headless, kst=kst, name=name, args=tuple(args),
+                                         timeout=timeout, client_name=client_name,
+                                         client_version=__version__)
+    return Client(connection, process)
+
+
+__all__ = list(_generated_all) + [
+    "connect", "start", "sessions", "runtime_directory", "SessionInfo", "Client", "KstObject",
+    "Batch", "Tab", "UNSET", "errors", "PROTOCOL_VERSIONS", "PykstError", "KstError", "NotRunning",
+    "ConnectionClosed", "Timeout", "KstUnresponsive", "StartupFailed",
+]
