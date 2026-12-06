@@ -64,6 +64,17 @@ if(Python3_Interpreter_FOUND AND TARGET kst)
     LABELS clients TIMEOUT 300 ENVIRONMENT "KST_BINARY=$<TARGET_FILE:kst>")
 endif()
 
+find_program(KST_CARGO cargo)
+if(KST_CARGO AND TARGET kst)
+  # --offline: no network in CI or package builds; serde_json must be in cargo's cache.
+  add_test(NAME kstrs
+    COMMAND ${KST_CARGO} test --offline --quiet
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/clients/rust)
+  set_tests_properties(kstrs PROPERTIES
+    LABELS clients TIMEOUT 600
+    ENVIRONMENT "KST_BINARY=$<TARGET_FILE:kst>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/clients-rust")
+endif()
+
 add_subdirectory(unit)
 add_subdirectory(integration)
 add_subdirectory(ssdb)
