@@ -382,7 +382,7 @@ DataSourcePtr DataSourcePluginManager::adoptPreparedSource(ObjectStore *store,
 }
 
 
-DataSourcePtr DataSourcePluginManager::loadSource(ObjectStore *store, const QString& filename, const QString& type) {
+DataSourcePtr DataSourcePluginManager::loadSource(ObjectStore *store, const QString& filename, const QString& type, QString *reason) {
 
 #ifndef Q_OS_WIN32
   //if (filename == "stdin" || filename == "-") {
@@ -398,14 +398,18 @@ DataSourcePtr DataSourcePluginManager::loadSource(ObjectStore *store, const QStr
   if (!QFileInfo(fn).exists() && !pluginRecognizesNonFileSource(filename, fn, type)) {
     // Every vector, matrix, scalar and string read from a missing file tries
     // to load it again: report each missing file once, until it turns up.
+    const QString msg = QObject::tr("File '%1' does not exist.").arg(fn);
+    if (reason) {
+      *reason = msg;
+    }
     bool firstReport;
     {
       QMutexLocker lock(&reportedMissingMutex);
       firstReport = !reportedMissing.contains(fn);
       reportedMissing.insert(fn);
     }
-    if (firstReport) {
-      Debug::self()->log(QObject::tr("File '%1' does not exist.").arg(fn), Debug::Warning);
+    if (firstReport && !reason) {
+      Debug::self()->log(msg, Debug::Warning);
     }
     return 0;
   }

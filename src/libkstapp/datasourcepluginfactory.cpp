@@ -88,7 +88,8 @@ DataSourcePtr DataSourcePluginFactory::generateDataSource(ObjectStore *store, QX
   QString alternate_filename = fileName;
   do {
     dataSource = 0L;
-    dataSource = DataSourcePluginManager::loadSource(store, fileName); //, fileType);
+    QString reason;
+    dataSource = DataSourcePluginManager::loadSource(store, fileName, QString(), &reason);
     if (dataSource) {
       claimSlaveShortNames(slaveShortNames, dataSource->slavePrimitives);
       QObject::connect(dataSource, SIGNAL(progress(int,QString)), kstApp->mainWindow(), SLOT(updateProgress(int,QString)));
@@ -103,9 +104,16 @@ DataSourcePtr DataSourcePluginFactory::generateDataSource(ObjectStore *store, QX
     } else if (!isInteractive()) {
       // Nobody can answer BadDatasourceDialog: skip this data source, as its
       // "Skip" button does.
-      Debug::error(QObject::tr("Data source %1 could not be loaded; skipping it.").arg(fileName));
+      if (reason.isEmpty()) {
+        Debug::error(QObject::tr("Data source %1 could not be loaded; skipping it.").arg(fileName));
+      } else {
+        Debug::error(QObject::tr("%1 Skipping this data source.").arg(reason));
+      }
       return NULL;
     } else {
+      if (!reason.isEmpty()) {
+        Debug::self()->log(reason, Debug::Warning);
+      }
       alternate_filename = fileName;
       BadDatasourceDialog dialog(&fileName, store);
       dialog.exec();
