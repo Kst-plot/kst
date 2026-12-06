@@ -15,6 +15,23 @@
 #include <QXmlStreamWriter>
 #include <QFileInfo>
 
+// The text of a char variable that Mat_VarRead() has read. Its data holds exactly nbytes, with no
+// terminating '\0'. (A multi-row char array comes out column by column, as before.)
+static QString matString(const matvar_t *matvar) {
+  if (!matvar || !matvar->data) {
+    return QString();
+  }
+  switch (matvar->data_type) {
+  case MAT_T_UINT16:
+  case MAT_T_UTF16:
+    return QString::fromUtf16(static_cast<const char16_t *>(matvar->data), qsizetype(matvar->nbytes / 2));
+  case MAT_T_UTF32:
+    return QString::fromUcs4(static_cast<const char32_t *>(matvar->data), qsizetype(matvar->nbytes / 4));
+  default:
+    return QString::fromUtf8(static_cast<const char *>(matvar->data), qsizetype(matvar->nbytes));
+  }
+}
+
 using namespace Kst;
 
 // Define enum to handle the various classes of variables with readable code
@@ -414,8 +431,10 @@ bool MatlabSource::init() {
 
     case MAT_C_CHAR: { // String
       matvar_t *string = Mat_VarRead(_matfile, matvar->name);
-      _strings[QString(matvar->name)] = QString((char*)string->data);
-      Mat_VarFree(string);
+      if (string) {
+        _strings[QString(matvar->name)] = matString(string);
+        Mat_VarFree(string);
+      }
       // qDebug() << "Found a string: " << matvar->name << ", size: [" << matvar->dims[0] << "x" << matvar->dims[1] << "]";
       break;
     }
@@ -426,9 +445,9 @@ bool MatlabSource::init() {
     }
 
 
+    Mat_VarFree(matvar); // each variable's info, read in turn
     matvar = Mat_VarReadNextInfo(_matfile);
   }
-  Mat_VarFree(matvar);
 
 
   registerChange();
@@ -460,7 +479,7 @@ int MatlabSource::readString(QString *stringValue, const QString& stringName)
   // TODO more error handling? Especially data type
   matvar_t *matvar = Mat_VarRead(_matfile, stringName.toLatin1().data());
   if (matvar) {
-    *stringValue = QString((const char*)matvar->data);
+    *stringValue = matString(matvar);
     Mat_VarFree(matvar);
     return 1;
   }

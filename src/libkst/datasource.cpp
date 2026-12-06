@@ -343,10 +343,11 @@ void DataSource::saveSource(QXmlStreamWriter &s) {
   s.writeAttribute("reader", fileType());
   s.writeAttribute("updateType", QString::number(int(_updateCheckType)));
   DataPrimitive::saveFilename(name, s);
-  save(s);
-
+  // attributes before save(): a plugin may write child elements (ASCII writes <properties>), and
+  // attributes written after a child end up as text in the element
   saveNameInfo(s, DATASOURCENUM | SCALARNUM | STRINGNUM);
   saveSlaveShortNames(s, slavePrimitives);
+  save(s);
   s.writeEndElement();
 }
 

@@ -481,6 +481,9 @@ int SourceListPlugin::understands(QSettings *cfg, const QString& filename) const
       if (line.isEmpty()) {
         break;
       }
+      if (line.contains('\0')) { // a binary file, not a list of file names
+        return 0;
+      }
       if (!QFile::exists(line) && !QFileInfo(line).isDir()) {
         return 0;
       }
