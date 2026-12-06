@@ -54,12 +54,12 @@ void EditableMatrix::save(QXmlStreamWriter &xml) {
 
   xml.writeStartElement(staticTypeTag);
   saveNameInfo(xml, VECTORNUM|MATRIXNUM|SCALARNUM);
-  xml.writeAttribute("xmin", QString::number(minX()));
-  xml.writeAttribute("ymin", QString::number(minY()));
+  xml.writeAttribute("xmin", QString::number(minX(), 'g', 17));
+  xml.writeAttribute("ymin", QString::number(minY(), 'g', 17));
   xml.writeAttribute("nx", QString::number(xNumSteps()));
   xml.writeAttribute("ny", QString::number(yNumSteps()));
-  xml.writeAttribute("xstep", QString::number(xStepSize()));
-  xml.writeAttribute("ystep", QString::number(yStepSize()));
+  xml.writeAttribute("xstep", QString::number(xStepSize(), 'g', 17));
+  xml.writeAttribute("ystep", QString::number(yStepSize(), 'g', 17));
   xml.writeTextElement("data", qCompress(qba).toBase64());
   xml.writeEndElement();
 

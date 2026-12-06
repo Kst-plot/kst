@@ -44,6 +44,8 @@ public:
   static bool reOpenFile(QFile &file);
 
 private:
+  Q_DISABLE_COPY(AsciiFileBuffer) // owns _file
+
   QFile* _file;
   QVector<QVector<AsciiFileData> > _fileData;
 

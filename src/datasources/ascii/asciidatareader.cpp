@@ -96,17 +96,15 @@ void AsciiDataReader::detectLineEndingType(QFile& file)
 //-------------------------------------------------------------------------------------------
 void AsciiDataReader::toDouble(const LexicalCast& lexc, const char* buffer, qint64 bufread, qint64 ch, double* v, int) const
 {
+  Q_UNUSED(bufread) // file buffers end in '\0', which ends every comparison below
   if (   isDigit(buffer[ch])
          || buffer[ch] == '-'
          || buffer[ch] == '.'
          || buffer[ch] == '+'
          || isWhiteSpace(buffer[ch])) {
     *v = lexc.toDouble(&buffer[ch]);
-  } else if ( ch + 2 < bufread
-              && tolower(buffer[ch]) == 'i'
-              && tolower(buffer[ch + 1]) == 'n'
-              && tolower(buffer[ch + 2]) == 'f') {
-    *v = INF;
+  } else if (LexicalCast::specialValue(&buffer[ch], 1, v)) {
+    // an explicit "nan" or "inf" (signed ones start with a sign, so toDouble reads them)
   } else if ((*v = lexc.fromTime(&buffer[ch])) != lexc.nanValue()) {
     // string is a date starting with a character (Jun 2 17:52:44 2014)
   } else {

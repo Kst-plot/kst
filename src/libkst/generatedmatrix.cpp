@@ -39,14 +39,14 @@ QString GeneratedMatrix::typeString() const {
 
 void GeneratedMatrix::save(QXmlStreamWriter &xml) {
   xml.writeStartElement(staticTypeTag);
-  xml.writeAttribute("xmin", QString::number(minX()));
-  xml.writeAttribute("ymin", QString::number(minY()));
+  xml.writeAttribute("xmin", QString::number(minX(), 'g', 17));
+  xml.writeAttribute("ymin", QString::number(minY(), 'g', 17));
   xml.writeAttribute("nx", QString::number(xNumSteps()));
   xml.writeAttribute("ny", QString::number(yNumSteps()));
-  xml.writeAttribute("xstep", QString::number(xStepSize()));
-  xml.writeAttribute("ystep", QString::number(yStepSize()));
-  xml.writeAttribute("gradzmin", QString::number(_gradZMin));
-  xml.writeAttribute("gradzmax", QString::number(_gradZMax));
+  xml.writeAttribute("xstep", QString::number(xStepSize(), 'g', 17));
+  xml.writeAttribute("ystep", QString::number(yStepSize(), 'g', 17));
+  xml.writeAttribute("gradzmin", QString::number(_gradZMin, 'g', 17));
+  xml.writeAttribute("gradzmax", QString::number(_gradZMax, 'g', 17));
   xml.writeAttribute("xdirection", QVariant(_xDirection).toString());
   saveNameInfo(xml, VECTORNUM|MATRIXNUM|SCALARNUM);
 

@@ -211,11 +211,10 @@ void Matrix::calcNoSpikeRange(double per) {
 
   if (per>0.5) per = 0.49;
 
-  // count number of points which aren't nans.
+  // count number of points which aren't nans, and find their range.
   for (i=n_notnan=0; i<_NS; ++i) {
     if (!KST_ISNAN(_z[i])) {
       n_notnan++;
-    } else {
       max = qMax(max, _z[i]);
       min = qMin(min, _z[i]);
     }

@@ -90,6 +90,7 @@ void DataInterfaceQImageVector::clear()
 
 void DataInterfaceQImageVector::init()
 {
+  _vectorList.append( "INDEX" ); // read() provides it, and fieldList() offers it
   _vectorList.append( "GRAY" );
   _vectorList.append( "RED" );
   _vectorList.append( "GREEN" );

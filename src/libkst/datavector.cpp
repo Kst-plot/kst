@@ -397,12 +397,13 @@ bool DataVector::checkIntegrity() {
 // Skip reading:
 //    -'Skip' means read 1 sample each 'Skip' frames (not read one sample,
 //     then skip 'Skip' samples or something else).
-//    -In order that the data are not re-drawn each time a new sample arrives,
-//    and to
-//     ensure the re-usability (via shifting) of previously read data, and to
-//     make a region of data look the same regardless of the chouse of f0, all
-//     samples read with skip enabled are read on 'skip boundries'... ie, the
-//     first samples of frame 0, Skip, 2*Skip... N*skip, and never M*Skip+1.
+//    -Reading from a given start frame, samples are read from that frame on:
+//     f0, f0+Skip, f0+2*Skip... (they used to be moved to multiples of Skip;
+//     that stopped in 2013).
+//    -Counting from the end, so that the data are not re-drawn each time a
+//     new sample arrives and previously read data can be reused (via
+//     shifting), samples are read on 'skip boundaries': frames N*Skip, never
+//     M*Skip+1, and the window ends at the last complete block of Skip frames.
 
 void DataVector::internalUpdate() {
   int i, k, shift, n_read = 0;

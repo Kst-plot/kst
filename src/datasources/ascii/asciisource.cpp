@@ -755,11 +755,13 @@ QStringList AsciiSource::fieldListFor(const QString& filename, AsciiSourceConfig
   }
 
 
+  // matches comment lines. A prefix match: the line still ends in its newline, which "." does not
+  // match (QRegExp's did; anchoring the pattern at the end made no line a comment).
   QRegularExpression regex;
   if (cfg._columnType == AsciiSourceConfig::Custom && !cfg._columnDelimiter.value().isEmpty()) {
-    regex.setPattern(QRegularExpression::anchoredPattern(QString("^[%1]*[%2].*").arg(QRegularExpression::escape(cfg._columnDelimiter.value())).arg(cfg._delimiters)));
+    regex.setPattern(QString("^[%1]*[%2]").arg(QRegularExpression::escape(cfg._columnDelimiter.value())).arg(cfg._delimiters));
   } else {
-    regex.setPattern(QRegularExpression::anchoredPattern(QString("^\\s*[%1].*").arg(cfg._delimiters)));
+    regex.setPattern(QString("^\\s*[%1]").arg(cfg._delimiters));
   }
 
   bool done = false;
