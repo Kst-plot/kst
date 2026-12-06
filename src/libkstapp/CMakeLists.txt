@@ -180,6 +180,11 @@ target_sources(Kst6App PRIVATE
     lineitemdialog.h
     logdialog.h
     logwidget.h
+    ipciothread.h
+    ipcprotocol.h
+    ipcqueue.h
+    ipcregistry.h
+    ipcserver.h
     mainwindow.h
     markerstab.h
     matrixdialog.h
@@ -300,6 +305,12 @@ target_sources(Kst6App PRIVATE
     lineitemdialog.cpp
     logdialog.cpp
     logwidget.cpp
+    ipciothread.cpp
+    ipcprotocol.cpp
+    ipcqueue.cpp
+    ipcregistry.cpp
+    ipcserver.cpp
+    ipctypes.cpp
     mainwindow.cpp
     markerstab.cpp
     matrixdialog.cpp

@@ -111,6 +111,11 @@ namespace Kst {
 "      -z <field>               Plot an image of matrix field.\n"
 "Misc:\n"
 "      --session-name <name>    Name this session for scripts connecting to it.\n"
+"Scripting:\n"
+"      --headless               Run without a window (QT_QPA_PLATFORM=offscreen).\n"
+"      --ipc-socket <path>      Listen for scripts on this socket only (a private session).\n"
+"      --ipc-owned              With --ipc-socket: exit when the first client disconnects.\n"
+"      --no-ipc                 Do not listen for scripts.\n"
 "\n"
 "****************\n"
 "*** Examples ***\n"
@@ -838,6 +843,12 @@ bool CommandLineParser::processCommandLine(bool *ok) {
 #endif
     } else if (arg == "--session-name") {
       *ok = _setStringArg(_sessionName, tr("Usage: --session-name <name>\n"));
+    } else if (arg == "--ipc-socket") {
+      // Read by Ipc::Server::optionsFromArguments.
+      QString ignored;
+      *ok = _setStringArg(ignored, tr("Usage: --ipc-socket <path>\n"));
+    } else if (arg == "--ipc-owned" || arg == "--headless" || arg == "--no-ipc") {
+      // Read by main() and Ipc::Server::optionsFromArguments.
     } else { // arg is not an option... must be a file
       if (new_fileList) { // if the file list has been used, clear it.
         if (dataPlotted) {
