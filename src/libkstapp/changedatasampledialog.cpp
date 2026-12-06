@@ -644,8 +644,7 @@ void ChangeDataSampleDialog::apply() {
   }
 
   if (!conversionFailures.isEmpty()) {
-    QMessageBox::warning(
-        this, tr("Unable to Convert Range"),
+    showMessageBox(this, QMessageBox::Warning, tr("Unable to Convert Range"),
         tr("The selected index range could not be converted for these objects; they were left unchanged:\n%1")
             .arg(conversionFailures.join(QLatin1Char('\n'))));
   }

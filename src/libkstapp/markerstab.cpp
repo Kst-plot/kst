@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "markerstab.h"
+#include "interactive.h"
 
 #include "plotdefines.h"
 
@@ -216,10 +217,10 @@ void MarkersTab::add() {
         update();
         emit modified();
       } else {
-        QMessageBox::warning(this, tr("Kst"), tr("A plot marker with equal (or very close) value already exists."));
+        showMessageBox(this, QMessageBox::Warning, tr("Kst"), tr("A plot marker with equal (or very close) value already exists."));
       }
     } else {
-        QMessageBox::warning(this, tr("Kst"), tr("The text you have entered is not a valid number."));
+        showMessageBox(this, QMessageBox::Warning, tr("Kst"), tr("The text you have entered is not a valid number."));
     }
   }
 }

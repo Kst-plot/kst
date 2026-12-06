@@ -45,11 +45,14 @@ KSTCORE_EXPORT bool isInteractive();
 KSTCORE_EXPORT void setInteractive(bool interactive);
 
 // Shows a message box with open() (no nested event loop; it deletes itself
-// when closed) and returns at once.  In non-interactive mode it shows
-// nothing and logs the message instead: Critical as an error, Warning as a
-// warning, anything else as a notice.  Returns the box, or 0 if none.
-KSTCORE_EXPORT QMessageBox *showMessageBox(QWidget *parent, QMessageBox::Icon icon,
-                                           const QString &title, const QString &text);
+// when closed) and returns at once.  The box comes up as soon as control
+// returns to the event loop, window-modal on parent's window if that is
+// still shown then, else on the window that window belongs to: a dialog's
+// OK button often reports an error and then closes the dialog.  In
+// non-interactive mode it shows nothing and logs the message instead:
+// Critical as an error, Warning as a warning, anything else as a notice.
+KSTCORE_EXPORT void showMessageBox(QWidget *parent, QMessageBox::Icon icon,
+                                   const QString &title, const QString &text);
 
 // Asks a question with open() and returns at once; onAnswer is called with
 // the button the user chose (or with Cancel/Escape's button if the box was

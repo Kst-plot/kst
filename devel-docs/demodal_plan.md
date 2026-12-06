@@ -209,4 +209,11 @@ Each step is a separate commit that builds and runs on its own:
   Apply are now disabled while the file is being validated, so the case
   can't arise from the dialog (if it does, the matrix isn't created and a
   warning is logged).
+- **Step 3 (table B), 2026-12-05:** done, all through `showMessageBox()`
+  (no inline labels; the markers tab got a box too, to keep the change
+  small). Found on the way: `Dialog` and several other dialogs call
+  `apply()` and then close on OK, and `Dialog` deletes itself on close, so a
+  box parented to the dialog would vanish with it. `showMessageBox()`
+  therefore creates the box once control is back in the event loop, on the
+  dialog if it is still shown, else on the window the dialog belongs to.
 

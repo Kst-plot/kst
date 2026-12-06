@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "asciiconfigwidget.h"
+#include "interactive.h"
 #include "objectstore.h"
 
 #include "kst_atof.h"
@@ -428,7 +429,7 @@ bool AsciiConfigWidget::isOkAcceptabe() const {
     }
   }
   if (!msg.isEmpty()) {
-    QMessageBox::critical(0, tr("Inconsistent parameters"), msg);
+    showMessageBox(const_cast<AsciiConfigWidget *>(this), QMessageBox::Critical, tr("Inconsistent parameters"), msg);
     return false;
   }
   return true;

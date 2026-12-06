@@ -18,6 +18,7 @@
 #include <QFileInfo>
 #include <QInputDialog>
 #include <QPointer>
+#include <QTimer>
 
 namespace Kst {
 
@@ -57,16 +58,25 @@ static void logInstead(QMessageBox::Icon icon, const QString &title, const QStri
 }
 
 
-QMessageBox *showMessageBox(QWidget *parent, QMessageBox::Icon icon,
-                            const QString &title, const QString &text) {
+void showMessageBox(QWidget *parent, QMessageBox::Icon icon,
+                    const QString &title, const QString &text) {
   if (!isInteractive()) {
     logInstead(icon, title, text);
-    return 0;
+    return;
   }
-  QMessageBox *box = new QMessageBox(icon, title, text, QMessageBox::Ok, parent);
-  box->setAttribute(Qt::WA_DeleteOnClose);
-  box->open();
-  return box;
+  QPointer<QWidget> window = parent ? parent->window() : nullptr;
+  QPointer<QWidget> fallback = (window && window->parentWidget()) ? window->parentWidget()->window() : nullptr;
+  QTimer::singleShot(0, QCoreApplication::instance(), [window, fallback, icon, title, text]() {
+    QWidget *boxParent = nullptr;
+    if (window && window->isVisible()) {
+      boxParent = window;
+    } else if (fallback && fallback->isVisible()) {
+      boxParent = fallback;
+    }
+    QMessageBox *box = new QMessageBox(icon, title, text, QMessageBox::Ok, boxParent);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+  });
 }
 
 

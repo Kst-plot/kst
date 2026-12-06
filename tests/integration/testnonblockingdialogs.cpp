@@ -16,6 +16,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -96,8 +97,8 @@ private Q_SLOTS:
   void openFileErrorInteractive() {
     setInteractive(true);
     QVERIFY(returnsWithoutNestedLoop([]() { window()->openFile("/nonexistent/missing.kst"); }));
+    QTRY_VERIFY(openDialog<QMessageBox>());
     QMessageBox *box = openDialog<QMessageBox>();
-    QVERIFY(box);
     QVERIFY(box->text().contains("/nonexistent/missing.kst"));
     QCOMPARE(box->windowModality(), Qt::WindowModal);
   }
@@ -106,6 +107,7 @@ private Q_SLOTS:
     setInteractive(false);
     const int logBefore = Debug::self()->logLength();
     QVERIFY(returnsWithoutNestedLoop([]() { window()->openFile("/nonexistent/missing.kst"); }));
+    QTest::qWait(50);
     QVERIFY(!QApplication::activeModalWidget());
     QVERIFY(loggedSince(logBefore, Debug::Error, "/nonexistent/missing.kst"));
   }
@@ -116,6 +118,50 @@ private Q_SLOTS:
     QVERIFY(returnsWithoutNestedLoop([]() { window()->newDoc(); }));
     QVERIFY(!QApplication::activeModalWidget());
     QVERIFY(!window()->document()->isChanged()); // discarded: a new document
+  }
+
+  // ---- Table B: message boxes inside dialogs (all through showMessageBox)
+
+  // On a dialog that stays open (e.g. Apply), the box is window-modal on that dialog.
+  void messageBoxOnOpenDialog() {
+    setInteractive(true);
+    QDialog *dialog = new QDialog(window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->show();
+    QVERIFY(returnsWithoutNestedLoop([dialog]() {
+      showMessageBox(dialog, QMessageBox::Warning, "Kst", "invalid field");
+    }));
+    QTRY_VERIFY(openDialog<QMessageBox>());
+    QMessageBox *box = openDialog<QMessageBox>();
+    QCOMPARE(box->parentWidget(), dialog);
+    QCOMPARE(box->windowModality(), Qt::WindowModal);
+    QCOMPARE(box->text(), QString("invalid field"));
+    box->close();
+    dialog->close();
+  }
+
+  // OK often reports an error and then closes (and deletes) the dialog: the box must outlive it.
+  void messageBoxOutlivesClosingDialog() {
+    setInteractive(true);
+    QPointer<QDialog> dialog = new QDialog(window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->show();
+    showMessageBox(dialog, QMessageBox::Critical, "Kst", "plugin failed");
+    dialog->close();
+    QTRY_VERIFY(openDialog<QMessageBox>());
+    QTRY_VERIFY(!dialog);
+    QMessageBox *box = openDialog<QMessageBox>();
+    QCOMPARE(box->parentWidget(), static_cast<QWidget *>(window()));
+    QCOMPARE(box->text(), QString("plugin failed"));
+  }
+
+  void messageBoxNonInteractive() {
+    setInteractive(false);
+    const int logBefore = Debug::self()->logLength();
+    showMessageBox(window(), QMessageBox::Critical, "Kst", "plugin failed");
+    QTest::qWait(50);
+    QVERIFY(!QApplication::activeModalWidget());
+    QVERIFY(loggedSince(logBefore, Debug::Error, "plugin failed"));
   }
 
   // ---- Table E: processEvents() removed

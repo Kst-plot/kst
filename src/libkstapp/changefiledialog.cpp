@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "changefiledialog.h"
+#include "interactive.h"
 #include "dialogdefaults.h"
 
 #include "datacollection.h"
@@ -311,7 +312,7 @@ void ChangeFileDialog::OKClicked() {
 void ChangeFileDialog::apply() {
   Q_ASSERT(_store);
   if (!_dataSource->isValid() /*|| _dataSource->isEmpty()*/ ) {
-    QMessageBox::critical(this, tr("Kst"), tr("The file could not be loaded or contains no data."), QMessageBox::Ok);
+    showMessageBox(this, QMessageBox::Critical, tr("Kst"), tr("The file could not be loaded or contains no data."));
     return;
   }
   // Hook the new datasource to the status message area to receive progress status
@@ -490,9 +491,9 @@ void ChangeFileDialog::apply() {
 
   if (!invalidSources.isEmpty()) {
     if (invalid == 1) {
-      QMessageBox::warning(this, tr("Kst"), tr("The following field is not defined for the requested file:\n%1").arg(invalidSources), QMessageBox::Ok);
+      showMessageBox(this, QMessageBox::Warning, tr("Kst"), tr("The following field is not defined for the requested file:\n%1").arg(invalidSources));
     } else {
-      QMessageBox::warning(this, tr("Kst"), tr("The following fields are not defined for the requested file:\n%1").arg(invalidSources), QMessageBox::Ok);
+      showMessageBox(this, QMessageBox::Warning, tr("Kst"), tr("The following fields are not defined for the requested file:\n%1").arg(invalidSources));
     }
   } else {
     updatePrimitiveList();
