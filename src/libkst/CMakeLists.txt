@@ -38,6 +38,7 @@ target_sources(Kst6Core PRIVATE
     editablevector.h
     events.h
     extension.h
+    interactive.h
     generatedmatrix.h
     generatedvector.h
     index_kst.h
@@ -92,6 +93,7 @@ target_sources(Kst6Core PRIVATE
     editablematrix.cpp
     editablevector.cpp
     extension.cpp
+    interactive.cpp
     generatedmatrix.cpp
     generatedvector.cpp
     ksttimezone.cpp

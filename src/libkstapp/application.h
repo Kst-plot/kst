@@ -35,6 +35,14 @@ class Application : public QApplication
 
     void initMainWindow();
     QString userName() {return _userName;}
+
+    // False when nobody can answer a dialog: a command-line export that
+    // exits afterwards (--png, --print), QT_QPA_PLATFORM=offscreen, and
+    // later a headless IPC start.  Then no code path may show a dialog:
+    // errors go to the log and stderr, and questions take their defaults.
+    // The flag is shared with libkst; see Kst::isInteractive().
+    bool isInteractive() const;
+    void setInteractive(bool interactive);
 private:
     QPointer<MainWindow> _mainWindow;
     QString _userName;

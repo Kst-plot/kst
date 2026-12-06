@@ -27,6 +27,7 @@
 //#include "dialogscriptinterface.h"
 #include "settings.h"
 #include "geticon.h"
+#include "interactive.h"
 
 
 #include <QIcon>
@@ -38,6 +39,17 @@ Application::Application(int &argc, char **argv)
     : QApplication(argc, argv) {
 
   QCoreApplication::setApplicationName("Kst");
+
+  // Decide this before anything can show a dialog: the command line is
+  // parsed (and data files and sessions loaded) much later.
+  bool interactive = (platformName() != QLatin1String("offscreen"));
+  for (int i = 1; i < argc; ++i) {
+    const QLatin1String arg(argv[i]);
+    if (arg == QLatin1String("--png") || arg == QLatin1String("--print")) {
+      interactive = false;
+    }
+  }
+  setInteractive(interactive);
   setWindowIcon(KstGetIcon("kst"));
 
 
@@ -88,6 +100,16 @@ Application::~Application() {
   // unless we fix some stuff related to destruction
   delete _mainWindow;
   deleteAllSettings();
+}
+
+
+bool Application::isInteractive() const {
+  return Kst::isInteractive();
+}
+
+
+void Application::setInteractive(bool interactive) {
+  Kst::setInteractive(interactive);
 }
 
 

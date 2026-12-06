@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "changedatasampledialog.h"
+#include "interactive.h"
 
 #include "datacollection.h"
 #include "datavector.h"
@@ -491,7 +492,7 @@ void ChangeDataSampleDialog::apply() {
     const long double memory_available = Data::AvailableMemory();
     if (memory_needed - current_memory_used > memory_available) {
       //QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, tr("Insufficient Memory"), tr("You requested to read in %1 MB of data but it seems that you only have approximately %2 MB of usable memory available.  You cannot load this much data.")
+      showMessageBox(this, QMessageBox::Warning, tr("Insufficient Memory"), tr("You requested to read in %1 MB of data but it seems that you only have approximately %2 MB of usable memory available.  You cannot load this much data.")
           .arg(static_cast<double>((memory_needed - current_memory_used) /
                                    (1024.0L * 1024.0L)))
           .arg(static_cast<double>(memory_available /

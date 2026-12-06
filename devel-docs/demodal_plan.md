@@ -188,3 +188,16 @@ Each step is a separate commit that builds and runs on its own:
   `BadDatasourceDialog::exec()` from `datasourcepluginfactory.cpp`. The same
   session next to its data files exports `out_<tab>.png`, one per tab, and
   exits 0.
+- **Step 1 (flag + table A), 2026-12-05:** done. `src/libkst/interactive.{h,cpp}`
+  holds the flag (a property of the application object, so that libkst and
+  the data-source plugins can read it; `Application::isInteractive()` wraps
+  it) and the non-blocking helpers used by the later steps. In
+  non-interactive mode `Debug::log` also writes warnings and errors to
+  stderr, and `kst --png/--print` exits 1 when an error was logged. In
+  interactive mode every logged error is also shown in the status bar for
+  10 s (`DebugDialog::errorLogged`). Acceptance test: exits 1 at once,
+  stderr names each missing file, png written with the remaining plots.
+  `commandlineparser.cpp` "plot all N curves?" stays a blocking question in
+  interactive mode: it runs from `main()` before the main event loop starts,
+  so no script command can reach it. Tests: `testdatasource`
+  (`testAsciiUnreadableIsLogged`) and the new `testnonblockingdialogs`.

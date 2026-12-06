@@ -29,6 +29,10 @@
 #include <limits.h>
 
 #include "updatemanager.h"
+#include "interactive.h"
+#include "debug.h"
+
+#include <cstdio>
 #include "datasource.h"
 
 namespace Kst {
@@ -164,6 +168,12 @@ void Primitive::fatalError(const QString& msg)
   QString message = msg;
   message +="\nError could be ignored, but chances are high that Kst will crash.";
   message += "\nWhen reading ASCII data you could limit the size of the file buffer to save memory.";
+  if (!isInteractive()) {
+    // Nobody can answer: abort, deterministically.
+    fprintf(stderr, "kst: fatal error: %s\nAborting.\n", qPrintable(msg));
+    fflush(stderr);
+    exit(-2);
+  }
   QMessageBox::StandardButton btn = QMessageBox::critical(0, "A fatal error occurred", message, QMessageBox::Abort | QMessageBox::Ignore);
   if (btn == QMessageBox::Abort) {
     exit(-2);

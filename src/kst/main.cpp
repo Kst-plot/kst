@@ -12,6 +12,7 @@
 
 #include "application.h"
 #include "settings.h"
+#include "debug.h"
 
 #include <QLibraryInfo>
 #include <QLoggingCategory>
@@ -72,6 +73,11 @@ int main(int argc, char *argv[]) {
   if (app.mainWindow()->initFromCommandLine()) {
     app.mainWindow()->show();
     return app.exec();
+  }
+  // Command-line export (--png, --print) or bad arguments: done.  When run
+  // non-interactively, errors went to stderr; report them in the exit status.
+  if (!app.isInteractive() && Kst::Debug::self()->hasNewError()) {
+    return 1;
   }
   return 0;
 }

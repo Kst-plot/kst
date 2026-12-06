@@ -34,3 +34,11 @@ kst_add_test(testsessionroundtrip
 add_executable(writesession writesession.cpp)
 target_link_libraries(writesession PRIVATE Kst6App)
 set_target_properties(writesession PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+# Dialogs never run a nested event loop, and none is shown in non-interactive mode
+# (devel-docs/demodal_plan.md)
+kst_add_test(testnonblockingdialogs
+  SOURCES testnonblockingdialogs.cpp
+  LIBS Kst6App
+  LABELS integration
+  TIMEOUT 60)

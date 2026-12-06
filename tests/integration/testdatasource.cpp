@@ -16,7 +16,9 @@
 #include <cmath>
 #include <limits>
 
+#include <QApplication>
 #include <QDir>
+#include <QMessageBox>
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -31,6 +33,8 @@
 #include "datavector.h"
 #include "datamatrix.h"
 #include "datasourcepluginmanager.h"
+#include "debug.h"
+#include "interactive.h"
 
 #include "colorsequence.h"
 #include "testimage.h"
@@ -431,6 +435,61 @@ void TestDataSource::testAsciiPreviousValue() {
   QCOMPARE(values[2], 5.0);
   QVERIFY(values[3] == -std::numeric_limits<double>::infinity());
   QVERIFY(values[4] == -std::numeric_limits<double>::infinity());
+}
+
+
+// A read error during an update (here: the file vanished after it was indexed) is logged, in
+// interactive and non-interactive mode alike, and never shown in a dialog: a dialog would run a
+// nested event loop in the middle of an update, and hang kst when nobody can close it.
+void TestDataSource::testAsciiUnreadableIsLogged() {
+  if (!_plugins.contains("ASCII File Reader"))
+    QSKIP("...couldn't find plugin.", SkipAll);
+
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString fileName = dir.filePath("vanishing.dat");
+  {
+    QFile f(fileName);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    for (int i = 0; i < 100; ++i) {
+      f.write(QString("%1 %2\n").arg(i).arg(i * i).toLatin1());
+    }
+  }
+
+  Kst::DataSourcePtr dsp = Kst::DataSourcePluginManager::findOrLoadSource(&_store, fileName);
+  QVERIFY(dsp);
+  dsp->internalDataSourceUpdate();
+  QVERIFY(QFile::remove(fileName));
+
+  // Anything that pops up in the read below would block it; close it after a while so that
+  // the test fails instead of hanging.
+  bool sawDialog = false;
+  QTimer watchdog;
+  QObject::connect(&watchdog, &QTimer::timeout, [&sawDialog]() {
+    if (QWidget *w = QApplication::activeModalWidget()) {
+      sawDialog = true;
+      w->close();
+    }
+  });
+  watchdog.start(200);
+
+  const int logBefore = Kst::Debug::self()->logLength();
+  Kst::DataVectorPtr rvp = Kst::kst_cast<Kst::DataVector>(_store.createObject<Kst::DataVector>());
+  rvp->writeLock();
+  rvp->change(dsp, "Column 2", 0, false, -1, true, 0, false, false);
+  rvp->internalUpdate();
+  rvp->unlock();
+  watchdog.stop();
+
+  QVERIFY(!sawDialog);
+  bool logged = false;
+  const QList<Kst::Debug::LogMessage> messages = Kst::Debug::self()->messages();
+  for (int i = logBefore; i < messages.size(); ++i) {
+    if (messages[i].level == Kst::Debug::Error && messages[i].msg.contains(fileName)) {
+      logged = true;
+    }
+  }
+  QVERIFY2(logged, "the read error was not logged as an error naming the file");
 }
 
 

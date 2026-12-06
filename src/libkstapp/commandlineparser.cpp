@@ -34,6 +34,8 @@
 
 #include "updatemanager.h"
 #include "dialogdefaults.h"
+#include "interactive.h"
+#include "debug.h"
 
 namespace Kst {
 
@@ -916,13 +918,21 @@ bool CommandLineParser::processCommandLine(bool *ok) {
               if (kst_cast<Curve>(ptr)) {
                 if (!asked && count >= max_count) {
                   asked = true;
-                  QMessageBox::StandardButton res = QMessageBox::question(0, "Kst reading datafile", QString(
-                    "Kst found %1 Curves in the specified data file.\n"
-                    "Should Kst plot all %1 curves?\n"
-                    "If not, Kst plots only %2 curves.").arg(curve_count).arg(max_count),
-                    QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-                  if (res == QMessageBox::No) {
-                    break;
+                  if (!isInteractive()) {
+                    // Default answer: plot all of them.
+                    Debug::notice(QString("Kst found %1 curves in %2; plotting all of them.").arg(curve_count).arg(arg));
+                  } else {
+                    // This runs before the main event loop starts (from
+                    // main(), via initFromCommandLine), so no script command
+                    // can reach this nested loop.
+                    QMessageBox::StandardButton res = QMessageBox::question(0, "Kst reading datafile", QString(
+                      "Kst found %1 Curves in the specified data file.\n"
+                      "Should Kst plot all %1 curves?\n"
+                      "If not, Kst plots only %2 curves.").arg(curve_count).arg(max_count),
+                      QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+                    if (res == QMessageBox::No) {
+                      break;
+                    }
                   }
                 }
                 addCurve(kst_cast<Curve>(ptr));

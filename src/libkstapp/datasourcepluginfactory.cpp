@@ -19,6 +19,7 @@
 #include "objectstore.h"
 #include "datasourcepluginmanager.h"
 #include "baddatasourcedialog.h"
+#include "interactive.h"
 
 #include <QObject>
 
@@ -99,6 +100,11 @@ DataSourcePtr DataSourcePluginFactory::generateDataSource(ObjectStore *store, QX
       dataSource->setUpdateType(updateCheckType);
       dataSource->enableUpdates();
       return dataSource;
+    } else if (!isInteractive()) {
+      // Nobody can answer BadDatasourceDialog: skip this data source, as its
+      // "Skip" button does.
+      Debug::error(QObject::tr("Data source %1 could not be loaded; skipping it.").arg(fileName));
+      return NULL;
     } else {
       alternate_filename = fileName;
       BadDatasourceDialog dialog(&fileName, store);

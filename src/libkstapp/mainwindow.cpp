@@ -88,6 +88,8 @@
 #include <QClipboard>
 #include <QtMath>
 
+#include "interactive.h"
+
 namespace Kst {
 
 MainWindow::MainWindow() :
@@ -251,6 +253,9 @@ void MainWindow::allPlotsTiedZoom() {
 bool MainWindow::promptSaveDone() {
   if (! _doc->isChanged()) {
     return true; // No need to ask if there is no unsaved change -> we're done
+  }
+  else if (!isInteractive()) {
+    return true; // Nobody to ask: discard.
   }
   else { // Changes registered: ask the user
     int rc = QMessageBox::warning(this, tr("Kst: Save Prompt"), tr("Your document has been modified.\nSave changes?"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
@@ -630,7 +635,7 @@ void MainWindow::openFile(const QString &file) {
     QString lastError = _doc->lastError();
     if (lastError.isEmpty())
       lastError = tr("For details see Help->Debug Dialog->Log.");
-    QMessageBox::critical(this, tr("Kst"),tr("Error opening document:\n  '%1'\n%2\n").arg(file, lastError));
+    showMessageBox(this, QMessageBox::Critical, tr("Kst"), tr("Error opening document:\n  '%1'\n%2\n").arg(file, lastError));
   }
 
   _sessionFileName = file;
@@ -1887,6 +1892,11 @@ void MainWindow::createStatusBar() {
   connect(dn, SIGNAL(showDebugLog()), this, SLOT(showDebugDialog()));
   connect(_debugDialog, SIGNAL(notifyOfError()), dn, SLOT(reanimate()));
   connect(_debugDialog, SIGNAL(notifyAllClear()), dn, SLOT(close()));
+  // Errors that come up by themselves (e.g. during an update) are logged
+  // rather than shown in a dialog: show them in the status bar as well.
+  connect(_debugDialog, &DebugDialog::errorLogged, this, [this](const QString &msg) {
+    setStatusMessage(tr("Error: %1").arg(msg.simplified()), 10000);
+  });
   statusBar()->addPermanentWidget(dn);
 
   bool statusBarVisible = _settings.value("showstatusbar", true).toBool();

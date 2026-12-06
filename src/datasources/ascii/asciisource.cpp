@@ -370,7 +370,7 @@ int AsciiSource::readField(double *v, const QString& field, double s, double n)
     return read;
   } else if (read > 0) {
     if (!_haveWarned)
-      QMessageBox::warning(0, "Error while reading ASCII file", msg.arg("The file was read only partially"));
+      Debug::error(QString("Error while reading ASCII file %1: ").arg(_filename) + msg.arg("The file was read only partially"));
     _haveWarned = true;
     return read;
   } else if (read == 0) {
@@ -381,7 +381,7 @@ int AsciiSource::readField(double *v, const QString& field, double s, double n)
     _haveWarned = true;
   } else if (read == -3) {
     if (!_haveWarned)
-      QMessageBox::warning(0, "Error while reading ASCII file", "The file could not be opened for reading");
+      Debug::error(QString("Error while reading ASCII file %1: the file could not be opened for reading").arg(_filename));
     _haveWarned = true;
   }
 

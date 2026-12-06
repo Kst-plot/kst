@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "datawizard.h"
+#include "interactive.h"
 
 #include <QFileInfo>
 #include <QMessageBox>
@@ -1096,7 +1097,7 @@ void DataWizard::finished() {
   ds->unlock();
   if (memoryRequested > memoryAvailable) {
     QApplication::restoreOverrideCursor();
-    QMessageBox::warning(this, tr("Insufficient Memory"), tr("You requested to read in %1 MB of data but it seems that you only have approximately %2 MB of usable memory available.  You cannot load this much data.").arg(memoryRequested/(1024*1024)).arg(memoryAvailable/(1024*1024)));
+    showMessageBox(this, QMessageBox::Warning, tr("Insufficient Memory"), tr("You requested to read in %1 MB of data but it seems that you only have approximately %2 MB of usable memory available.  You cannot load this much data.").arg(memoryRequested/(1024*1024)).arg(memoryAvailable/(1024*1024)));
     return;
   }
 

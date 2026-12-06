@@ -60,6 +60,7 @@ bool DebugDialog::event(QEvent* e) {
           _log->logAdded(le->_msg);
           if (le->_msg.level == Debug::Error) {
             emit notifyOfError();
+            emit errorLogged(le->_msg.msg);
           }
           break;
         case LogEvent::LogCleared:
