@@ -1,7 +1,7 @@
 # Unit tests: no datasource plugins loaded from disk and no fixture files (temporary files and
 # in-process fake sources are fine). Each runs in well under a second.
 
-foreach(test_name testcsd testeditablematrix testeqparser testgeneratedmatrix testgeneratedvector
+foreach(test_name testcsd testcurve testeditablematrix testeqparser testgeneratedmatrix testgeneratedvector
                   testhistogram testlabelparser testmatrix testobjectstore
                   testpsd testscalar testvector)
   kst_add_test(${test_name}
