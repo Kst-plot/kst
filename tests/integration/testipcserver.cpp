@@ -394,6 +394,39 @@ private Q_SLOTS:
     QCOMPARE(result(c->call("object.list", obj({{"name", "squares"}}))).value("objects").toArray().size(), 1);
   }
 
+  // Every property of one object of each creatable type can be read (no getter may crash on an
+  // object in its default state, e.g. a curve without error bars).
+  void everyPropertyReads() {
+    auto c = connectClient();
+    auto create = [&](const QString &type, const QJsonObject &props) {
+      const QJsonObject r = c->call("object.create", obj({{"type", type}, {"props", props}}));
+      return result(r).value("handle").toString();
+    };
+    const QString ds = create("data_source", obj({{"file", _data}}));
+    const QString v = create("generated_vector", QJsonObject());
+    const QStringList handles = {
+      ds, v,
+      create("data_vector", obj({{"data_source", ds}, {"field", "Column 1"}})),
+      create("scalar", QJsonObject()),
+      create("vector_scalar", obj({{"data_source", ds}, {"field", "Column 1"}})),
+      create("string", QJsonObject()),
+      create("data_string", obj({{"data_source", ds}, {"field", "File name"}})),
+      create("equation", obj({{"equation", "x"}, {"x", v}})),
+      create("histogram", obj({{"vector", v}})),
+      create("spectrum", obj({{"vector", v}})),
+      create("curve", obj({{"x", v}, {"y", v}})),
+      create("plot", QJsonObject()),
+    };
+    QSet<QString> types;
+    for (const QString &h : handles) {
+      QVERIFY2(!h.isEmpty(), "create failed");
+      const QJsonObject r = c->call("object.get", obj({{"handle", h}}));
+      QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact)));
+      types << result(r).value("type").toString();
+    }
+    QCOMPARE(types.size(), handles.size());
+  }
+
   void validationChangesNothing() {
     auto c = connectClient();
     const QString ds = result(c->call("object.create", obj({{"type", "data_source"},

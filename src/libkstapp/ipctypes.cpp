@@ -962,6 +962,8 @@ void addDataObjects(Registry &r) {
 /* relations                                                               */
 /***************************************************************************/
 
+// Curve's xErrorVector() and friends dereference a missing entry, so the
+// getters read the input vector map.
 PropInfo vectorProp(const QString &name, bool isRequired,
                     std::function<VectorPtr(CurvePtr )> get,
                     std::function<void(CurvePtr , VectorPtr )> set) {
@@ -1008,19 +1010,19 @@ void addRelations(Registry &r) {
   curve.prefix = QStringLiteral("C");
   curve.doc = QStringLiteral("y against x, with optional error bars.");
   curve.matches = [](const Target &target) { return bool(as<Curve>(target)); };
-  curve.props << vectorProp(QStringLiteral("x"), true, [](CurvePtr c) { return c->xVector(); },
+  curve.props << vectorProp(QStringLiteral("x"), true, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("X")); },
                             [](CurvePtr c, VectorPtr v) { c->setXVector(v); });
-  curve.props << vectorProp(QStringLiteral("y"), true, [](CurvePtr c) { return c->yVector(); },
+  curve.props << vectorProp(QStringLiteral("y"), true, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("Y")); },
                             [](CurvePtr c, VectorPtr v) { c->setYVector(v); });
-  curve.props << vectorProp(QStringLiteral("x_error"), false, [](CurvePtr c) { return c->xErrorVector(); },
+  curve.props << vectorProp(QStringLiteral("x_error"), false, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EX")); },
                             [](CurvePtr c, VectorPtr v) { c->setXError(v); });
-  curve.props << vectorProp(QStringLiteral("y_error"), false, [](CurvePtr c) { return c->yErrorVector(); },
+  curve.props << vectorProp(QStringLiteral("y_error"), false, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EY")); },
                             [](CurvePtr c, VectorPtr v) { c->setYError(v); });
   curve.props << vectorProp(QStringLiteral("x_minus_error"), false,
-                            [](CurvePtr c) { return c->xMinusErrorVector(); },
+                            [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EXMinus")); },
                             [](CurvePtr c, VectorPtr v) { c->setXMinusError(v); });
   curve.props << vectorProp(QStringLiteral("y_minus_error"), false,
-                            [](CurvePtr c) { return c->yMinusErrorVector(); },
+                            [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EYMinus")); },
                             [](CurvePtr c, VectorPtr v) { c->setYMinusError(v); });
   curve.props << curveProp<QColor>(QStringLiteral("color"), t(K::Color),
     [](CurvePtr c) { return encodeColor(c->color()); },
@@ -1159,7 +1161,11 @@ void addViewItems(Registry &r) {
     [=](const Target &target) { return plotOf(target)->yAxis()->axisLog(); },
     [=](Context &, const Target &target, const Value &v) { plotOf(target)->zoomLogY(false, false, v.b); }, false);
   plot.props << rw(QStringLiteral("x_range"), t(K::Range),
-    [=](const Target &target) { PlotItem *p = plotOf(target); return range(p->xMin(), p->xMax()); },
+    [=](const Target &target) {
+      // In data coordinates (xMin() is log10 of it on a log axis).
+      const QRectF r = plotOf(target)->projectionRect();
+      return range(r.left(), r.right());
+    },
     [=](Context &, const Target &target, const Value &v) {
       PlotItem *p = plotOf(target);
       double lo = qMin(v.x, v.y), hi = qMax(v.x, v.y);
@@ -1167,10 +1173,14 @@ void addViewItems(Registry &r) {
         lo -= 0.1;
         hi += 0.1;
       }
-      p->zoomXRange(QRectF(QPointF(lo, p->yMin()), QPointF(hi, p->yMax())));
+      const QRectF r = p->projectionRect();
+      p->zoomXRange(QRectF(QPointF(lo, r.top()), QPointF(hi, r.bottom())));
     }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the x axis fixed."));
   plot.props << rw(QStringLiteral("y_range"), t(K::Range),
-    [=](const Target &target) { PlotItem *p = plotOf(target); return range(p->yMin(), p->yMax()); },
+    [=](const Target &target) {
+      const QRectF r = plotOf(target)->projectionRect();
+      return range(r.top(), r.bottom());
+    },
     [=](Context &, const Target &target, const Value &v) {
       PlotItem *p = plotOf(target);
       double lo = qMin(v.x, v.y), hi = qMax(v.x, v.y);
@@ -1178,7 +1188,8 @@ void addViewItems(Registry &r) {
         lo -= 0.1;
         hi += 0.1;
       }
-      p->zoomYRange(QRectF(QPointF(p->xMin(), lo), QPointF(p->xMax(), hi)));
+      const QRectF r = p->projectionRect();
+      p->zoomYRange(QRectF(QPointF(r.left(), lo), QPointF(r.right(), hi)));
     }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the y axis fixed."));
   auto zoomMode = [=](bool x) {
     return rw(x ? QStringLiteral("x_zoom_mode") : QStringLiteral("y_zoom_mode"), TypeDesc::enumOf(zoomModes),
@@ -1194,7 +1205,7 @@ void addViewItems(Registry &r) {
           case PlotAxis::AutoBorder: x ? p->zoomXAutoBorder() : p->zoomYAutoBorder(); break;
           case PlotAxis::SpikeInsensitive: x ? p->zoomXNoSpike() : p->zoomYNoSpike(); break;
           case PlotAxis::MeanCentered:
-            x ? p->zoomXMeanCentered(p->xMax() - p->xMin()) : p->zoomYMeanCentered(p->yMax() - p->yMin());
+            x ? p->zoomXMeanCentered(p->projectionRect().width()) : p->zoomYMeanCentered(p->projectionRect().height());
             break;
           default:   // fixed: keep the current range
             x ? p->zoomXRange(p->projectionRect()) : p->zoomYRange(p->projectionRect());
