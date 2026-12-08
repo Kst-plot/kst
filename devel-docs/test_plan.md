@@ -1,5 +1,7 @@
 # Kst test cleanup and strategy plan
 
+How to run and write tests now is in `testing.md`; this file records how the suite got there.
+
 Status (2026-12-05): steps 1-8 done (7: KDE CI to be confirmed by its first pipeline). 25 tests (18 unit, 5 integration, 2 ssdb),
 all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks in `tests/lsan.supp`).
 - Steps 1-2 (commit 70ef67f7): `kst_add_test()` helper; `tests/common/`; `tests/unit/` with the 8

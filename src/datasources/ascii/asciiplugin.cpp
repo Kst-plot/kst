@@ -152,7 +152,7 @@ int AsciiPlugin::understands(QSettings *cfg, const QString& filename) const {
   AsciiSourceConfig config;
   config.readGroup(*cfg, filename);
 
-  if (!QFile::exists(filename) || QFileInfo(filename).isDir()) {
+  if (!QFileInfo(filename).isFile()) {
     return 0;
   }
 

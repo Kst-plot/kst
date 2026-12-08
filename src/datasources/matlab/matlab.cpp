@@ -897,6 +897,9 @@ QStringList MatlabSourcePlugin::fieldList(QSettings *cfg,
 int MatlabSourcePlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
   QFileInfo fi(filename);
+  if (!fi.isFile()) {
+    return 0;
+  }
   if (fi.suffix() == "mat") {
     return 80;
   } else return 0;

@@ -963,6 +963,10 @@ int FitsTableSourcePlugin::understands(QSettings *cfg, const QString& filename) 
       by this plugin.  A value of 80 is returned, otherwise zero */
    Q_UNUSED(cfg)
 
+   if (!QFileInfo(filename).isFile()) {
+      return 0;
+   }
+
    fitsfile *ff;
    int status = 0;    /* FITS error status */
    int i;             /* loop variable */

@@ -466,7 +466,7 @@ QStringList SourceListPlugin::fieldList(QSettings *cfg,
 int SourceListPlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
 
-  if (!QFile::exists(filename)) {
+  if (!QFileInfo(filename).isFile()) {
     return 0;
   }
 

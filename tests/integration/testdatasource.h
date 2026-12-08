@@ -28,6 +28,7 @@ class TestDataSource : public QObject
     void testAsciiSpecialValues();
     void testAsciiPreviousValue();
     void testAsciiUnreadableIsLogged();
+    void testDirectoriesAreRejectedByFileSources();
     void testDirfile();
     void testQImageSource();
     void testFITSImage();

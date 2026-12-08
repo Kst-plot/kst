@@ -493,6 +493,31 @@ void TestDataSource::testAsciiUnreadableIsLogged() {
 }
 
 
+void TestDataSource::testDirectoriesAreRejectedByFileSources() {
+  QTemporaryDir root;
+  QVERIFY(root.isValid());
+
+  const QStringList names = {
+    QStringLiteral("plain-directory"),
+    QStringLiteral("directory.fits"),
+    QStringLiteral("directory.h5"),
+    QStringLiteral("directory.hdf5"),
+    QStringLiteral("directory.mat"),
+    QStringLiteral("directory.nc"),
+    QStringLiteral("directory.png"),
+    QStringLiteral("directory.tif"),
+    QStringLiteral("directory.tiff")
+  };
+
+  for (const QString &name : names) {
+    const QString path = root.filePath(name);
+    QVERIFY2(QDir().mkpath(path), qPrintable(path));
+    QVERIFY2(!Kst::DataSourcePluginManager::validSource(path),
+             qPrintable(QStringLiteral("Directory was recognized as a datasource: %1").arg(path)));
+  }
+}
+
+
 void TestDataSource::testDirfile() {
   if (!_plugins.contains("DirFile Reader"))
     QSKIP("...couldn't find plugin.", SkipAll);

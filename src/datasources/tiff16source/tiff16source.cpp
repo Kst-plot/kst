@@ -16,6 +16,7 @@
 
 #include <QXmlStreamWriter>
 #include <QColor>
+#include <QFileInfo>
 
 
 using namespace Kst;
@@ -504,6 +505,10 @@ QStringList Tiff16SourcePlugin::fieldList(QSettings *cfg,
 
 int Tiff16SourcePlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
+
+  if (!QFileInfo(filename).isFile()) {
+    return 0;
+  }
 
   quint16 spp, bpp, is_tiled;
 

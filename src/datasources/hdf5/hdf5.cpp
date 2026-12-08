@@ -15,6 +15,7 @@
 #include <QXmlStreamWriter>
 #include <QImageReader>
 #include <qcolor.h>
+#include <QFileInfo>
 
 using namespace Kst;
 
@@ -949,9 +950,11 @@ QStringList HDF5Plugin::fieldList(QSettings *cfg,
 // on the likelyhood of the file being this type.  100 should only be returned if there is no way
 // that the file could be any datasource other than this one.
 int HDF5Plugin::understands(QSettings *cfg, const QString& filename) const {
-  
   Q_UNUSED(cfg)
   QFileInfo fi(filename);
+  if (!fi.isFile()) {
+    return 0;
+  }
 
   int returnVal = 0;
   if (fi.suffix() == "h5" || fi.suffix() == "hdf5"){

@@ -16,6 +16,7 @@
 #include <QXmlStreamWriter>
 #include <QImageReader>
 #include <QColor>
+#include <QFileInfo>
 
 
 using namespace Kst;
@@ -533,6 +534,10 @@ QStringList QImageSourcePlugin::fieldList(QSettings *cfg,
 
 int QImageSourcePlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
+
+  if (!QFileInfo(filename).isFile()) {
+    return 0;
+  }
 
   QList<QByteArray> formats = QImageReader::supportedImageFormats();
 

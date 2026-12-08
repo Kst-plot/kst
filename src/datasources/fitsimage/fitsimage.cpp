@@ -17,6 +17,7 @@
 
 #include <math.h>
 #include <QHash>
+#include <QFileInfo>
 
 
 
@@ -860,6 +861,10 @@ QStringList FitsImagePlugin::fieldList(QSettings *cfg,
 
 int FitsImagePlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
+  if (!QFileInfo(filename).isFile()) {
+    return 0;
+  }
+
   fitsfile* ffits;
   int status = 0;
   int ret_val = 0;
