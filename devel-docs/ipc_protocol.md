@@ -318,7 +318,7 @@ requests). Allowed before `hello`.
   (an update cycle, a user action).
 - `running`: the request now executing on the GUI thread, if any.
 - `blocked`: why queued writes are waiting, or `null`:
-  `{"reason": "modal_dialog", "dialog": "Edit Curve", "since_ms": 4000}` or
+  `{"reason": "modal_dialog", "dialog": "Edit Vector", "since_ms": 4000}` or
   `{"reason": "nested_event_loop", "since_ms": 120}` (section 6.3).
 - `queue.pending`: this connection's requests not yet answered.
   `queue.position`: how many requests (of all clients) run before this
@@ -625,6 +625,17 @@ checks before starting each request:
   (`QApplication::activeModalWidget()` is one of those types): requests with
   `writes: true` wait; reads run. File, input and message dialogs block
   nothing.
+
+Only application-modal dialogs gate: those that grey the main window. The
+same edit dialog can be either. Opened from the data manager, a plot's
+context menu or the main menus, edit dialogs are non-modal and block
+nothing; opened from the Edit/New button beside a vector, scalar, matrix or
+string selector inside another dialog, they are modal (the calling dialog
+waits on them) and gate writes. While a non-modal edit dialog is open,
+scripts and the dialog both change the object, and the last to apply wins:
+pressing Apply writes the dialog's values over anything a script set since
+the dialog was opened. (Making the dialogs' modality consistent is left for
+later.)
 
 Reads are `hello`, `describe`, `object.get`, `object.list`, `session.info`,
 `session.get`, `session.tabs`, and `object.call` on methods with
