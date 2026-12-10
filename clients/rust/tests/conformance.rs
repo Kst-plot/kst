@@ -279,11 +279,24 @@ fn fake_kst(name: &str, version: &str, exits: bool) -> PathBuf {
     path
 }
 
+/// Client::start on a script just written. Another test thread starting a process at the same
+/// moment can briefly hold the script open for writing ("Text file busy"); try again then.
+fn start_fake(kst: PathBuf) -> Result<Client, Error> {
+    for _ in 0..50 {
+        match Client::start(StartOptions { kst: Some(kst.clone()), headless: true, keep: false, ..Default::default() }) {
+            Err(Error::StartupFailed { message, .. }) if message.contains("os error 26") => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            other => return other,
+        }
+    }
+    panic!("{} stayed busy", kst.display());
+}
+
 #[test]
 fn old_kst() {
-    let options = |kst: PathBuf| StartOptions { kst: Some(kst), headless: true, keep: false, ..Default::default() };
     let began = std::time::Instant::now();
-    match Client::start(options(fake_kst("kst-old", "3.2.1", false))) {
+    match start_fake(fake_kst("kst-old", "3.2.1", false)) {
         Err(e @ Error::KstTooOld { .. }) => {
             assert!(e.is_startup_failure());
             let text = e.to_string();
@@ -293,8 +306,8 @@ fn old_kst() {
         other => panic!("expected KstTooOld, got {:?}", other.err()),
     }
     assert!(began.elapsed() < Duration::from_secs(15));
-    assert!(matches!(Client::start(options(fake_kst("kst-older", "2.0.8", true))), Err(Error::KstTooOld { .. })));
-    assert!(matches!(Client::start(options(fake_kst("kst-new", "3.2.90", true))), Err(Error::StartupFailed { .. })));
+    assert!(matches!(start_fake(fake_kst("kst-older", "2.0.8", true)), Err(Error::KstTooOld { .. })));
+    assert!(matches!(start_fake(fake_kst("kst-new", "3.2.90", true)), Err(Error::StartupFailed { .. })));
     match Client::connect_named("no-such-kstrs-session") {
         Err(Error::NotRunning(m)) => assert!(m.contains("older than 3.3.0"), "{}", m),
         other => panic!("expected NotRunning, got {:?}", other.err()),
