@@ -162,8 +162,8 @@ class StartedProcess:
         shutil.rmtree(self.directory, ignore_errors=True)
 
 
-def start_process(*, headless: bool = True, kst: Optional[str] = None, name: Optional[str] = None,
-                  args: tuple = (), timeout: float = STARTUP_TIMEOUT, keep: bool = False,
+def start_process(*, headless: bool = False, kst: Optional[str] = None, name: Optional[str] = None,
+                  args: tuple = (), timeout: float = STARTUP_TIMEOUT, keep: bool = True,
                   client_name: str = "pykst", client_version: str = ""):
     """Starts a kst and connects to it: (Connection, StartedProcess).
 

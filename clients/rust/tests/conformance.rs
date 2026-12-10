@@ -21,7 +21,7 @@ fn start() -> Option<Client> {
             return None;
         }
     };
-    Some(Client::start(StartOptions { kst: Some(kst), ..Default::default() }).expect("kst starts"))
+    Some(Client::start(StartOptions { kst: Some(kst), headless: true, keep: false, ..Default::default() }).expect("kst starts"))
 }
 
 fn data_file(name: &str) -> PathBuf {
@@ -172,6 +172,6 @@ fn not_running_and_startup_failure() {
     if kst().is_none() {
         return;
     }
-    let r = Client::start(StartOptions { kst: Some("/bin/false".into()), ..Default::default() });
+    let r = Client::start(StartOptions { kst: Some("/bin/false".into()), headless: true, keep: false, ..Default::default() });
     assert!(matches!(r, Err(Error::StartupFailed { .. })));
 }

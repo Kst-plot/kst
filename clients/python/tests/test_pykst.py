@@ -37,7 +37,7 @@ class TestPykst(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp(prefix="pykst-test-")
         cls.data = write_data(cls.dir)
-        cls.k = pykst.start(kst=KST)
+        cls.k = pykst.start(kst=KST, headless=True, keep=False)
 
     @classmethod
     def tearDownClass(cls):
@@ -273,14 +273,14 @@ class TestPykst(unittest.TestCase):
 class TestLifecycle(unittest.TestCase):
 
     def test_owned_session_exits_with_its_client(self):
-        k = pykst.start(kst=KST)
+        k = pykst.start(kst=KST, headless=True, keep=False)
         process = k._process.process
         k.close()
         self.assertIsNotNone(process.poll())
         self.assertEqual(process.returncode, 0)
 
     def test_quit_closes_the_connection(self):
-        k = pykst.start(kst=KST)
+        k = pykst.start(kst=KST, headless=True, keep=False)
         events = []
         k.add_event_handler(lambda method, params: events.append(method))
         k.quit()
@@ -292,7 +292,7 @@ class TestLifecycle(unittest.TestCase):
 
     def test_startup_failure(self):
         with self.assertRaises(errors.StartupFailed):
-            pykst.start(kst="/bin/false")
+            pykst.start(kst="/bin/false", headless=True, keep=False)
 
     def test_not_running(self):
         with self.assertRaises(errors.NotRunning):
@@ -338,7 +338,7 @@ class TestLifecycle(unittest.TestCase):
         os.environ["XDG_RUNTIME_DIR"] = runtime
         process = None
         try:
-            k = pykst.start(kst=KST, keep=True, name="kept")
+            k = pykst.start(kst=KST, headless=True, keep=True, name="kept")
             process = k._process.process
             self.assertFalse(k.session_info()["private"])
             k.scalar(value=7, name="seven")

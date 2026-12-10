@@ -29,6 +29,7 @@ fn kept_session_outlives_its_client() {
 
     let mut k = Client::start(StartOptions {
         kst: Some(kst),
+        headless: true,
         keep: true,
         name: Some("kept".into()),
         ..Default::default()

@@ -28,7 +28,7 @@ OUTPUT = os.path.join(PYTHON_DIR, "src", "pykst", "_generated.py")
 def live_schema(kst: str) -> dict:
     sys.path.insert(0, os.path.join(PYTHON_DIR, "src"))
     import pykst
-    with pykst.start(kst=kst) as k:
+    with pykst.start(kst=kst, headless=True, keep=False) as k:
         d = k.describe()
     # The schema depends on the protocol, not on kst's version.
     d.pop("kst_version", None)

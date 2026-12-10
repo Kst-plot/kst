@@ -109,8 +109,10 @@ impl Client {
         Ok(client)
     }
 
-    /// Starts a kst of its own and connects to it. The session is private and
-    /// owned by this client: kst exits when the client is dropped.
+    /// Starts a kst and connects to it. By default kst opens a window and
+    /// outlives the client (see [`StartOptions`]); batch jobs use
+    /// `headless: true, keep: false`, which makes the session private and
+    /// owned by this client, so kst exits when the client is dropped.
     pub fn start(options: StartOptions) -> Result<Client> {
         session::start(options)
     }

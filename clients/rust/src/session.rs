@@ -125,7 +125,7 @@ pub(crate) fn resolve(name: Option<&str>) -> Result<PathBuf> {
 /// How [`Client::start`] runs kst.
 #[derive(Debug, Clone)]
 pub struct StartOptions {
-    /// Without a window (`--headless`). Default true.
+    /// Without a window (`--headless`). Default false.
     pub headless: bool,
     /// The kst program. Default: `$KST_BINARY`, else `kst` on the PATH.
     pub kst: Option<PathBuf>,
@@ -135,22 +135,22 @@ pub struct StartOptions {
     pub args: Vec<String>,
     /// How long to wait for kst to accept a connection. Default 30 s.
     pub timeout: Duration,
-    /// Let kst outlive the client. Default false: the session is private and
-    /// kst exits when the client is dropped. With `keep` it is an ordinary
-    /// listed session (found by [`crate::Client::connect`], by `name` if
-    /// given) that stays until it is quit.
+    /// Let kst outlive the client. Default true: it is an ordinary listed
+    /// session (found by [`crate::Client::connect`], by `name` if given) that
+    /// stays until it is quit. With `keep: false` the session is private and
+    /// kst exits when the client is dropped.
     pub keep: bool,
 }
 
 impl Default for StartOptions {
     fn default() -> Self {
         StartOptions {
-            headless: true,
+            headless: false,
             kst: None,
             name: None,
             args: Vec::new(),
             timeout: Duration::from_secs(30),
-            keep: false,
+            keep: true,
         }
     }
 }

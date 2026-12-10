@@ -11,7 +11,7 @@ calls; typed helpers and data streaming come later.
 use kstrs::{json, Client, StartOptions};
 
 let mut k = Client::connect()?;                        // the running kst session
-// let mut k = Client::start(StartOptions::default())?; // or a headless kst of your own
+// let mut k = Client::start(StartOptions::default())?; // or a new kst window that stays open
 
 let ds = k.create("data_source", json!({"file": kstrs::path("data.dat")}))?;
 let x = k.create("data_vector", json!({"data_source": ds, "field": "Column 1"}))?;
@@ -24,9 +24,12 @@ k.wait_for_data()?;
 println!("{}", k.get_prop(&y, "length")?);
 ```
 
-`Client::start` runs a private kst that exits when the client is dropped;
-with `StartOptions { keep: true, headless: false, .. }` the kst window stays
-open afterwards, as an ordinary session that `Client::connect` finds.
+`Client::start` starts a new kst. `StartOptions` has two switches:
+`headless` (default `false`: with a window) and `keep` (default `true`: kst
+outlives the program, as an ordinary session that `Client::connect` finds
+and that stays until it is quit). A batch job uses
+`StartOptions { headless: true, keep: false, ..Default::default() }`: a
+private kst without a window that exits when the client is dropped.
 
 `Client::describe()` lists the types, their properties and methods. Batches
 (`Client::batch`, `Client::send_batch`) send several requests in one round

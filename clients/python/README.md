@@ -10,8 +10,7 @@ library. (This is not the old Python 2 pykst of kst 2.x.)
 ```python
 import pykst as kst
 
-k = kst.connect()                      # the running kst session
-# k = kst.start()                      # or a headless kst of your own
+k = kst.connect(start=True)            # the running kst, or a new kst window if there is none
 
 ds = k.data_source(file="data.dat")
 x = k.data_vector(data_source=ds, field="Column 1")
@@ -27,10 +26,18 @@ print(y.length, y.mean)
 
 * `connect()` finds the session: by name (`connect("flight")`), by
   `$KST_SESSION`, or the only one running. `pykst.sessions()` lists them.
-* `start()` runs a private kst (`--headless` by default) that exits when the
-  client closes. `start(headless=False, keep=True)` instead leaves a kst
-  window open after the script ends, as an ordinary session that
-  `connect()` finds later.
+  With `start=True` it starts a kst if none is running, so running the
+  script again updates the same window instead of opening another.
+* `start()` always starts a new kst. Two keywords say what kind:
+  - `headless` (default `False`): run without a window.
+  - `keep` (default `True`): kst outlives the script, as an ordinary session
+    that `connect()` finds later and that stays until it is quit. With
+    `keep=False` the session is private, and kst exits when the client
+    closes or the script ends.
+
+  So `start()` opens a kst window that stays; a batch job that saves a file
+  uses `start(headless=True, keep=False)`; and `start(headless=True)` is a
+  kst without a window that stays in the background for later scripts.
 * Every kst type has a class (`DataVector`, `Curve`, `Plot`, ...) and a
   method on the client to create one (`k.data_vector(...)`). Properties are
   read from and written to kst on access. `k["V3"]` looks an object up by
