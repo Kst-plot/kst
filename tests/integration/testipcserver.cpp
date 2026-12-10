@@ -120,7 +120,7 @@ class Client {
     }
     QJsonObject hello() {
       QJsonObject p;
-      p.insert("protocol_versions", QJsonArray{"0.2"});
+      p.insert("protocol_versions", QJsonArray{"0.3"});
       p.insert("client", "testipcserver");
       return call("hello", p);
     }
@@ -303,7 +303,7 @@ private Q_SLOTS:
     auto c = connectClient(false);
     const QJsonObject r = c->hello();
     const QJsonObject res = result(r);
-    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.2"));
+    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.3"));
     QVERIFY(res.value("client_id").toInt() > 0);
     QCOMPARE(res.value("kst_version").toString(), QStringLiteral(KSTVERSION));
     QCOMPARE(res.value("session").toObject().value("private").toBool(), true);
@@ -318,7 +318,7 @@ private Q_SLOTS:
     QCOMPARE(errorName(r), QStringLiteral("version_mismatch"));
     QCOMPARE(errorCode(r), 1);
     const QJsonObject data = r.value("error").toObject().value("data").toObject();
-    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.2"));
+    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.3"));
     // Still not past hello.
     QCOMPARE(errorName(c->call("object.list")), QStringLiteral("hello_required"));
   }
@@ -907,7 +907,7 @@ private Q_SLOTS:
   void describe() {
     auto c = connectClient();
     const QJsonObject d = result(c->call("describe"));
-    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.2"));
+    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.3"));
     const QJsonObject types = d.value("types").toObject();
     for (const char *t : {"object", "data_source", "vector", "data_vector", "generated_vector", "scalar",
                           "data_scalar", "vector_scalar", "string", "data_string", "matrix", "data_matrix",

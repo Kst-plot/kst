@@ -72,6 +72,8 @@ DataObject::~DataObject() {
 
 
 static DataObjectPluginList _pluginList;
+// The same plugins as QObjects (for qobject_cast and their class names).
+static QList<QObject *> _pluginObjects;
 void DataObject::cleanupForExit() {
   _pluginList.clear(); //FIXME?
 }
@@ -265,6 +267,7 @@ void DataObject::scanPlugins() {
   _pluginList.clear(); //FIXME?
 
   DataObjectPluginList tmpList;
+  QList<QObject *> tmpObjects;
 
   Debug::self()->log(tr("Scanning for data-object plugins."));
 
@@ -272,6 +275,7 @@ void DataObject::scanPlugins() {
     //try a cast
     if (DataObjectPluginInterface *basicPlugin = qobject_cast<DataObjectPluginInterface*>(plugin)) {
       tmpList.append(basicPlugin);
+      tmpObjects.append(plugin);
     }
   }
 
@@ -284,6 +288,7 @@ void DataObject::scanPlugins() {
         if (plugin) {
           if (DataObjectPluginInterface *dataObjectPlugin = qobject_cast<DataObjectPluginInterface*>(plugin)) {
             tmpList.append(dataObjectPlugin);
+            tmpObjects.append(plugin);
             Debug::self()->log(QString("Plugin loaded: %1").arg(fileName));
           }
         } else {
@@ -296,6 +301,7 @@ void DataObject::scanPlugins() {
   // Since it is a shared pointer it can't dangle anywhere.
   _pluginList.clear();
   _pluginList = tmpList;
+  _pluginObjects = tmpObjects;
 }
 
 
@@ -303,6 +309,12 @@ void DataObject::initPlugins() {
   if (_pluginList.isEmpty()) {
       scanPlugins();
   }
+}
+
+
+QList<QObject *> Kst::dataObjectPlugins() {
+  DataObject::init();
+  return _pluginObjects;
 }
 
 

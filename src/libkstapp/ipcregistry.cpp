@@ -62,6 +62,9 @@ QJsonObject TypeDesc::toJson() const {
   }
   if (kind == Handle) {
     o.insert(QStringLiteral("of"), of);
+    if (orValue) {
+      o.insert(QStringLiteral("or_value"), true);
+    }
   }
   if (kind == List && items) {
     o.insert(QStringLiteral("items"), items->toJson());
@@ -224,6 +227,9 @@ static QJsonObject propJson(const PropInfo &p) {
   if (!p.doc.isEmpty()) {
     o.insert(QStringLiteral("doc"), p.doc);
   }
+  if (!p.kstName.isEmpty()) {
+    o.insert(QStringLiteral("kst_name"), p.kstName);
+  }
   return o;
 }
 
@@ -256,6 +262,9 @@ QJsonObject Registry::describeTypes(const QStringList &only) const {
     }
     if (!t.doc.isEmpty()) {
       o.insert(QStringLiteral("doc"), t.doc);
+    }
+    if (!t.plugin.isEmpty()) {
+      o.insert(QStringLiteral("plugin"), t.plugin);
     }
     QJsonObject props;
     QJsonArray order;   // JSON objects lose their key order
@@ -591,7 +600,28 @@ Value convert(Context &ctx, const TypeDesc &type, const QJsonValue &json,
       v.s = json.toString();
       break;
     case TypeDesc::Handle: {
-      if (!json.isString()) bad(QStringLiteral("a handle"));
+      if (type.orValue) {
+        const bool scalar = (type.of == QLatin1String("scalar"));
+        QJsonValue literal;
+        if (json.isObject() && json.toObject().contains(QStringLiteral("value"))) {
+          literal = json.toObject().value(QStringLiteral("value"));
+        } else if (scalar && !json.isString()) {
+          literal = json;
+        }
+        if (!literal.isUndefined()) {
+          v.literal = true;
+          if (scalar) {
+            if (!decodeFloat(literal, &v.d)) bad(QStringLiteral("a scalar handle or a number"));
+          } else {
+            if (!literal.isString()) bad(QStringLiteral("a string handle or {\"value\": a string}"));
+            v.s = literal.toString();
+          }
+          break;
+        }
+      }
+      if (!json.isString()) bad(type.orValue ? (type.of == QLatin1String("scalar") ? QStringLiteral("a scalar handle or a number")
+                                                                                  : QStringLiteral("a string handle or {\"value\": a string}"))
+                                             : QStringLiteral("a handle"));
       v.target = find(ctx.store, json.toString());
       QJsonObject d = errData(method, param);
       d.insert(QStringLiteral("handle"), json.toString());
@@ -1049,6 +1079,7 @@ QJsonObject remove(Context &ctx, const QJsonObject &params) {
       Data::self()->removeCurveFromPlots(r);
     }
     ctx.store->removeObject(t.object);
+    removeUnusedLiterals(ctx.store);
     QSet<Object *> after;
     for (const Target &a : all(ctx.store)) {
       if (a.object) {

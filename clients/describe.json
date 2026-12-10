@@ -114,8 +114,1518 @@
    "writes": true
   }
  },
- "protocol_version": "0.2",
+ "protocol_version": "0.3",
  "types": {
+  "activity_level": {
+   "abstract": false,
+   "doc": "Computes the activity level of a signal as the product of standard deviation and number of reversals over a sliding window.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Activity Level",
+   "properties": {
+    "activity": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Activity",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "denoised": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Denoised Input",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reversals": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Nb Reversals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "sampling": {
+     "access": "rw",
+     "default": 0.025,
+     "doc": "Sampling time, in seconds.",
+     "kst_name": "Sampling",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "standard_deviation": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Sliding Standard Deviation",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "threshold": {
+     "access": "rw",
+     "default": 0.2,
+     "doc": "Noise threshold.",
+     "kst_name": "Threshold",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "window_width": {
+     "access": "rw",
+     "default": 3,
+     "doc": "Window width, in seconds.",
+     "kst_name": "Window Width",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "sampling",
+    "window_width",
+    "threshold",
+    "activity",
+    "reversals",
+    "standard_deviation",
+    "denoised"
+   ]
+  },
+  "auto_correlation": {
+   "abstract": false,
+   "doc": "Generates the auto-correlation of a vector.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Auto Correlation",
+   "properties": {
+    "correlation": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Auto-Correlated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "lag": {
+     "access": "ro",
+     "doc": "Output: the lag of each sample of correlation.",
+     "kst_name": "Step Value",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "correlation",
+    "lag"
+   ]
+  },
+  "band_pass_filter": {
+   "abstract": false,
+   "doc": "Filters a vector with a zero phase band pass filter with a butterworth amplitude response.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Band Pass Filter",
+   "properties": {
+    "bandwidth": {
+     "access": "rw",
+     "default": 0.096,
+     "doc": "Width of the band as a fraction of the sample rate.",
+     "kst_name": "Band width Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "central_frequency": {
+     "access": "rw",
+     "default": 0.052,
+     "doc": "Central frequency as a fraction of the sample rate.",
+     "kst_name": "Central Frequency / Sample Rate Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "order": {
+     "access": "rw",
+     "default": 4,
+     "doc": "Order of the Butterworth filter.",
+     "kst_name": "Order Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "order",
+    "central_frequency",
+    "bandwidth",
+    "output"
+   ]
+  },
+  "band_stop_filter": {
+   "abstract": false,
+   "doc": "Filters a vector with a zero phase band stop filter with a butterworth amplitude response.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Band Stop Filter",
+   "properties": {
+    "bandwidth": {
+     "access": "rw",
+     "default": 0.02,
+     "doc": "Width of the band as a fraction of the sample rate.",
+     "kst_name": "Band width Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "central_frequency": {
+     "access": "rw",
+     "default": 0.2,
+     "doc": "Central frequency as a fraction of the sample rate.",
+     "kst_name": "Central Frequency / Sample Rate Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "order": {
+     "access": "rw",
+     "default": 4,
+     "doc": "Order of the Butterworth filter.",
+     "kst_name": "Order Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "order",
+    "central_frequency",
+    "bandwidth",
+    "output"
+   ]
+  },
+  "bin": {
+   "abstract": false,
+   "doc": "Bins data into the given size bins.  Each bin contains the mean of the elements belonging to the bin.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Bin",
+   "properties": {
+    "bin_size": {
+     "access": "rw",
+     "default": 10,
+     "doc": "Number of samples averaged into each bin.",
+     "kst_name": "Scalar In",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "bins": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Bins",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "bin_size",
+    "bins"
+   ]
+  },
+  "boxcar_high_pass_filter": {
+   "abstract": false,
+   "doc": "Computes the boxcar highpass of the input vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Boxcar Highpass Filter",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "sample_rate": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Sample rate; used only to show the cutoff frequency in the dialog.",
+     "kst_name": "SampleRate",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "samples": {
+     "access": "rw",
+     "doc": "Width of the boxcar, in samples.",
+     "kst_name": "Samples Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "stages": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Number of boxcar stages applied one after the other.",
+     "kst_name": "Stages",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "samples",
+    "stages",
+    "sample_rate",
+    "output"
+   ]
+  },
+  "boxcar_low_pass_filter": {
+   "abstract": false,
+   "doc": "Computes the boxcar lowpass of the input vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Boxcar Lowpass Filter",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "sample_rate": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Sample rate; used only to show the cutoff frequency in the dialog.",
+     "kst_name": "SampleRate",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "samples": {
+     "access": "rw",
+     "doc": "Width of the boxcar, in samples.",
+     "kst_name": "Samples Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "stages": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Number of boxcar stages applied one after the other.",
+     "kst_name": "Stages",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "samples",
+    "stages",
+    "sample_rate",
+    "output"
+   ]
+  },
+  "chop": {
+   "abstract": false,
+   "doc": "Chops a given data set into odd, even, difference, and Index data sets.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Chop",
+   "properties": {
+    "difference": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Difference Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "even": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Even Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "index": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Index Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "odd": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Odd Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "odd",
+    "even",
+    "difference",
+    "index"
+   ]
+  },
+  "convolve": {
+   "abstract": false,
+   "doc": "Generates the convolution of one vector with another.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Convolve",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Vector Out",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector_one": {
+     "access": "rw",
+     "doc": "The first input vector.",
+     "kst_name": "Vector One In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "vector_two": {
+     "access": "rw",
+     "doc": "The second input vector.",
+     "kst_name": "Vector Two In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector_one",
+    "vector_two",
+    "output"
+   ]
+  },
+  "cross_correlation": {
+   "abstract": false,
+   "doc": "Generates the correlation of one vector with another.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Cross Correlation",
+   "properties": {
+    "correlation": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "C",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "lag": {
+     "access": "ro",
+     "doc": "Output: the lag of each sample of correlation.",
+     "kst_name": "Offset",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector_one": {
+     "access": "rw",
+     "doc": "The first input vector.",
+     "kst_name": "Vector One In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "vector_two": {
+     "access": "rw",
+     "doc": "The second input vector.",
+     "kst_name": "Vector Two In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector_one",
+    "vector_two",
+    "correlation",
+    "lag"
+   ]
+  },
+  "cross_spectrum": {
+   "abstract": false,
+   "doc": "Generates the cross power spectrum of one vector with another.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Cross Spectrum",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fft_length_exponent": {
+     "access": "rw",
+     "default": 10,
+     "doc": "The FFT length is 2 to this power.",
+     "kst_name": "Scalar In FFT",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "frequency": {
+     "access": "ro",
+     "doc": "Output: the frequencies.",
+     "kst_name": "Frequency",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "imaginary": {
+     "access": "ro",
+     "doc": "Output: imaginary part of the cross spectrum.",
+     "kst_name": "Imaginary",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "real": {
+     "access": "ro",
+     "doc": "Output: real part of the cross spectrum.",
+     "kst_name": "Real",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "sample_rate": {
+     "access": "rw",
+     "default": 100,
+     "doc": "Sample rate of the vectors.",
+     "kst_name": "Scalar In Sample Rate",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector_one": {
+     "access": "rw",
+     "doc": "The first input vector.",
+     "kst_name": "Vector In One",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "vector_two": {
+     "access": "rw",
+     "doc": "The second input vector.",
+     "kst_name": "Vector In Two",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector_one",
+    "vector_two",
+    "fft_length_exponent",
+    "sample_rate",
+    "frequency",
+    "imaginary",
+    "real"
+   ]
+  },
+  "cumulative_average": {
+   "abstract": false,
+   "doc": "Computes the cumulative average of the input vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Cumulative Average",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Avg(Y)",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "output"
+   ]
+  },
+  "cumulative_sum": {
+   "abstract": false,
+   "doc": "Computes the cumulative sum (integral) of the input vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Cumulative Sum",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "sum(Y)dX",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "scale": {
+     "access": "rw",
+     "doc": "dX: each sample is multiplied by it.",
+     "kst_name": "Scale Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "scale",
+    "output"
+   ]
+  },
   "curve": {
    "abstract": false,
    "doc": "y against x, with optional error bars.",
@@ -139,7 +1649,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -247,7 +1756,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -371,7 +1879,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -379,7 +1886,6 @@
     },
     "height": {
      "access": "ro",
-     "default": null,
      "doc": "Number of rows.",
      "type": {
       "kind": "int"
@@ -387,7 +1893,6 @@
     },
     "max": {
      "access": "ro",
-     "default": null,
      "doc": "Largest value.",
      "type": {
       "kind": "float"
@@ -395,7 +1900,6 @@
     },
     "min": {
      "access": "ro",
-     "default": null,
      "doc": "Smallest value.",
      "type": {
       "kind": "float"
@@ -426,7 +1930,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -435,7 +1938,6 @@
     "values": {
      "access": "ro",
      "bulk": true,
-     "default": null,
      "doc": "All the values as float64, shape [height, width]: values[j][i] is at x index i, y index j; row 0 is at y_min (the bottom).",
      "type": {
       "kind": "array",
@@ -444,7 +1946,6 @@
     },
     "width": {
      "access": "ro",
-     "default": null,
      "doc": "Number of columns.",
      "type": {
       "kind": "int"
@@ -460,7 +1961,6 @@
     },
     "x_min": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
@@ -475,7 +1975,6 @@
     },
     "x_step": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
@@ -490,7 +1989,6 @@
     },
     "y_min": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
@@ -505,7 +2003,6 @@
     },
     "y_step": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
@@ -543,7 +2040,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -558,7 +2054,6 @@
     },
     "outputs": {
      "access": "ro",
-     "default": null,
      "doc": "Output name -> handle.",
      "type": {
       "kind": "object"
@@ -566,7 +2061,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -598,7 +2092,6 @@
     },
     "editable": {
      "access": "ro",
-     "default": null,
      "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
@@ -614,7 +2107,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -629,7 +2121,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -679,7 +2170,6 @@
    "properties": {
     "fields": {
      "access": "ro",
-     "default": null,
      "doc": "Vector fields.",
      "type": {
       "items": {
@@ -699,7 +2189,6 @@
     },
     "frame_count": {
      "access": "ro",
-     "default": null,
      "doc": "Frames in the source (of its INDEX field, or else its first field).",
      "type": {
       "kind": "int"
@@ -707,7 +2196,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -715,7 +2203,6 @@
     },
     "matrices": {
      "access": "ro",
-     "default": null,
      "doc": "Matrix fields.",
      "type": {
       "items": {
@@ -733,7 +2220,6 @@
     },
     "scalars": {
      "access": "ro",
-     "default": null,
      "doc": "Scalar fields.",
      "type": {
       "items": {
@@ -744,7 +2230,6 @@
     },
     "source_type": {
      "access": "ro",
-     "default": null,
      "doc": "The data source plugin that reads it.",
      "type": {
       "kind": "string"
@@ -752,7 +2237,6 @@
     },
     "strings": {
      "access": "ro",
-     "default": null,
      "doc": "String fields.",
      "type": {
       "items": {
@@ -763,7 +2247,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -801,7 +2284,6 @@
     },
     "editable": {
      "access": "ro",
-     "default": null,
      "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
@@ -817,7 +2299,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -832,7 +2313,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -891,7 +2371,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -899,7 +2378,6 @@
     },
     "length": {
      "access": "ro",
-     "default": null,
      "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
      "type": {
       "kind": "int"
@@ -907,7 +2385,6 @@
     },
     "max": {
      "access": "ro",
-     "default": null,
      "doc": "Largest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -915,7 +2392,6 @@
     },
     "mean": {
      "access": "ro",
-     "default": null,
      "doc": "Mean of the values (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -923,7 +2399,6 @@
     },
     "min": {
      "access": "ro",
-     "default": null,
      "doc": "Smallest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -946,7 +2421,6 @@
     },
     "samples_per_frame": {
      "access": "ro",
-     "default": null,
      "doc": "Samples per frame of the field; each frame read adds this many samples.",
      "type": {
       "kind": "int"
@@ -978,7 +2452,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -987,7 +2460,6 @@
     "values": {
      "access": "ro",
      "bulk": true,
-     "default": null,
      "doc": "All the values, as plotted (after skip or averaging), as float64. NaN marks a missing sample.",
      "type": {
       "kind": "array",
@@ -1014,6 +2486,320 @@
     "samples_per_frame"
    ]
   },
+  "deconvolve": {
+   "abstract": false,
+   "doc": "Generates the deconvolution of one vector with another.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Deconvolve",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Vector Out",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector_one": {
+     "access": "rw",
+     "doc": "The first input vector.",
+     "kst_name": "Vector One In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "vector_two": {
+     "access": "rw",
+     "doc": "The second input vector.",
+     "kst_name": "Vector Two In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector_one",
+    "vector_two",
+    "output"
+   ]
+  },
+  "despike_filter": {
+   "abstract": false,
+   "doc": "Finds and removes spikes using a 3 point difference.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Despike Filter",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "n_sigma": {
+     "access": "rw",
+     "default": 5,
+     "doc": "Samples further than this many sigma from their neighbours are spikes.",
+     "kst_name": "NSigma Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "spacing": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Distance, in samples, to the neighbours compared with.",
+     "kst_name": "Spacing Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "n_sigma",
+    "spacing",
+    "output"
+   ]
+  },
+  "differentiation": {
+   "abstract": false,
+   "doc": "Computes the discrete derivative of an input vector",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Fixed Step Differentiation",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "dY/dX",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "scale": {
+     "access": "rw",
+     "default": 1,
+     "doc": "dX: the step between samples.",
+     "kst_name": "Scale Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "scale",
+    "output"
+   ]
+  },
   "editable_matrix": {
    "abstract": false,
    "doc": "A matrix whose values the client sets. Setting values replaces them, size included; images using the matrix follow.",
@@ -1023,7 +2809,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1031,7 +2816,6 @@
     },
     "height": {
      "access": "ro",
-     "default": null,
      "doc": "Number of rows.",
      "type": {
       "kind": "int"
@@ -1039,7 +2823,6 @@
     },
     "max": {
      "access": "ro",
-     "default": null,
      "doc": "Largest value.",
      "type": {
       "kind": "float"
@@ -1047,7 +2830,6 @@
     },
     "min": {
      "access": "ro",
-     "default": null,
      "doc": "Smallest value.",
      "type": {
       "kind": "float"
@@ -1062,7 +2844,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1080,7 +2861,6 @@
     },
     "width": {
      "access": "ro",
-     "default": null,
      "doc": "Number of columns.",
      "type": {
       "kind": "int"
@@ -1143,7 +2923,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1151,7 +2930,6 @@
     },
     "length": {
      "access": "ro",
-     "default": null,
      "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
      "type": {
       "kind": "int"
@@ -1159,7 +2937,6 @@
     },
     "max": {
      "access": "ro",
-     "default": null,
      "doc": "Largest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -1167,7 +2944,6 @@
     },
     "mean": {
      "access": "ro",
-     "default": null,
      "doc": "Mean of the values (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -1175,7 +2951,6 @@
     },
     "min": {
      "access": "ro",
-     "default": null,
      "doc": "Smallest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -1190,7 +2965,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1218,6 +2992,162 @@
     "values"
    ]
   },
+  "effective_bandwidth": {
+   "abstract": false,
+   "doc": "Calculates effective bandwidth from an amplitude spectrum.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Effective Bandwidth",
+   "properties": {
+    "effective_bandwidth": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Effective Bandwidth",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "k": {
+     "access": "rw",
+     "doc": "Gain of the instrument.",
+     "kst_name": "K",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "min_white_noise_frequency": {
+     "access": "rw",
+     "doc": "Lowest frequency of the white-noise part.",
+     "kst_name": "Min. White Noise Freq.",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "sample_rate": {
+     "access": "rw",
+     "doc": "Sample rate of the data, in Hz.",
+     "kst_name": "Sampling Frequency (Hz)",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "white_noise_limit": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "White Noise Limit",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "white_noise_sigma": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "White Noise Sigma",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "Frequencies of the spectrum.",
+     "kst_name": "Vector In X",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The spectrum.",
+     "kst_name": "Vector In Y",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "min_white_noise_frequency",
+    "sample_rate",
+    "k",
+    "white_noise_limit",
+    "white_noise_sigma",
+    "effective_bandwidth"
+   ]
+  },
   "equation": {
    "abstract": false,
    "doc": "y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in brackets, e.g. \"sin([V1]) * [X2]\".",
@@ -1235,7 +3165,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1258,7 +3187,6 @@
     },
     "outputs": {
      "access": "ro",
-     "default": null,
      "doc": "Output name -> handle.",
      "type": {
       "kind": "object"
@@ -1266,7 +3194,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1283,7 +3210,6 @@
     },
     "x_out": {
      "access": "ro",
-     "default": null,
      "doc": "Output: the x values (a copy of x, or x interpolated).",
      "type": {
       "kind": "handle",
@@ -1292,7 +3218,6 @@
     },
     "y_out": {
      "access": "ro",
-     "default": null,
      "doc": "Output: the equation's values.",
      "type": {
       "kind": "handle",
@@ -1312,6 +3237,1108 @@
     "y_out"
    ]
   },
+  "exponential_filter": {
+   "abstract": false,
+   "doc": "Computes the exponential of an input vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Exponential filter",
+   "properties": {
+    "alpha": {
+     "access": "rw",
+     "doc": "Smoothing factor, 0 to 1.",
+     "kst_name": "Alpha exponent",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Avg(Y)",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "alpha",
+    "output"
+   ]
+  },
+  "exponential_fit": {
+   "abstract": false,
+   "doc": "Generates an exponential fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Exponential Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "exponential_weighted_fit": {
+   "abstract": false,
+   "doc": "Generates an exponential weighted fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Exponential Weighted Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "weights": {
+     "access": "rw",
+     "doc": "The weight of each sample of y.",
+     "kst_name": "Weights Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "weights",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "filter": {
+   "abstract": true,
+   "doc": "A filter: an output vector computed sample by sample from an input vector.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the filtered vector.",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "output"
+   ]
+  },
+  "fit": {
+   "abstract": true,
+   "doc": "A fit of a function to y(x). Besides the outputs listed, 'outputs' has one scalar per fitted parameter, named as in parameter_names.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "fit",
+    "residuals",
+    "parameters",
+    "parameter_names"
+   ]
+  },
+  "flag_filter": {
+   "abstract": false,
+   "doc": "Outputs the input vector flagged NaN when flag is non-zero.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Flag Filter",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "flag": {
+     "access": "rw",
+     "doc": "The flags: the output is NaN where a flag is set.",
+     "kst_name": "Flag Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "mask": {
+     "access": "rw",
+     "default": 65535,
+     "doc": "Bits of the flag that count.",
+     "kst_name": "Mask",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "valid_is_zero": {
+     "access": "rw",
+     "default": true,
+     "doc": "A sample is valid where the masked flag is 0 (otherwise where it is not 0).",
+     "kst_name": "ValidIsZero",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "flag",
+    "mask",
+    "valid_is_zero",
+    "output"
+   ]
+  },
+  "gaussian_fit": {
+   "abstract": false,
+   "doc": "Generates a gaussian fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Gaussian Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "force_offset": {
+     "access": "rw",
+     "default": false,
+     "doc": "Fix the offset at offset instead of fitting it.",
+     "kst_name": "ForceOffset",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "offset": {
+     "access": "rw",
+     "default": 0,
+     "doc": "The offset used when force_offset is set.",
+     "kst_name": "Offset",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "offset",
+    "force_offset",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "gaussian_weighted_fit": {
+   "abstract": false,
+   "doc": "Generates a gaussian weighted fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Gaussian Weighted Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "force_offset": {
+     "access": "rw",
+     "default": false,
+     "doc": "Fix the offset at offset instead of fitting it.",
+     "kst_name": "ForceOffset",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "offset": {
+     "access": "rw",
+     "default": 0,
+     "doc": "The offset used when force_offset is set.",
+     "kst_name": "Offset",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "weights": {
+     "access": "rw",
+     "doc": "The weight of each sample of y.",
+     "kst_name": "Weights Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "weights",
+    "offset",
+    "force_offset",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
   "generated_vector": {
    "abstract": false,
    "doc": "Evenly spaced values from 'from' to 'to'.",
@@ -1329,7 +4356,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1337,7 +4363,6 @@
     },
     "length": {
      "access": "ro",
-     "default": null,
      "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
      "type": {
       "kind": "int"
@@ -1345,7 +4370,6 @@
     },
     "max": {
      "access": "ro",
-     "default": null,
      "doc": "Largest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -1353,7 +4377,6 @@
     },
     "mean": {
      "access": "ro",
-     "default": null,
      "doc": "Mean of the values (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -1361,7 +4384,6 @@
     },
     "min": {
      "access": "ro",
-     "default": null,
      "doc": "Smallest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -1392,7 +4414,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1401,7 +4422,6 @@
     "values": {
      "access": "ro",
      "bulk": true,
-     "default": null,
      "doc": "All the values, as plotted (after skip or averaging), as float64. NaN marks a missing sample.",
      "type": {
       "kind": "array",
@@ -1423,6 +4443,597 @@
     "num_samples"
    ]
   },
+  "generic_filter": {
+   "abstract": false,
+   "doc": "Generates a discrete filter from a continuous-time definition.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Generic Filter",
+   "properties": {
+    "denominator": {
+     "access": "rw",
+     "doc": "Denominator of the transfer function: polynomial coefficients in s, separated by '",
+     "kst_name": "String In Denominator",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "string",
+      "or_value": true
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "numerator": {
+     "access": "rw",
+     "doc": "Numerator of the transfer function: polynomial coefficients in s, separated by '",
+     "kst_name": "String In Numerator",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "string",
+      "or_value": true
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Filtered",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "sample_time": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Sampling interval.",
+     "kst_name": "Scalar In",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "sample_time",
+    "numerator",
+    "denominator",
+    "output"
+   ]
+  },
+  "gradient_fit": {
+   "abstract": false,
+   "doc": "Generates a gradient fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Gradient Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the variance of the gradient, in the first element.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "hi": {
+     "access": "ro",
+     "doc": "Output: the fit plus one standard deviation, at each sample of x.",
+     "kst_name": "Hi Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "lo": {
+     "access": "ro",
+     "doc": "Output: the fit minus one standard deviation, at each sample of x.",
+     "kst_name": "Lo Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "fit",
+    "residuals",
+    "covariance",
+    "lo",
+    "hi",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "gradient_weighted_fit": {
+   "abstract": false,
+   "doc": "Generates a gradient weighted fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Gradient Weighted Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the variance of the gradient, in the first element.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "hi": {
+     "access": "ro",
+     "doc": "Output: the fit plus one standard deviation, at each sample of x.",
+     "kst_name": "Hi Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "lo": {
+     "access": "ro",
+     "doc": "Output: the fit minus one standard deviation, at each sample of x.",
+     "kst_name": "Lo Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "weights": {
+     "access": "rw",
+     "doc": "The weight of each sample of y.",
+     "kst_name": "Weights Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "weights",
+    "fit",
+    "residuals",
+    "covariance",
+    "lo",
+    "hi",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "high_pass_filter": {
+   "abstract": false,
+   "doc": "Filters a vector with a zero phase high pass filter with a butterworth amplitude response.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "High Pass Filter",
+   "properties": {
+    "cutoff": {
+     "access": "rw",
+     "default": 0.02,
+     "doc": "Cutoff frequency as a fraction of the sample rate.",
+     "kst_name": "Cutoff / Spacing Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "order": {
+     "access": "rw",
+     "default": 4,
+     "doc": "Order of the Butterworth filter.",
+     "kst_name": "Order Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "cutoff",
+    "order",
+    "output"
+   ]
+  },
   "histogram": {
    "abstract": false,
    "doc": "A histogram of a vector.",
@@ -1440,7 +5051,6 @@
     },
     "bins": {
      "access": "ro",
-     "default": null,
      "doc": "Output: the bin centres.",
      "type": {
       "kind": "handle",
@@ -1449,7 +5059,6 @@
     },
     "counts": {
      "access": "ro",
-     "default": null,
      "doc": "Output: the (normalized) counts.",
      "type": {
       "kind": "handle",
@@ -1458,7 +5067,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1494,7 +5102,6 @@
     },
     "outputs": {
      "access": "ro",
-     "default": null,
      "doc": "Output name -> handle.",
      "type": {
       "kind": "object"
@@ -1509,7 +5116,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1579,7 +5185,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1653,7 +5258,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1691,6 +5295,1868 @@
     "contour_width"
    ]
   },
+  "interpolation_akima": {
+   "abstract": false,
+   "doc": "Generates a non-rounded Akima interpolation for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Interpolation Akima Spline",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector X In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_new": {
+     "access": "rw",
+     "doc": "The x values to interpolate at.",
+     "kst_name": "Vector X' In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector Y In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Y Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "x_new",
+    "y_interpolated"
+   ]
+  },
+  "interpolation_akima_periodic": {
+   "abstract": false,
+   "doc": "Generates a non-rounded periodic Akima interpolation for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Interpolation Akima Periodic Spline",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector X In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_new": {
+     "access": "rw",
+     "doc": "The x values to interpolate at.",
+     "kst_name": "Vector X' In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector Y In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Y Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "x_new",
+    "y_interpolated"
+   ]
+  },
+  "interpolation_cubic_spline": {
+   "abstract": false,
+   "doc": "Generates a spline interpolation for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Interpolation Cubic Spline Spline",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector X In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_new": {
+     "access": "rw",
+     "doc": "The x values to interpolate at.",
+     "kst_name": "Vector X' In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector Y In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Y Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "x_new",
+    "y_interpolated"
+   ]
+  },
+  "interpolation_cubic_spline_periodic": {
+   "abstract": false,
+   "doc": "Generates a cubic spline interpolation for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Interpolation Cubic Spline Periodic Spline",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector X In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_new": {
+     "access": "rw",
+     "doc": "The x values to interpolate at.",
+     "kst_name": "Vector X' In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector Y In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Y Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "x_new",
+    "y_interpolated"
+   ]
+  },
+  "interpolation_linear": {
+   "abstract": false,
+   "doc": "Generates a linear interpolation for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Interpolation Linear Spline",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector X In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_new": {
+     "access": "rw",
+     "doc": "The x values to interpolate at.",
+     "kst_name": "Vector X' In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector Y In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Y Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "x_new",
+    "y_interpolated"
+   ]
+  },
+  "interpolation_polynomial": {
+   "abstract": false,
+   "doc": "Generates a polynomial interpolation for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Interpolation Polynomial Spline",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector X In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_new": {
+     "access": "rw",
+     "doc": "The x values to interpolate at.",
+     "kst_name": "Vector X' In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector Y In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Y Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "x_new",
+    "y_interpolated"
+   ]
+  },
+  "knee_frequency_fit": {
+   "abstract": false,
+   "doc": "Generates a knee frequency fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Knee Frequency Fit",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "max_red_noise_frequency": {
+     "access": "rw",
+     "doc": "Highest frequency of the 1/f^a part.",
+     "kst_name": "Max 1/f^a Freq Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "min_white_noise_frequency": {
+     "access": "rw",
+     "doc": "Lowest frequency of the white-noise part.",
+     "kst_name": "Min. White Noise Freq Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "white_noise_c": {
+     "access": "rw",
+     "doc": "Initial guess of the white-noise level.",
+     "kst_name": "White Noise C Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "max_red_noise_frequency",
+    "min_white_noise_frequency",
+    "white_noise_c",
+    "fit",
+    "residuals",
+    "parameters"
+   ]
+  },
+  "line_fit": {
+   "abstract": false,
+   "doc": "Generates a line of best fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Line Fit",
+   "properties": {
+    "a": {
+     "access": "ro",
+     "doc": "Output: the intercept.",
+     "kst_name": "a",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "b": {
+     "access": "ro",
+     "doc": "Output: the slope.",
+     "kst_name": "b",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "chi2": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "chi^2",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector In X",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "X Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector In Y",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_interpolated": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Y Interpolated",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "x_interpolated",
+    "y_interpolated",
+    "a",
+    "b",
+    "chi2"
+   ]
+  },
+  "linear_fit": {
+   "abstract": false,
+   "doc": "Generates a linear fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Linear Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance of the intercept and gradient, as (c00, c01, c11).",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "hi": {
+     "access": "ro",
+     "doc": "Output: the fit plus one standard deviation, at each sample of x.",
+     "kst_name": "Hi Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "lo": {
+     "access": "ro",
+     "doc": "Output: the fit minus one standard deviation, at each sample of x.",
+     "kst_name": "Lo Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "fit",
+    "residuals",
+    "covariance",
+    "lo",
+    "hi",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "linear_weighted_fit": {
+   "abstract": false,
+   "doc": "Generates a linear weighted fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Linear Weighted Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance of the intercept and gradient, as (c00, c01, c11).",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "hi": {
+     "access": "ro",
+     "doc": "Output: the fit plus one standard deviation, at each sample of x.",
+     "kst_name": "Hi Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "lo": {
+     "access": "ro",
+     "doc": "Output: the fit minus one standard deviation, at each sample of x.",
+     "kst_name": "Lo Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "weights": {
+     "access": "rw",
+     "doc": "The weight of each sample of y.",
+     "kst_name": "Weights Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "weights",
+    "fit",
+    "residuals",
+    "covariance",
+    "lo",
+    "hi",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "lock_in": {
+   "abstract": false,
+   "doc": "Lock-In amplifies Input using a Reference carrier wave",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Lock-In",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "normalized_reference": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Normalized Reference Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reference": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "Reference Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "result": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Lock-In Result",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Input Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "reference",
+    "result",
+    "normalized_reference"
+   ]
+  },
+  "lorentzian_fit": {
+   "abstract": false,
+   "doc": "Generates a lorentzian fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Lorentzian Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "lorentzian_weighted_fit": {
+   "abstract": false,
+   "doc": "Generates a lorentzian weighted fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Lorentzian Weighted Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "weights": {
+     "access": "rw",
+     "doc": "The weight of each sample of y.",
+     "kst_name": "Weights Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "weights",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "low_pass_filter": {
+   "abstract": false,
+   "doc": "Filters a vector with a zero phase low pass filter with a butterworth amplitude response.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Low Pass Filter",
+   "properties": {
+    "cutoff": {
+     "access": "rw",
+     "default": 0.1,
+     "doc": "Cutoff frequency as a fraction of the sample rate.",
+     "kst_name": "Cutoff / Spacing Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "order": {
+     "access": "rw",
+     "default": 4,
+     "doc": "Order of the Butterworth filter.",
+     "kst_name": "Order Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "cutoff",
+    "order",
+    "output"
+   ]
+  },
   "matrix": {
    "abstract": true,
    "doc": "Any matrix.",
@@ -1700,7 +7166,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1708,7 +7173,6 @@
     },
     "height": {
      "access": "ro",
-     "default": null,
      "doc": "Number of rows.",
      "type": {
       "kind": "int"
@@ -1716,7 +7180,6 @@
     },
     "max": {
      "access": "ro",
-     "default": null,
      "doc": "Largest value.",
      "type": {
       "kind": "float"
@@ -1724,7 +7187,6 @@
     },
     "min": {
      "access": "ro",
-     "default": null,
      "doc": "Smallest value.",
      "type": {
       "kind": "float"
@@ -1739,7 +7201,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1748,7 +7209,6 @@
     "values": {
      "access": "ro",
      "bulk": true,
-     "default": null,
      "doc": "All the values as float64, shape [height, width]: values[j][i] is at x index i, y index j; row 0 is at y_min (the bottom).",
      "type": {
       "kind": "array",
@@ -1757,7 +7217,6 @@
     },
     "width": {
      "access": "ro",
-     "default": null,
      "doc": "Number of columns.",
      "type": {
       "kind": "int"
@@ -1765,28 +7224,24 @@
     },
     "x_min": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
     },
     "x_step": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
     },
     "y_min": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
     },
     "y_step": {
      "access": "ro",
-     "default": null,
      "type": {
       "kind": "float"
      }
@@ -1807,6 +7262,319 @@
     "values"
    ]
   },
+  "moving_average": {
+   "abstract": false,
+   "doc": "Computes the moving average of the input vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Moving Average",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "samples": {
+     "access": "rw",
+     "doc": "Number of samples averaged.",
+     "kst_name": "Samples Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "weighted": {
+     "access": "rw",
+     "default": false,
+     "doc": "Weight the samples triangularly instead of equally.",
+     "kst_name": "Weighted",
+     "type": {
+      "kind": "bool"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "samples",
+    "weighted",
+    "output"
+   ]
+  },
+  "moving_median": {
+   "abstract": false,
+   "doc": "Computes the moving median of the input vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Moving Median",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "samples": {
+     "access": "rw",
+     "doc": "Number of samples of which the median is taken.",
+     "kst_name": "Samples Scalar",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "samples",
+    "output"
+   ]
+  },
+  "noise_addition": {
+   "abstract": false,
+   "doc": "Adds Gaussian noise to a set of data, of a specified standard deviation.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Noise Addition",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Vector Out",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "sigma": {
+     "access": "rw",
+     "doc": "Standard deviation of the gaussian noise added.",
+     "kst_name": "Scalar In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "sigma",
+    "output"
+   ]
+  },
   "object": {
    "abstract": true,
    "doc": "Base of every kst object.",
@@ -1815,7 +7583,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1830,7 +7597,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -1841,6 +7607,274 @@
     "handle",
     "type",
     "name"
+   ]
+  },
+  "periodogram": {
+   "abstract": false,
+   "doc": "Takes the outputVectorPeriodogram of a given inputVectorData set. The inputVectorData is not assumed to be sampled at equal inputVectorTime intervals.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Periodogram",
+   "properties": {
+    "data": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "Vector In Data",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "frequency": {
+     "access": "ro",
+     "doc": "Output: the frequencies.",
+     "kst_name": "Frequency",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "nyquist_factor": {
+     "access": "rw",
+     "doc": "Highest frequency, as a multiple of the average Nyquist frequency.",
+     "kst_name": "Average Nyquist outputVectorFrequency factor",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "oversampling": {
+     "access": "rw",
+     "doc": "Oversampling factor of the frequencies.",
+     "kst_name": "Oversampling factor",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "periodogram": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Periodogram",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "time": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "Vector In Time",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "time",
+    "data",
+    "oversampling",
+    "nyquist_factor",
+    "frequency",
+    "periodogram"
+   ]
+  },
+  "phase": {
+   "abstract": false,
+   "doc": "Phases a given data set to the specified period and zero outputVectorPhase.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Phase",
+   "properties": {
+    "data": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "Vector In Data",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "data_out": {
+     "access": "ro",
+     "doc": "Output: data, ordered by phase.",
+     "kst_name": "Data Out",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "period": {
+     "access": "rw",
+     "doc": "Period to fold with, in units of time.",
+     "kst_name": "Period",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "phase": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Phase",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "time": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "Vector In Time",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "zero_phase": {
+     "access": "rw",
+     "doc": "Time at which the phase is 0.",
+     "kst_name": "Zero Phase",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "time",
+    "data",
+    "period",
+    "zero_phase",
+    "phase",
+    "data_out"
    ]
   },
   "plot": {
@@ -1887,7 +7921,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -1909,7 +7942,6 @@
     },
     "relations": {
      "access": "ro",
-     "default": null,
      "doc": "The curves and images it shows.",
      "type": {
       "items": {
@@ -1952,7 +7984,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2053,6 +8084,410 @@
     "relations"
    ]
   },
+  "plugin": {
+   "abstract": true,
+   "doc": "A data-object plugin: a fit, a filter or another computation kst loads as a plugin. Each plugin is a type of its own.",
+   "handle_prefix": "U",
+   "inherits": "data_object",
+   "methods": {},
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error"
+   ]
+  },
+  "polynomial_fit": {
+   "abstract": false,
+   "doc": "Generates a polynomial fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Polynomial Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "order": {
+     "access": "rw",
+     "default": 2,
+     "doc": "Order of the polynomial.",
+     "kst_name": "Order Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "order",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "polynomial_weighted_fit": {
+   "abstract": false,
+   "doc": "Generates a polynomial weighted fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Polynomial Weighted Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "order": {
+     "access": "rw",
+     "default": 2,
+     "doc": "Order of the polynomial.",
+     "kst_name": "Order Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "weights": {
+     "access": "rw",
+     "doc": "The weight of each sample of y.",
+     "kst_name": "Weights Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "weights",
+    "order",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
   "relation": {
    "abstract": true,
    "doc": "Something a plot shows: a curve or an image.",
@@ -2061,7 +8496,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -2084,7 +8518,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2107,7 +8540,6 @@
    "properties": {
     "editable": {
      "access": "ro",
-     "default": null,
      "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
@@ -2115,7 +8547,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -2130,7 +8561,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2209,6 +8639,647 @@
     "window_state"
    ]
   },
+  "shift": {
+   "abstract": false,
+   "doc": "Shifts (and truncates) a vector.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Shift",
+   "properties": {
+    "dx": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Shift, in samples.",
+     "kst_name": "dX",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Shifted Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "dx",
+    "output"
+   ]
+  },
+  "sinusoid_fit": {
+   "abstract": false,
+   "doc": "Generates a sinusoid fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Sinusoid Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "harmonics": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Number of harmonics fitted besides the fundamental.",
+     "kst_name": "Harmonics Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "period": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Period of the fundamental, in units of x.",
+     "kst_name": "Period Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "harmonics",
+    "period",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "sinusoid_weighted_fit": {
+   "abstract": false,
+   "doc": "Generates a sinusoid weighted fit for a set of data.",
+   "handle_prefix": "U",
+   "inherits": "fit",
+   "methods": {},
+   "plugin": "Sinusoid Weighted Fit",
+   "properties": {
+    "covariance": {
+     "access": "ro",
+     "doc": "Output: the covariance matrix of the parameters, n x n flattened row by row.",
+     "kst_name": "Covariance",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "fit": {
+     "access": "ro",
+     "doc": "Output: the fitted function at each sample of x.",
+     "kst_name": "Fit",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "harmonics": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Number of harmonics fitted besides the fundamental.",
+     "kst_name": "Harmonics Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "parameter_names": {
+     "access": "ro",
+     "doc": "kst's names of the fitted parameters, in the order of the parameters vector, e.g. [\"A\", \"\\\\sigma\", \"x_o\", \"C\"]. Empty until the fit has been computed.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "parameters": {
+     "access": "ro",
+     "doc": "Output: the fitted parameters, in the order of parameter_names.",
+     "kst_name": "Parameters Vector",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "period": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Period of the fundamental, in units of x.",
+     "kst_name": "Period Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "reduced_chi2": {
+     "access": "ro",
+     "doc": "Output: chi squared per degree of freedom.",
+     "kst_name": "chi^2/nu",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "residuals": {
+     "access": "ro",
+     "doc": "Output: y - fit.",
+     "kst_name": "Residuals",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "weights": {
+     "access": "rw",
+     "doc": "The weight of each sample of y.",
+     "kst_name": "Weights Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "X Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "parameter_names",
+    "x",
+    "y",
+    "weights",
+    "harmonics",
+    "period",
+    "fit",
+    "residuals",
+    "covariance",
+    "parameters",
+    "reduced_chi2"
+   ]
+  },
+  "spectrogram": {
+   "abstract": false,
+   "doc": "A spectrogram: the spectrum of successive windows of a vector, as a matrix with one column per window (show it with an image).",
+   "handle_prefix": "G",
+   "inherits": "data_object",
+   "methods": {},
+   "properties": {
+    "apodize": {
+     "access": "rw",
+     "default": true,
+     "doc": "Apply the apodize_function window before the FFT.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "apodize_function": {
+     "access": "rw",
+     "default": "original",
+     "doc": "The window function, if apodize.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "original",
+       "bartlett",
+       "blackman",
+       "connes",
+       "cosine",
+       "gaussian",
+       "hamming",
+       "hann",
+       "welch",
+       "uniform"
+      ]
+     }
+    },
+    "average": {
+     "access": "rw",
+     "default": true,
+     "doc": "Interleaved average of FFTs of length 2^fft_length_exponent within each window.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "fft_length_exponent": {
+     "access": "rw",
+     "default": 12,
+     "doc": "The FFT length is 2 to this power.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "gaussian_sigma": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Width of the gaussian window, if apodize_function is gaussian.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "matrix": {
+     "access": "ro",
+     "doc": "Output: the spectrogram, x = time (window), y = frequency.",
+     "type": {
+      "kind": "handle",
+      "of": "matrix"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "rw",
+     "default": "power_spectral_density",
+     "doc": "What each column holds: amplitude or power, as a spectral density or a spectrum.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "amplitude_spectral_density",
+       "power_spectral_density",
+       "amplitude_spectrum",
+       "power_spectrum"
+      ]
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "rate_units": {
+     "access": "rw",
+     "default": "Hz",
+     "doc": "Units of sample_rate and of the frequency output, e.g. \"Hz\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "remove_mean": {
+     "access": "rw",
+     "default": true,
+     "doc": "Subtract the mean before the FFT.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "sample_rate": {
+     "access": "rw",
+     "default": 100,
+     "doc": "Samples per unit of rate_units (e.g. samples per second, for Hz).",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The vector to take the spectrogram of.",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "vector_units": {
+     "access": "rw",
+     "default": "V",
+     "doc": "Units of the vector, e.g. \"V\"; used in the spectrum's units.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "window_size": {
+     "access": "rw",
+     "default": 500,
+     "doc": "Samples per window, i.e. per column of the matrix.",
+     "type": {
+      "kind": "int"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "vector",
+    "sample_rate",
+    "window_size",
+    "average",
+    "fft_length_exponent",
+    "apodize",
+    "apodize_function",
+    "gaussian_sigma",
+    "remove_mean",
+    "output",
+    "vector_units",
+    "rate_units",
+    "matrix"
+   ]
+  },
   "spectrum": {
    "abstract": false,
    "doc": "The spectrum of a vector.",
@@ -2262,7 +9333,6 @@
     },
     "frequency": {
      "access": "ro",
-     "default": null,
      "doc": "Output: the frequencies.",
      "type": {
       "kind": "handle",
@@ -2279,7 +9349,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -2308,7 +9377,6 @@
     },
     "outputs": {
      "access": "ro",
-     "default": null,
      "doc": "Output name -> handle.",
      "type": {
       "kind": "object"
@@ -2340,7 +9408,6 @@
     },
     "spectrum": {
      "access": "ro",
-     "default": null,
      "doc": "Output: the spectrum.",
      "type": {
       "kind": "handle",
@@ -2349,7 +9416,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2393,6 +9459,175 @@
     "spectrum"
    ]
   },
+  "statistics": {
+   "abstract": false,
+   "doc": "Determines statistics for a given inputVector set.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "Statistics",
+   "properties": {
+    "absolute_deviation": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Absolute deviation",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "kurtosis": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Kurtosis",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "maximum": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Maximum",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "mean": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Mean",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "median": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Median",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "minimum": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Minimum",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "skewness": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Skewness",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "standard_deviation": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Standard deviation",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "variance": {
+     "access": "ro",
+     "doc": "Output.",
+     "kst_name": "Variance",
+     "type": {
+      "kind": "handle",
+      "of": "scalar"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Vector In",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "mean",
+    "minimum",
+    "maximum",
+    "variance",
+    "standard_deviation",
+    "median",
+    "absolute_deviation",
+    "skewness",
+    "kurtosis"
+   ]
+  },
   "string": {
    "abstract": false,
    "doc": "A string. Created ones are editable; others are read-only.",
@@ -2402,7 +9637,6 @@
    "properties": {
     "editable": {
      "access": "ro",
-     "default": null,
      "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
@@ -2410,7 +9644,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -2425,7 +9658,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2448,6 +9680,297 @@
     "editable"
    ]
   },
+  "sync_bin": {
+   "abstract": false,
+   "doc": "Synchronously coadd vector Y into inputScalarBins defined by vector X.  Like a 1D map.",
+   "handle_prefix": "U",
+   "inherits": "plugin",
+   "methods": {},
+   "plugin": "SyncBin",
+   "properties": {
+    "count": {
+     "access": "ro",
+     "doc": "Output: the number of samples in each bin.",
+     "kst_name": "N",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "num_bins": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "Number of Bins",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x": {
+     "access": "rw",
+     "doc": "The x vector.",
+     "kst_name": "Vector In X",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "x_max": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "X Max",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "x_min": {
+     "access": "rw",
+     "doc": "Input.",
+     "kst_name": "X Min",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "x_out": {
+     "access": "ro",
+     "doc": "Output: the bin centres.",
+     "kst_name": "X out",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y": {
+     "access": "rw",
+     "doc": "The y vector: the data.",
+     "kst_name": "Vector In Y",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_error": {
+     "access": "ro",
+     "doc": "Output: the error of y_out.",
+     "kst_name": "Y error",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "y_out": {
+     "access": "ro",
+     "doc": "Output: the mean of y in each bin.",
+     "kst_name": "Y out",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "x",
+    "y",
+    "num_bins",
+    "x_min",
+    "x_max",
+    "x_out",
+    "y_out",
+    "y_error",
+    "count"
+   ]
+  },
+  "unwind_filter": {
+   "abstract": false,
+   "doc": "Unwinds data that have wrapped.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Unwind Filter",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "maximum": {
+     "access": "rw",
+     "default": 360,
+     "doc": "Upper end of the wrapped range.",
+     "kst_name": "Maximum Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "minimum": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Lower end of the wrapped range.",
+     "kst_name": "Minimum Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "step": {
+     "access": "rw",
+     "default": 50,
+     "doc": "A jump larger than this percentage of the range is a wrap.",
+     "kst_name": "Step Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "maximum",
+    "minimum",
+    "step",
+    "output"
+   ]
+  },
   "vector": {
    "abstract": true,
    "doc": "Any vector.",
@@ -2457,7 +9980,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -2465,7 +9987,6 @@
     },
     "length": {
      "access": "ro",
-     "default": null,
      "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
      "type": {
       "kind": "int"
@@ -2473,7 +9994,6 @@
     },
     "max": {
      "access": "ro",
-     "default": null,
      "doc": "Largest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -2481,7 +10001,6 @@
     },
     "mean": {
      "access": "ro",
-     "default": null,
      "doc": "Mean of the values (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -2489,7 +10008,6 @@
     },
     "min": {
      "access": "ro",
-     "default": null,
      "doc": "Smallest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
@@ -2504,7 +10022,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2513,7 +10030,6 @@
     "values": {
      "access": "ro",
      "bulk": true,
-     "default": null,
      "doc": "All the values, as plotted (after skip or averaging), as float64. NaN marks a missing sample.",
      "type": {
       "kind": "array",
@@ -2550,7 +10066,6 @@
     },
     "editable": {
      "access": "ro",
-     "default": null,
      "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
@@ -2574,7 +10089,6 @@
     },
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -2589,7 +10103,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2624,7 +10137,6 @@
    "properties": {
     "handle": {
      "access": "ro",
-     "default": null,
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
@@ -2661,7 +10173,6 @@
     },
     "type": {
      "access": "ro",
-     "default": null,
      "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
@@ -2675,6 +10186,119 @@
     "tab",
     "pos",
     "size"
+   ]
+  },
+  "window_filter": {
+   "abstract": false,
+   "doc": "Suppresses data outside of a given range.",
+   "handle_prefix": "U",
+   "inherits": "filter",
+   "methods": {},
+   "plugin": "Window Filter",
+   "properties": {
+    "error": {
+     "access": "ro",
+     "doc": "The plugin's error message from its last computation; \"\" if it succeeded or has not run yet. On an error the outputs keep their previous values.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "inputs": {
+     "access": "ro",
+     "doc": "kst's input name -> handle, for every input that is set.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "maximum": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Samples above it become NaN.",
+     "kst_name": "Maximum Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "minimum": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Samples below it become NaN.",
+     "kst_name": "Minimum Scalar",
+     "type": {
+      "kind": "handle",
+      "of": "scalar",
+      "or_value": true
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "output": {
+     "access": "ro",
+     "doc": "Output: the result.",
+     "kst_name": "Y",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "plugin": {
+     "access": "ro",
+     "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vector": {
+     "access": "rw",
+     "doc": "The input vector.",
+     "kst_name": "Y Vector",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "outputs",
+    "plugin",
+    "inputs",
+    "error",
+    "vector",
+    "maximum",
+    "minimum",
+    "output"
    ]
   }
  }

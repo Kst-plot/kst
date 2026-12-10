@@ -313,6 +313,7 @@ target_sources(Kst6App PRIVATE
     ipcregistry.cpp
     ipcserver.cpp
     ipctypes.cpp
+    ipcplugins.cpp
     mainwindow.cpp
     markerstab.cpp
     matrixdialog.cpp
