@@ -161,7 +161,9 @@ void IoServer::protocolError(Connection *c, const QString &message) {
   const quint64 id = c->id;
   write(c, eventMessage(QStringLiteral("protocol_error"), params));
   if (_connections.contains(id)) {
-    c->socket->flush();
+    c->socket->flush();   // may close it: see shutdown()
+  }
+  if (_connections.contains(id)) {
     closeConnection(c);
   }
 }
@@ -201,14 +203,25 @@ void IoServer::broadcast(const QByteArray &json) {
 }
 
 void IoServer::shutdown(const QByteArray &closingEvent) {
-  const auto connections = _connections.values();
-  for (Connection *c : connections) {
+  // By id: flush() and waitForBytesWritten() can emit disconnected() for a
+  // client that has already hung up (one that asked to quit, say), and
+  // disconnected() closes and deletes its Connection.
+  const auto ids = _connections.keys();
+  for (quint64 id : ids) {
+    Connection *c = _connections.value(id);
+    if (!c) {
+      continue;
+    }
     if (c->hello && !closingEvent.isEmpty()) {
       c->socket->write(encodeFrame(closingEvent));
     }
     c->socket->flush();
-    c->socket->waitForBytesWritten(200);
-    closeConnection(c);
+    if (_connections.contains(id)) {
+      c->socket->waitForBytesWritten(200);
+    }
+    if (_connections.contains(id)) {
+      closeConnection(c);
+    }
   }
   if (_server) {
     _server->close();   // removes the socket file
