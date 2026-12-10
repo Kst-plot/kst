@@ -38,10 +38,6 @@ Equations could allow matrixes
 
 -----------
 
-When you open up kst file, opening another one tends to crash kst.
-
-------------------
-
 No way to check matrix slave vector names in data manager.
 And slave scalar names are similarly not there.
 
@@ -140,13 +136,9 @@ When plotting this, the axis labels get a ? in a black box. When adding an Annot
 
 ----------------
 
-pykst: accept non-float64 numpy arrays.
-
 FEATURES
 
 F4. Nicer date tick marks.
-
-F6. Non-integer curve stroke width.
 
 F11. Listfile subset
 
