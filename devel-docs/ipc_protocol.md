@@ -1,7 +1,9 @@
 # Kst IPC Protocol
 
-Status: **reviewed 2026-12-05** (protocol version `0.1`). Written at the start of
-IPC phase 1; see `devel-docs/ipc_plan.md` for the design and its rationale.
+Status: phase 1 **reviewed 2026-12-05** (protocol version `0.1`); phase 2
+additions (binary attachments, array values, editable vectors and matrices,
+images, export; protocol version `0.2`) **draft 2026-12-10, under review**.
+See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
 This document is the normative description. The kst server, the Python client
@@ -81,9 +83,8 @@ frame   = length:u32le  json_length:u32le  json:bytes[json_length]  blobs:bytes[
   `4 + json_length + len(blobs)`.
 - `json` is one UTF-8 encoded JSON text (no BOM): a JSON-RPC message or a
   batch (section 3).
-- `blobs` is the binary attachment area. **In protocol 0.1 it is always
-  empty** (`length == 4 + json_length`); a frame with a non-empty blob area
-  is a framing error until phase 2 defines it (section 9).
+- `blobs` is the binary attachment area (section 9). It is empty
+  (`length == 4 + json_length`) unless the JSON refers to blobs.
 - All integers in the framing are **little-endian**.
 - Limits (reported in the `hello` result): `max_json_length` 64 MiB,
   `max_frame_length` 1 GiB. A frame over a limit, a `json_length` greater
@@ -241,6 +242,7 @@ know.
 | `list<T>` | array | |
 | `range` | `[min, max]` | two floats |
 | `point` / `size` | `[x, y]` / `[w, h]` | two floats |
+| `array` | a blob reference `{"$blob": i, "dtype": ..., "shape": [...]}`, or nested JSON arrays of numbers | numeric data: vector and matrix values, exported files. Section 9. |
 
 **Paths:** relative paths are resolved by kst against **kst's** working
 directory (reported by `session.info`). Client libraries make paths absolute
@@ -268,18 +270,19 @@ connection first (`hello_required`).
 
 ```json
 {"jsonrpc": "2.0", "id": 0, "method": "hello",
- "params": {"protocol_versions": ["0.1"],
+ "params": {"protocol_versions": ["0.2"],
             "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
 ```
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
-  "protocol_version": "0.1",
+  "protocol_version": "0.2",
   "kst_version": "3.2.1",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
               "headless": false, "socket": "/run/user/1000/kst/4711.sock"},
   "client_id": 3,
-  "limits": {"max_json_length": 67108864, "max_frame_length": 1073741824}}}
+  "limits": {"max_json_length": 67108864, "max_frame_length": 1073741824,
+             "max_blobs": 65536}}}
 ```
 
 - `protocol_versions`: every version the client can speak. kst picks the
@@ -347,7 +350,7 @@ and docs are generated from it.
 ```
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
-  "protocol_version": "0.1",
+  "protocol_version": "0.2",
   "kst_version": "3.2.1",
   "types": {
     "object": {
@@ -433,14 +436,17 @@ and docs are generated from it.
 **Type descriptors** (`{"kind": ...}`): `bool`, `int`, `float`, `string`,
 `color`, `path`, `range`, `point`, `size`, `object` (a JSON object whose
 contents the doc describes), `enum` (+ `values`), `handle` (+ `of`: a type
-name; any subtype matches), `list` (+ `items`: a descriptor). Any descriptor
-may have `"nullable": true`.
+name; any subtype matches), `list` (+ `items`: a descriptor), `array`
+(+ `ndim`: 1 or 2; section 9; *since 0.2*). Any descriptor may have
+`"nullable": true`.
 
 **Property descriptors:** `type`; `access` (`"rw"` or `"ro"`); `required`
 (must be given to `object.create`; default false); `create_only` (true if it
 can be given to `object.create` but not changed by `object.set`; it can
 still be read); `default` (value used when
-not given at creation; absent if it depends on other things); `doc`;
+not given at creation; absent if it depends on other things); `bulk` (true
+for properties that can be large, such as a vector's `values`: `object.get`
+returns them only when they are named; default false; *since 0.2*); `doc`;
 `since` (protocol version that added it; absent = `0.1`).
 
 **Method descriptors:** `args` (name → argument descriptor, like a property
@@ -495,8 +501,11 @@ types.
 ```
 → `{"handle": "C2", "type": "curve", "props": {"color": "#ff0000", "line_width": 2.0}}`
 
-- `props` omitted → every readable property of the object.
+- `props` omitted → every readable property of the object except `bulk`
+  ones (section 5.4), which are returned only when named.
 - Unknown property name → `invalid_params` (nothing returned).
+- A frame-consistent snapshot: everything one `object.get` (or one batch)
+  returns comes from between two update cycles.
 
 ### 5.7 `object.set`
 
@@ -560,7 +569,7 @@ types.
 
 | method | params | result | notes |
 |---|---|---|---|
-| `session.info` | — | `{name, pid, instance_id, file, cwd, start_time, last_focus_time, headless, private, socket, clients}` | `file` is `null` if unsaved; times are ISO 8601 UTC; `clients` is the number of connections. |
+| `session.info` | — | `{name, pid, instance_id, file, cwd, start_time, last_focus_time, headless, private, socket, clients, export_formats}` | `file` is `null` if unsaved; times are ISO 8601 UTC; `clients` is the number of connections; `export_formats` lists what `session.export` can write *(since 0.2)*. |
 | `session.open` | `{file}` | `{}` | Replaces the current session (no "save changes?" question). `operation_failed` if it does not load. |
 | `session.save` | `{file?}` | `{file}` | Without `file`, saves to the current file; `invalid_params` if there is none. |
 | `session.clear` | — | `{}` | Like *File → New Session*, without asking. |
@@ -573,6 +582,7 @@ types.
 | `session.cleanup_layout` | `{tab?, columns?}` | `{}` | *Cleanup layout* of the tab (default current); `columns` absent = automatic. |
 | `session.wait_for_data` | — | `{}` | Runs a forced update cycle now (even when paused) and answers when it is done: data sources re-read, vectors read, dependents updated. Like any request it occupies the GUI thread while it runs. |
 | `session.quit` | — | `{}` | Answered, then `session.closing` sent to every client, then kst exits without asking to save. |
+| `session.export` | `{file?, format?, tabs?, item?, size?}` | `{files}` or `{data}`, and `format` | Section 5.12 *(since 0.2)*. |
 
 Session properties (`session.get`/`set`, also listed in `describe` under the
 pseudo-type `session`):
@@ -585,7 +595,44 @@ pseudo-type `session`):
 | `update_period_ms` | int | rw |
 | `window_state` | enum `normal`, `minimized`, `maximized`, `hidden` | rw (ignored when headless) |
 
-Export (`session.export`, to file and to bytes) is phase 2.
+### 5.12 `session.export` *(since 0.2)*
+
+Renders tabs to a graphics file on kst's machine, or returns the file's
+bytes to the client. Nothing is ever sent to a printer.
+
+```json
+{"method": "session.export",
+ "params": {"file": "/tmp/report.pdf", "tabs": [0, 1, 2], "size": [1600, 1200]}}
+```
+→ `{"files": ["/tmp/report.pdf"], "format": "pdf"}`
+
+```json
+{"method": "session.export", "params": {"format": "png", "tabs": [2]}}
+```
+→ `{"format": "png", "data": [{"$blob": 0, "dtype": "u1", "shape": [48213]}]}` + one blob
+
+| param | type | default | meaning |
+|---|---|---|---|
+| `file` | path | — | Where to write. Absent → the bytes are returned as blobs. |
+| `format` | string | from `file`'s suffix; `png` without `file` | `png`, `jpg`, `bmp`, `ppm`, `tiff`, ... (Qt image writers present: listed in `session.info` as `export_formats`), `svg`, `pdf`. Anything else → `invalid_params`. |
+| `tabs` | list<int> | `[current tab]` | Tabs to export, in this order. |
+| `item` | handle (view item) | — | Export only this item (e.g. one plot): the image is the item's rectangle on its tab, at `size` or its on-screen size. Excludes `tabs`. |
+| `size` | size | the tab's (or item's) current on-screen size | Width and height: pixels for raster formats, points (1/72 in) for `pdf` and `svg`. Either may be `0`, meaning "keep the tab's aspect ratio". |
+
+- **Several tabs:** `pdf` writes one file with one page per tab. Other
+  formats write one file per tab, named `<base>_<tab name>.<ext>` like
+  *File → Export as Image(s)*; `files` lists them in `tabs` order. Without
+  `file`, `data` holds one blob per page or file (one for `pdf`).
+- **Data:** the export draws what kst shows now. Data still loading is not
+  waited for: call `session.wait_for_data` first.
+- **Headless:** works the same; the on-screen size of a headless tab is
+  that of kst's (invisible) window, so batch scripts should give `size`.
+- **Errors:** an unknown format, a bad tab index or a zero `size` →
+  `invalid_params`; a file that cannot be written (directory missing, no
+  permission, disk full), or a format kst was built without (`svg`, `pdf`)
+  → `operation_failed` with `detail`.
+- `session.export` is a read for the execution gate (section 6.3): it changes
+  nothing in the session.
 
 ---
 
@@ -638,8 +685,8 @@ the dialog was opened. (Making the dialogs' modality consistent is left for
 later.)
 
 Reads are `hello`, `describe`, `object.get`, `object.list`, `session.info`,
-`session.get`, `session.tabs`, and `object.call` on methods with
-`writes: false`. Everything else writes. A batch writes if any of its
+`session.get`, `session.tabs`, `session.export`, and `object.call` on
+methods with `writes: false`. Everything else writes. A batch writes if any of its
 requests does.
 
 A waiting request has not started: `ping` reports why (`gui.blocked`), and
@@ -680,6 +727,24 @@ they behave the same:
 - Protocol errors map by `data.name` to one exception type / enum variant per
   code, all deriving from a common `KstError`.
 
+### 7.1 kst too old to script *(since 0.2)*
+
+kst 3.2.1 and earlier have no scripting interface of this kind (the first
+kst with it is 3.3.0). Clients decide compatibility **only from `hello`**
+whenever kst answers it (`version_mismatch` names both sides). When kst
+never answers, the client finds out why:
+
+- `start()`: if no socket accepts a connection before the deadline, or the
+  kst process exits first, the client runs `<kst> --version` (supported by
+  every kst for 10+ years, prints e.g. `Kst 3.2.1`). If that names a version
+  older than 3.3.0 the error is `KstTooOld` (a kind of `StartupFailed`):
+  "kst 3.2.1 at /usr/bin/kst has no scripting interface; pykst needs kst
+  3.3.0 or newer". Otherwise it is `StartupFailed` with kst's stderr, as in
+  phase 1. `--version` gets a 10 s limit of its own.
+- `connect()` with nothing to connect to: `NotRunning`, whose message adds
+  that windows of kst older than 3.3.0 cannot be scripted (it cannot know
+  whether one is open).
+
 ---
 
 ## 8. Phase-1 object types
@@ -712,22 +777,133 @@ review the naming. All have the `object` properties (`handle`, `type`,
 
 Data sources open with their plugin's default configuration (as from the
 command line without `--ascii...` options); typed per-plugin options, listed
-in `describe`, come in a later phase. Images, editable vectors/matrices,
-vector values and export are phase 2;
-plugins phase 1b; labels, legends, boxes, lines, arrows, pictures after that.
+in `describe`, come in a later phase.
+Plugins are phase 1b; labels, legends, boxes, lines, arrows, pictures come
+after that.
+
+### 8.1 Phase-2 additions *(since 0.2)*
+
+| type | inherits | creatable | main properties | methods |
+|---|---|---|---|---|
+| `vector` | object | abstract | adds `values` (ro, bulk, `array` ndim 1, f8) | — |
+| `editable_vector` | vector | yes | `values` (rw, bulk, required) | — |
+| `matrix` | object | abstract | adds `values` (ro, bulk, `array` ndim 2, f8), `x_min`, `y_min`, `x_step`, `y_step` (ro) | — |
+| `editable_matrix` | matrix | yes | `values` (rw, bulk, required), `x_min`, `y_min` (rw, default 0), `x_step`, `y_step` (rw, default 1) | — |
+| `image` | relation | yes | `matrix` (handle, required), `has_color_map` (default true), `palette` (enum, below), `z_range` (range), `z_auto` (bool, default true), `has_contours` (default false), `num_contours` (default 10), `contour_color`, `contour_width` (int; `-1` = variable) | `z_range_spike_insensitive {fraction = 0.005}` |
+
+**Vector `values`:** shape `[length]`. Reading a data vector gives what kst
+plots (after skip/average). Floats that are NaN mark missing samples.
+
+**Matrix `values` and layout:** shape `[height, width]`, C order, so
+`values[j][i]` is the pixel at x index `i`, y index `j`, whose centre is at
+`x = x_min + (i + 0.5) * x_step`, `y = y_min + (j + 0.5) * y_step`.
+Row `0` is at `y_min`, i.e. at the **bottom** of a plot with the usual y
+axis. (NumPy users: this is `imshow(..., origin="lower")`; an image whose
+row 0 is its top row is shown upright after `values[::-1]`.)
+
+**Replacing data in place** (`object.set` of `values`, also `x_min`, ...):
+the object keeps its handle; curves and images that use it, and everything
+derived from it, follow at the next update. The length or size may change.
+Plot ranges are not touched: an axis whose zoom mode is `fixed` stays where
+the user or script put it (use case i).
+
+`values` is required at creation for both editable types, and must have
+at least one element (kst has no empty vectors or matrices).
+
+**Image palettes** (`palette` enum; kst's names in brackets): `grayscale`
+(Kst Grayscale; the default), `red_temperature`, `spectrum`, `eos_a`,
+`eos_b`, `kst_colors`, `spectrum_cyclical`, `hot_cold`.
+
+**Image `z_range` / `z_auto`:** as for a plot axis, `z_range` is applied
+before `z_auto`, and setting `z_range` turns `z_auto` off. With `z_auto` the
+colour scale follows the data's min and max at every update. The method
+`z_range_spike_insensitive` sets `z_range` once, ignoring the given
+fraction of outliers at each end (the dialog's *Smart* button).
+
+Images are added to plots with `plot.add`, like curves.
 
 ---
 
-## 9. Binary attachments *(phase 2, reserved)*
+## 9. Binary attachments *(since 0.2)*
 
-Sketch only, to show that phase 1's framing leaves room:
+Bulk numeric data travels as raw bytes in the frame's blob area (section 2),
+not as JSON numbers: no temp files, no float formatting, and NaN/inf survive.
 
-- The blob area is a sequence of blobs, each `nbytes:u64le` followed by the
-  bytes and zero padding to a multiple of 8.
-- JSON refers to blob *i* with
-  `{"$blob": i, "dtype": "f8", "shape": [1000]}`; dtypes are numpy-style
-  codes (`f8`, `f4`, `i8`, `i4`, `i2`, `u1`, `u2`, ...) and always
-  little-endian, C order.
+### 9.1 Blob area
+
+```
+blobs = blob*
+blob  = nbytes:u64le  bytes[nbytes]  zero padding to a multiple of 8
+```
+
+- Blobs are numbered from `0` in the order they appear. A frame carries at
+  most `limits.max_blobs` blobs (65536); the whole frame stays within
+  `max_frame_length`.
+- The padding keeps every blob 8-byte aligned relative to the start of the
+  blob area, so a reader can view a blob in place.
+- A blob area that does not parse (an `nbytes` running past the end, a
+  non-zero padding byte, trailing bytes) is a **framing error**.
+
+### 9.2 Blob references
+
+In the JSON, wherever a value of kind `array` is expected:
+
+```json
+{"$blob": 0, "dtype": "f8", "shape": [480, 640]}
+```
+
+- `$blob`: the blob's index in this frame.
+- `dtype`: element type, NumPy-style, always **little-endian**:
+
+  | dtype | element |
+  |---|---|
+  | `f8`, `f4` | IEEE 754 double, single |
+  | `i8`, `i4`, `i2`, `i1` | signed integers |
+  | `u8`, `u4`, `u2`, `u1` | unsigned integers |
+
+- `shape`: the dimensions, outermost first; data is in **C order**
+  (row-major: the last index varies fastest). A 1-d value has shape `[n]`.
+  `nbytes` must equal the element size times the product of `shape`.
+- A blob is referred to **exactly once** per frame. In a batch, blob indices
+  count across the whole frame, so each request of the batch refers to its
+  own blobs.
+
+Requests that break these rules (unknown dtype, wrong `nbytes`, a reference
+to a missing blob, a blob referred to twice or never, a shape with the wrong
+number of dimensions for the property) are answered with `invalid_params`
+(`data.param` names the property); the connection stays open.
+
+### 9.3 Arrays sent to kst
+
+- kst converts any dtype to its own doubles on arrival (so `u2` pixels from a
+  camera are sent as they are). Integers beyond 2^53 lose precision.
+- **Plain JSON is accepted too**, for clients that cannot build blobs or for
+  a handful of numbers: a 1-d value as an array of numbers, a 2-d value as
+  an array of equal-length arrays (outer index first, as for `shape`).
+  Non-finite values use the strings of section 4 (`"nan"`, ...).
+
+### 9.4 Arrays sent by kst
+
+- kst always sends `array` values as blobs, never as JSON numbers.
+- Vector and matrix values are sent as `f8`; exported files as `u1` with
+  shape `[nbytes]`.
+- A response that would exceed `max_frame_length` fails with
+  `operation_failed`, "too large for one frame"; nothing is sent in part.
+  (Range-limited reads come with phase 3's live data.)
+- Events never carry blobs in protocol 0.2.
+
+### 9.5 Example
+
+Create an editable vector from 1000 doubles:
+
+```
+length      = 4 + json_length + 8 + 8000
+json_length = len(json)
+json        = {"jsonrpc": "2.0", "id": 5, "method": "object.create",
+               "params": {"type": "editable_vector",
+                          "props": {"values": {"$blob": 0, "dtype": "f8", "shape": [1000]}}}}
+blobs       = 8000:u64le  <8000 bytes>
+```
 
 ---
 
