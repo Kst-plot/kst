@@ -310,6 +310,20 @@ not yet reserved.
   a major, clients feature-detect via `describe`. Users will routinely mix a
   newer client with an older distro kst and vice versa. pykst starts at 3.0,
   kstrs at 0.1.
+- **Packaging deferred (decided 2026-12-10).** The PyPI, crates.io and
+  `python3-pykst` deb work above is not part of phase 2; it comes in a later
+  phase. Suggested when it is done: the deb pins kst to the same version while
+  the protocol is 0.x, `>=` from 1.0.
+
+**Old-kst detection (decided 2026-12-10, phase 2).** kst 3.2.1, the current
+release, has no IPC; the first kst with IPC will be released as 3.3.0, along
+with pykst. Clients rely only on the protocol version whenever kst reports one
+(`hello`). When it does not (no socket appears after `start()`, or the process
+exits early), the client runs `<kst> --version`, which every kst of the last
+10+ years supports, and turns the answer into a useful error, e.g. "kst 3.2.1
+at /usr/bin/kst has no scripting interface; pykst needs kst 3.3.0 or newer".
+A `connect()` that finds no session mentions that older kst windows can't be
+scripted. Same in pykst and kstrs.
 
 ### Python (pykst replacement)
 - Python 3, pure stdlib transport (`socket` AF_UNIX), numpy for arrays,
@@ -727,7 +741,7 @@ Principles:
 | **0** | `devel-docs/demodal_plan.md`: non-interactive mode, unprompted dialogs removed, easy nested loops removed | headless / CLI export safe |
 | **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots |
 | **1b Plugins** | generic plugins (inputs/outputs/params via `describe`). A separate sub-phase so phase 1 can be tested internally first | — |
-| **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05) | **i** image viewer, **iv** headless export |
+| **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export |
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation |
 | **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully |
