@@ -43,3 +43,11 @@ kst_add_test(testnonblockingdialogs
   DEFINITIONS KST_SRC_DIR=${PROJECT_SOURCE_DIR}
   LABELS integration
   TIMEOUT 60)
+
+# The IPC server over its socket: handshake, framing, objects, batches, session calls, the
+# execution gate, and the kst binary started --headless --ipc-socket (devel-docs/ipc_protocol.md)
+kst_add_test(testipcserver
+  SOURCES testipcserver.cpp
+  LIBS Kst6App
+  LABELS integration
+  TIMEOUT 120)

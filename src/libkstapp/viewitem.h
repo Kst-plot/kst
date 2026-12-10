@@ -38,7 +38,6 @@ class ObjectStore;
 class ViewGridLayout;
 class ViewItem;
 class ViewItemDialog;
-class ScriptInterface;
 
 typedef QList<ViewItem *> ViewItemList;
 
@@ -260,9 +259,7 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
     void storePen(const QPen &pen) {_storedPen = pen; setPen(pen);}
     QPen storedPen() const { return _storedPen;}
 
-    virtual ScriptInterface *createScriptInterface();
 
-    ScriptInterface *scriptInterface();
 
     virtual bool updateViewItemParent(bool force_toplevel = false);
 
@@ -420,7 +417,6 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
 
     ViewItemDialog *_editDialog;
     QPen _storedPen;
-    ScriptInterface *_interface;
     double _dpi;
 };
 

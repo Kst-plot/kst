@@ -1,0 +1,474 @@
+"""The hand-written core: :class:`Client`, :class:`KstObject`, batches, value conversion.
+
+The typed classes (``DataVector``, ``Plot``, ...) and the ``Client`` factory
+methods (``k.data_vector(...)``) are generated from kst's ``describe`` into
+``_generated.py``; they are thin layers over :meth:`KstObject.get`,
+:meth:`KstObject.set`, :meth:`KstObject.call` and :meth:`Client.create`.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from collections import namedtuple
+from typing import Any, Callable, Dict, List, Optional, Type
+
+from . import errors
+from ._transport import Connection, decode_float, encode_float
+
+#: Default for optional keyword arguments of generated methods: "not given".
+UNSET: Any = type("Unset", (), {"__repr__": lambda self: "UNSET", "__bool__": lambda self: False})()
+
+Tab = namedtuple("Tab", "index name")
+
+
+def _version() -> str:
+    from . import __version__
+    return __version__
+
+
+class KstObject:
+    """An object in a kst session, named by its handle (its short name, e.g. ``"V3"``).
+
+    Properties are read from and written to kst on each access; nothing is
+    cached here. Subclasses for each kst type are generated from ``describe``.
+    """
+
+    _type: str = "object"
+    _schema: Dict[str, Any] = {}   # property name -> type descriptor (filled in by _generated)
+
+    def __init__(self, client: "Client", handle: Optional[str], ref: Any = None):
+        self._client = client
+        self._handle = handle
+        self._ref = ref   # id of the batch request that creates it, until the batch is sent
+
+    @property
+    def handle(self) -> str:
+        """The object's handle (short name), e.g. ``"V3"``."""
+        if self._handle is None:
+            raise errors.PykstError("this object is created by a batch that has not been sent yet")
+        return self._handle
+
+    @property
+    def client(self) -> "Client":
+        return self._client
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} {self._handle or '(pending)'}>"
+
+    def __eq__(self, other: Any) -> bool:
+        return (isinstance(other, KstObject) and other._client is self._client
+                and self._handle is not None and other._handle == self._handle)
+
+    def __hash__(self) -> int:
+        return hash((id(self._client), self._handle))
+
+    # generic access ------------------------------------------------------
+
+    def get(self, *names: str) -> Dict[str, Any]:
+        """Reads properties (all readable ones if none are named) in one request."""
+        params: Dict[str, Any] = {"handle": self.handle}
+        if names:
+            params["props"] = list(names)
+        result = self._client._read("object.get", params)
+        return {k: self._client._decode(self._descriptor(k), v, k) for k, v in result["props"].items()}
+
+    def set(self, **props: Any) -> None:
+        """Sets properties in one request. All are checked before any is changed."""
+        self._client._write("object.set", {"handle": self._ref_or_handle(),
+                                           "props": self._client._encode_props(type(self), props)})
+
+    def call(self, method: str, **args: Any) -> Any:
+        """Calls one of the object's methods (see ``describe``)."""
+        return self._call_method(method, args)
+
+    def _call_method(self, method: str, args: Dict[str, Any]) -> Any:
+        result = self._client._write("object.call", {"handle": self._ref_or_handle(), "method": method,
+                                                     "args": self._client._encode_props(None, args)})
+        if isinstance(result, dict) and "value" in result:
+            return self._client._decode(None, result["value"], method)
+        return None
+
+    def delete(self, cascade: bool = False) -> List[str]:
+        """Deletes the object; with ``cascade``, also everything that uses it.
+        Returns the handles deleted."""
+        result = self._client._write("object.delete", {"handle": self.handle, "cascade": cascade})
+        deleted = list(result["deleted"]) if isinstance(result, dict) else []
+        for h in deleted:
+            self._client._types.pop(h, None)
+        return deleted
+
+    # used by the generated properties -------------------------------------
+
+    def _get(self, name: str) -> Any:
+        return self.get(name)[name]
+
+    def _set(self, name: str, value: Any) -> None:
+        self.set(**{name: value})
+
+    @classmethod
+    def _descriptor(cls, name: str) -> Optional[dict]:
+        for klass in cls.__mro__:
+            schema = klass.__dict__.get("_schema")
+            if schema and name in schema:
+                return schema[name]
+        return None
+
+    def _ref_or_handle(self) -> Any:
+        return {"$ref": self._ref} if self._handle is None else self._handle
+
+
+class _Pending:
+    """The result of a request made inside a batch; filled in when the batch is sent."""
+
+    def __init__(self, rid: int):
+        self.id = rid
+        self.done = False
+        self.result: Any = None
+        self.error: Optional[errors.KstError] = None
+
+
+class Batch:
+    """Collects write requests and sends them as one batch (see :meth:`Client.batch`)."""
+
+    def __init__(self, client: "Client"):
+        self._client = client
+        self.messages: List[dict] = []
+        self.pending: List[_Pending] = []
+        self.created: Dict[int, KstObject] = {}
+        self.errors: List[errors.KstError] = []
+
+    def add(self, method: str, params: dict) -> _Pending:
+        rid = self._client._conn.new_id()
+        self.messages.append({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        p = _Pending(rid)
+        self.pending.append(p)
+        return p
+
+    def send(self) -> None:
+        if not self.messages:
+            return
+        responses = self._client._conn.batch(self.messages)
+        for p, response in zip(self.pending, responses):
+            p.done = True
+            if "error" in response:
+                p.error = errors.error_from_response(response["error"])
+                self.errors.append(p.error)
+            else:
+                p.result = response.get("result")
+                obj = self.created.get(p.id)
+                if obj is not None and isinstance(p.result, dict):
+                    obj._handle = p.result.get("handle")
+                    obj._ref = None
+                    self._client._types[obj._handle] = p.result.get("type", obj._type)
+
+
+class Client:
+    """A connection to one kst session. Use :func:`pykst.connect` or :func:`pykst.start`."""
+
+    # filled in by _generated: kst type name -> class
+    _classes: Dict[str, Type[KstObject]] = {}
+
+    def __init__(self, connection: Connection, process: Any = None):
+        self._conn = connection
+        self._process = process
+        self._types: Dict[str, str] = {}   # handle -> kst type, as far as known
+        self._local = threading.local()
+        self._describe: Optional[dict] = None
+
+    # connection ---------------------------------------------------------------
+
+    @property
+    def hello(self) -> dict:
+        """What kst said in the handshake: versions, instance, session."""
+        return self._conn.hello
+
+    @property
+    def protocol_version(self) -> str:
+        return self._conn.protocol_version
+
+    @property
+    def kst_version(self) -> str:
+        return self._conn.hello.get("kst_version", "")
+
+    @property
+    def socket(self) -> str:
+        return self._conn.path
+
+    def close(self) -> None:
+        """Closes the connection. A kst started by :func:`pykst.start` then exits, unless it was
+        started with ``keep=True``."""
+        self._conn.close()
+        if self._process is not None:
+            self._process.finish()
+            self._process = None
+
+    def __enter__(self) -> "Client":
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+    def add_event_handler(self, handler: Callable[[str, dict], None]) -> None:
+        """Calls ``handler(method, params)`` for each event kst sends (in a background thread)."""
+        self._conn.add_event_handler(handler)
+
+    def request(self, method: str, params: Optional[dict] = None, timeout: Optional[float] = None) -> Any:
+        """Sends any request as is and returns its result (the escape hatch)."""
+        return self._conn.request(method, params, timeout)
+
+    # batches ------------------------------------------------------------------
+
+    def batch(self) -> "_BatchContext":
+        """Sends the writes made inside ``with k.batch():`` as one batch.
+
+        They run together on kst's GUI thread, in one round trip. Objects created
+        in the batch can be used in later requests of the same batch; their
+        handles are known once the block ends. Reading properties inside a
+        batch is an error. If any request fails, the first error is raised
+        when the block ends (the requests before it have run; ``errors``
+        on the exception lists all of them).
+        """
+        return _BatchContext(self)
+
+    @property
+    def _batch(self) -> Optional[Batch]:
+        return getattr(self._local, "batch", None)
+
+    def _read(self, method: str, params: dict) -> Any:
+        if self._batch is not None:
+            raise errors.PykstError(f"{method}: cannot read inside a batch")
+        return self._conn.request(method, params)
+
+    def _write(self, method: str, params: dict) -> Any:
+        if self._batch is not None:
+            return self._batch.add(method, params)
+        return self._conn.request(method, params)
+
+    # objects ------------------------------------------------------------------
+
+    def describe(self, types: Optional[List[str]] = None) -> dict:
+        """kst's type registry and method list (``describe``)."""
+        if types:
+            return self._read("describe", {"types": list(types)})
+        if self._describe is None:
+            self._describe = self._read("describe", {})
+        return self._describe
+
+    def create(self, type: str, **props: Any) -> KstObject:
+        """Creates an object of a kst type; ``props`` as in ``describe``."""
+        cls = self._class(type)
+        params = {"type": type, "props": self._encode_props(cls, props)}
+        batch = self._batch
+        if batch is not None:
+            pending = batch.add("object.create", params)
+            obj = cls(self, None, ref=pending.id)
+            batch.created[pending.id] = obj
+            return obj
+        result = self._conn.request("object.create", params)
+        self._types[result["handle"]] = result["type"]
+        obj = self._class(result["type"])(self, result["handle"])
+        return obj
+
+    def __getitem__(self, handle: str) -> KstObject:
+        """The object with this handle, e.g. ``k["V3"]``."""
+        return self._wrap(handle)
+
+    def objects(self, type: Optional[str] = None, name: Optional[str] = None,
+                tab: Optional[int] = None) -> List[KstObject]:
+        """Objects of a type (and its subtypes), with a descriptive name, or on a tab."""
+        params: Dict[str, Any] = {}
+        if type is not None:
+            params["type"] = type
+        if name is not None:
+            params["name"] = name
+        if tab is not None:
+            params["tab"] = tab
+        found = []
+        for o in self._read("object.list", params)["objects"]:
+            self._types[o["handle"]] = o["type"]
+            found.append(self._class(o["type"])(self, o["handle"]))
+        return found
+
+    def _class(self, type_name: str) -> Type[KstObject]:
+        cls = self._classes.get(type_name)
+        if cls is not None:
+            return cls
+        # A type newer than this pykst: use the nearest ancestor it knows.
+        types = self.describe().get("types", {}) if self._batch is None else {}
+        parent = types.get(type_name, {}).get("inherits")
+        while parent:
+            if parent in self._classes:
+                return self._classes[parent]
+            parent = types.get(parent, {}).get("inherits")
+        return KstObject
+
+    def _wrap(self, handle: Optional[str]) -> Optional[KstObject]:
+        if handle is None:
+            return None
+        type_name = self._types.get(handle)
+        if type_name is None:
+            type_name = self._read("object.get", {"handle": handle, "props": ["type"]})["type"]
+            self._types[handle] = type_name
+        return self._class(type_name)(self, handle)
+
+    def _forget_handles(self) -> None:
+        self._types.clear()
+
+    # values -------------------------------------------------------------------
+
+    def _encode_props(self, cls: Optional[Type[KstObject]], props: Dict[str, Any]) -> dict:
+        out = {}
+        for name, value in props.items():
+            if value is UNSET:
+                continue
+            desc = None
+            if cls is not None:
+                desc = cls._descriptor(name)
+            out[name] = self._encode(desc, value)
+        return out
+
+    def _encode(self, desc: Optional[dict], value: Any) -> Any:
+        kind = (desc or {}).get("kind")
+        if isinstance(value, KstObject):
+            if value._client is not self:
+                raise errors.PykstError(f"{value!r} belongs to another kst session")
+            return value._ref_or_handle()
+        if value is None:
+            return None
+        if kind == "path" or isinstance(value, os.PathLike):
+            # Relative to this script, not to kst's working directory.
+            return os.path.abspath(os.fspath(value))
+        if isinstance(value, bool) or isinstance(value, str):
+            return value
+        if isinstance(value, float):
+            return encode_float(value)
+        if isinstance(value, dict):
+            return {k: self._encode(None, v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            items = (desc or {}).get("items")
+            return [self._encode(items, v) for v in value]
+        if hasattr(value, "item") and not hasattr(value, "__len__"):   # numpy scalar
+            return self._encode(desc, value.item())
+        return value
+
+    def _decode(self, desc: Optional[dict], value: Any, name: str = "") -> Any:
+        kind = (desc or {}).get("kind")
+        if value is None:
+            return None
+        if kind == "float":
+            return decode_float(value)
+        if kind == "handle":
+            return self._wrap(value)
+        if kind in ("range", "point", "size"):
+            return tuple(decode_float(v) for v in value)
+        if kind == "list":
+            return [self._decode(desc.get("items"), v) for v in value]
+        if kind == "object" and name == "outputs":
+            return {k: self._wrap(v) for k, v in value.items()}
+        return value
+
+    # session ------------------------------------------------------------------
+
+    def session_info(self) -> dict:
+        """Facts about the session: name, pid, file, cwd, times, clients, ..."""
+        return self._read("session.info", {})
+
+    def open(self, file: "str | os.PathLike") -> None:
+        """Replaces the session with a .kst file (without asking to save the current one)."""
+        self._forget_handles()
+        self._write("session.open", {"file": os.path.abspath(os.fspath(file))})
+        self._forget_handles()
+
+    def save(self, file: "str | os.PathLike | None" = None) -> str:
+        """Saves the session (to its current file if none is given); returns the file."""
+        params = {} if file is None else {"file": os.path.abspath(os.fspath(file))}
+        result = self._write("session.save", params)
+        return result["file"] if isinstance(result, dict) else ""
+
+    def clear(self) -> None:
+        """Clears the session, like File > New Session, without asking."""
+        self._write("session.clear", {})
+        self._forget_handles()
+
+    def tabs(self) -> List[Tab]:
+        """The tabs, as ``Tab(index, name)`` in order."""
+        return [Tab(t["index"], t["name"]) for t in self._read("session.tabs", {})["tabs"]]
+
+    def add_tab(self, name: Optional[str] = None) -> int:
+        """Adds a tab, which becomes the current tab; returns its index."""
+        result = self._write("session.add_tab", {} if name is None else {"name": name})
+        return result["index"] if isinstance(result, dict) else -1
+
+    def remove_tab(self, index: int) -> None:
+        """Removes a tab and deletes the plots and other items on it. Removing the last tab
+        leaves one empty tab."""
+        self._write("session.remove_tab", {"index": index})
+
+    def rename_tab(self, index: int, name: str) -> None:
+        """Renames a tab."""
+        self._write("session.rename_tab", {"index": index, "name": name})
+
+    def cleanup_layout(self, tab: Optional[int] = None, columns: Optional[int] = None) -> None:
+        """Arranges the plots of a tab (default: the current tab) in a grid, like
+        *Cleanup layout* in kst; ``columns`` sets the number of columns (default: automatic)."""
+        params: Dict[str, Any] = {}
+        if tab is not None:
+            params["tab"] = tab
+        if columns is not None:
+            params["columns"] = columns
+        self._write("session.cleanup_layout", params)
+
+    def wait_for_data(self) -> None:
+        """Runs an update cycle now and returns when data sources have been read."""
+        self._write("session.wait_for_data", {})
+
+    def quit(self) -> None:
+        """Quits kst without asking to save."""
+        try:
+            self._write("session.quit", {})
+        except errors.ConnectionClosed:
+            pass
+
+    def _session_get(self, name: str) -> Any:
+        return self._read("session.get", {"props": [name]})["props"][name]
+
+    def _session_set(self, name: str, value: Any) -> None:
+        self._write("session.set", {"props": {name: value}})
+
+    session_name = property(lambda self: self._session_get("name"),
+                            lambda self, v: self._session_set("name", v), doc="The session's name.")
+    current_tab = property(lambda self: self._session_get("current_tab"),
+                           lambda self, v: self._session_set("current_tab", v), doc="Index of the current tab.")
+    paused = property(lambda self: self._session_get("paused"),
+                      lambda self, v: self._session_set("paused", v), doc="Data source updates paused.")
+    update_period_ms = property(lambda self: self._session_get("update_period_ms"),
+                                lambda self, v: self._session_set("update_period_ms", v),
+                                doc="Minimum time between update cycles.")
+    window_state = property(lambda self: self._session_get("window_state"),
+                            lambda self, v: self._session_set("window_state", v),
+                            doc='"normal", "minimized", "maximized" or "hidden".')
+
+
+class _BatchContext:
+    def __init__(self, client: Client):
+        self._client = client
+        self.batch: Optional[Batch] = None
+
+    def __enter__(self) -> Batch:
+        if self._client._batch is not None:
+            raise errors.PykstError("batches do not nest")
+        self.batch = Batch(self._client)
+        self._client._local.batch = self.batch
+        return self.batch
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self._client._local.batch = None
+        if exc_type is not None:
+            return   # nothing is sent
+        self.batch.send()
+        if self.batch.errors:
+            first = self.batch.errors[0]
+            first.errors = list(self.batch.errors)
+            raise first
+

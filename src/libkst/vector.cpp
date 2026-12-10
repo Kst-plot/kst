@@ -33,7 +33,6 @@
 #include "debug.h"
 #include "objectstore.h"
 #include "updatemanager.h"
-#include "vectorscriptinterface.h"
 
 using namespace std;
 
@@ -101,11 +100,6 @@ Vector::~Vector() {
     free(_v_raw);
     _v_raw = 0;
   }
-}
-
-
-ScriptInterface* Vector::createScriptInterface() {
-  return new VectorSI(this);
 }
 
 
@@ -872,71 +866,6 @@ void Vector::setLabelInfo(const LabelInfo &label_info) {
 
 void Vector::setTitleInfo(const LabelInfo &label_info) {
   _titleInfo = label_info;
-}
-
-QByteArray Vector::scriptInterface(QList<QByteArray> &c) {
-    Q_ASSERT(c.size());
-    if(c[0]=="length") {
-        return QByteArray::number(_size);
-    } else if(c[0]=="interpolate") {
-        if(c.size()!=3) {
-            return "interpolate takes 2 args";
-        }
-        return QByteArray::number(interpolate(c[1].toInt(),c[2].toInt()));
-    } else if(c[0]=="interpolateNoHoles") {
-        if(c.size()!=3) {
-            return "interpolateNoHoles takes 2 args";
-        }
-        return QByteArray::number(interpolateNoHoles(c[1].toInt(),c[2].toInt()));
-    } else if(c[0]=="value") {
-        if(c.size()!=2) {
-            return "value takes 1 arg";
-        }
-        readLock();
-        QByteArray ret = QByteArray::number(value(c[1].toDouble()));
-        unlock();
-        return ret;
-    } else if(c[0]=="min") {
-        return QByteArray::number(min());
-    } else if(c[0]=="max") {
-        return QByteArray::number(max());
-    } else if(c[0]=="ns_max") {
-        return QByteArray::number(ns_max(2));
-    } else if(c[0]=="ns_min") {
-        return QByteArray::number(ns_min(2));
-    } else if(c[0]=="mean") {
-        return QByteArray::number(mean());
-    } else if(c[0]=="minPos") {
-        return QByteArray::number(minPos());
-    } else if(c[0]=="numNew") {
-        return QByteArray::number(numNew());
-    } else if(c[0]=="numShift") {
-        return QByteArray::number(numShift());
-    } else if(c[0]=="isRising") {
-        return isRising()?"true":"false";
-    } else if(c[0]=="newSync") {
-        newSync();
-        return "Ok";
-    } else if(c[0]=="resize") {
-        if(c.size()!=3) {
-            return "takes 2 args";
-        }
-        return resize(c[1].toInt(),c[2].toInt())?"true":"false";
-    } else if(c[0]=="setNewAndShift") {
-        if(c.size()!=3) {
-            return "takes 2 args";
-        }
-        setNewAndShift(c[0].toInt(),c[1].toInt());
-        return "Ok";
-    } else if(c[0]=="zero") {
-        zero();
-        return "Ok";
-    } else if(c[0]=="blank") {
-        blank();
-        return "Ok";
-    }
-
-    return "No such command...";
 }
 
 QByteArray Vector::getBinaryArray() const {

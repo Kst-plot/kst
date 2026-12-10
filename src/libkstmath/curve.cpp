@@ -33,7 +33,6 @@
 #include "datavector.h"
 // #include "ksttimers.h"
 #include "objectstore.h"
-#include "relationscriptinterface.h"
 
 // #include <time.h>
 // #include <iostream>
@@ -103,16 +102,11 @@ void Curve::_initializeShortName() {
 Curve::~Curve() {
 }
 
-ScriptInterface* Curve::createScriptInterface() {
-  return new CurveSI(this);
-}
-
-
 void Curve::internalUpdate() {
   Q_ASSERT(myLockStatus() == KstRWLock::WRITELOCKED);
 
-  VectorPtr cxV = *_inputVectors.find(XVECTOR);
-  VectorPtr cyV = *_inputVectors.find(YVECTOR);
+  VectorPtr cxV = _inputVectors.value(XVECTOR);
+  VectorPtr cyV = _inputVectors.value(YVECTOR);
   if (!cxV || !cyV) {
     return;
   }
@@ -425,32 +419,32 @@ int Curve::samplesPerFrame() const {
 
 
 VectorPtr Curve::xVector() const {
-  return *_inputVectors.find(XVECTOR);
+  return _inputVectors.value(XVECTOR);
 }
 
 
 VectorPtr Curve::yVector() const {
-  return *_inputVectors.find(YVECTOR);
+  return _inputVectors.value(YVECTOR);
 }
 
 
 VectorPtr Curve::xErrorVector() const {
-  return *_inputVectors.find(EXVECTOR);
+  return _inputVectors.value(EXVECTOR);
 }
 
 
 VectorPtr Curve::yErrorVector() const {
-  return *_inputVectors.find(EYVECTOR);
+  return _inputVectors.value(EYVECTOR);
 }
 
 
 VectorPtr Curve::xMinusErrorVector() const {
-  return *_inputVectors.find(EXMINUSVECTOR);
+  return _inputVectors.value(EXMINUSVECTOR);
 }
 
 
 VectorPtr Curve::yMinusErrorVector() const {
-  return *_inputVectors.find(EYMINUSVECTOR);
+  return _inputVectors.value(EYMINUSVECTOR);
 }
 
 
@@ -507,8 +501,8 @@ inline int indexNearX(double x, VectorPtr& xv, int NS) {
 /** getIndexNearXY: return index of point within (or closest too)
     x +- dx which is closest to y **/
 int Curve::getIndexNearXY(double x, double dx_per_pix, double y) const {
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
-  VectorPtr yv = *_inputVectors.find(YVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
+  VectorPtr yv = _inputVectors.value(YVECTOR);
   if (!xv || !yv) {
     return 0; // anything better we can do?
   }
@@ -774,8 +768,8 @@ void Curve::updatePaintObjects(const CurveRenderContext& context) {
   _filledRects.clear();
   _rects.clear();
 
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
-  VectorPtr yv = *_inputVectors.find(YVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
+  VectorPtr yv = _inputVectors.value(YVECTOR);
   if (!xv || !yv) {
     return;
   }
@@ -1165,10 +1159,10 @@ qDebug() << "y not in bounds"
     b_1 = benchtmp.elapsed();
 #endif
 
-    VectorPtr exv = _inputVectors.contains(EXVECTOR) ? *_inputVectors.find(EXVECTOR) : 0;
-    VectorPtr eyv = _inputVectors.contains(EYVECTOR) ? *_inputVectors.find(EYVECTOR) : 0;
-    VectorPtr exmv = _inputVectors.contains(EXMINUSVECTOR) ? *_inputVectors.find(EXMINUSVECTOR) : 0;
-    VectorPtr eymv = _inputVectors.contains(EYMINUSVECTOR) ? *_inputVectors.find(EYMINUSVECTOR) : 0;
+    VectorPtr exv = _inputVectors.value(EXVECTOR);
+    VectorPtr eyv = _inputVectors.value(EYVECTOR);
+    VectorPtr exmv = _inputVectors.value(EXMINUSVECTOR);
+    VectorPtr eymv = _inputVectors.value(EYMINUSVECTOR);
     // draw the bargraph bars, if any...
     if (hasBars()) {
       bool visible = true;
@@ -1523,8 +1517,8 @@ void Curve::yRange(double xFrom, double xTo, double* yMin, double* yMax) {
     return;
   }
 
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
-  VectorPtr yv = *_inputVectors.find(YVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
+  VectorPtr yv = _inputVectors.value(YVECTOR);
   if (!xv || !yv) {
     *yMin = *yMax = 0;
     return;
@@ -1564,7 +1558,7 @@ void Curve::yRange(double xFrom, double xTo, double* yMin, double* yMax) {
 
 double Curve::distanceToPoint(double xpos, double dx, double ypos) const {
 // find the y distance between the curve and a point. return 1.0E300 if this distance is undefined. i don't want to use -1 because it will make the code which uses this function messy.
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
   if (!xv) {
     return 1.0E300; // anything better we can do?
   }

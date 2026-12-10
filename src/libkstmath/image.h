@@ -123,7 +123,6 @@ class KSTMATH_EXPORT Image : public Relation {
     virtual bool invertXHint() const;
     virtual bool invertYHint() const;
 
-    virtual ScriptInterface* createScriptInterface();
 
     virtual double ns_maxX(int)    const { return _ns_maxx; }
     virtual double ns_minX(int)    const { return _ns_minx; }

@@ -15,7 +15,6 @@
  *                                                                         *
  ***************************************************************************/
 #include "generatedvector.h"
-#include "vectorscriptinterface.h"
 
 #include <QDebug>
 #include <QXmlStreamWriter>
@@ -35,11 +34,6 @@ GeneratedVector::GeneratedVector(ObjectStore *store)
 
 QString GeneratedVector::typeString() const {
   return staticTypeString;
-}
-
-
-ScriptInterface* GeneratedVector::createScriptInterface() {
-  return new GeneratedVectorSI(this);
 }
 
 

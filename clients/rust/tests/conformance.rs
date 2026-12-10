@@ -1,0 +1,177 @@
+//! kstrs against a headless kst (devel-docs/ipc_protocol.md).
+//!
+//! Needs a kst binary in $KST_BINARY; each test passes without doing anything if it is unset.
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use kstrs::{as_f64, float, json, CloseReason, Client, Error, ErrorKind, StartOptions};
+
+fn kst() -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os("KST_BINARY")?);
+    path.exists().then_some(path)
+}
+
+fn start() -> Option<Client> {
+    let kst = match kst() {
+        Some(k) => k,
+        None => {
+            eprintln!("KST_BINARY is not set: skipped");
+            return None;
+        }
+    };
+    Some(Client::start(StartOptions { kst: Some(kst), headless: true, keep: false, ..Default::default() }).expect("kst starts"))
+}
+
+fn data_file(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("kstrs-test-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    let text: String = (1..=100).map(|i| format!("{} {}\n", i, i * i)).collect();
+    fs::write(&path, text).unwrap();
+    path
+}
+
+fn kind<T: std::fmt::Debug>(r: Result<T, Error>) -> ErrorKind {
+    r.expect_err("an error").kind().expect("a kst error")
+}
+
+#[test]
+fn hello_and_info() {
+    let Some(mut k) = start() else { return };
+    assert_eq!(k.protocol_version(), "0.1");
+    assert!(!k.kst_version().is_empty());
+    let info = k.session_info().unwrap();
+    assert_eq!(info["private"], json!(true));
+    assert_eq!(info["headless"], json!(true));
+}
+
+#[test]
+fn objects() {
+    let Some(mut k) = start() else { return };
+    let file = data_file("objects.dat");
+    let ds = k.create("data_source", json!({"file": kstrs::path(&file)})).unwrap();
+    assert_eq!(k.type_of(&ds).unwrap(), "data_source");
+    let x = k.create("data_vector", json!({"data_source": ds, "field": "Column 1"})).unwrap();
+    let y = k.create("data_vector", json!({"data_source": ds, "field": "Column 2", "name": "squares"})).unwrap();
+    k.wait_for_data().unwrap();
+    let props = k.get(&y, &["length", "max", "name"]).unwrap();
+    assert_eq!(props["length"], json!(100));
+    assert_eq!(as_f64(&props["max"]), Some(10000.0));
+    assert_eq!(props["name"], json!("squares"));
+    k.set(&y, json!({"num_frames": 10})).unwrap();
+    k.wait_for_data().unwrap();
+    assert_eq!(k.get_prop(&y, "length").unwrap(), json!(10));
+
+    let c = k.create("curve", json!({"x": x, "y": y, "color": "red"})).unwrap();
+    assert_eq!(k.get_prop(&c, "color").unwrap(), json!("#ff0000"));
+    assert_eq!(k.get_prop(&c, "y_error").unwrap(), json!(null));
+    let p = k.create("plot", json!({})).unwrap();
+    assert_eq!(k.call(&p, "add", json!({"object": c})).unwrap(), None);
+    assert_eq!(k.get_prop(&p, "relations").unwrap(), json!([c]));
+
+    let s = k.create("scalar", json!({"value": float(f64::NAN)})).unwrap();
+    assert!(as_f64(&k.get_prop(&s, "value").unwrap()).unwrap().is_nan());
+
+    let found = k.list(Some("vector"), Some("squares")).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].handle, y);
+    assert_eq!(found[0].type_name, "data_vector");
+}
+
+#[test]
+fn errors() {
+    let Some(mut k) = start() else { return };
+    let file = data_file("errors.dat");
+    let ds = k.create("data_source", json!({"file": kstrs::path(&file)})).unwrap();
+    let e = k.create("data_vector", json!({"data_source": ds, "field": "nope"})).unwrap_err();
+    match &e {
+        Error::Kst(err) => {
+            assert_eq!(err.kind, ErrorKind::DataSourceError);
+            assert_eq!(err.param(), Some("field"));
+        }
+        other => panic!("unexpected {:?}", other),
+    }
+    assert_eq!(kind(k.create("no_such_type", json!({}))), ErrorKind::NoSuchType);
+    assert_eq!(kind(k.get("V999", &[])), ErrorKind::NoSuchObject);
+    assert_eq!(kind(k.create("generated_vector", json!({"bogus": 1}))), ErrorKind::InvalidParams);
+    assert_eq!(kind(k.request("no.such.method", json!({}))), ErrorKind::UnknownMethod);
+    let v = k.create("generated_vector", json!({})).unwrap();
+    let c = k.create("curve", json!({"x": v, "y": v})).unwrap();
+    match k.delete(&v, false) {
+        Err(Error::Kst(err)) => {
+            assert_eq!(err.kind, ErrorKind::InUse);
+            assert_eq!(err.used_by(), vec![c.clone()]);
+        }
+        other => panic!("unexpected {:?}", other),
+    }
+    let mut deleted = k.delete(&v, true).unwrap();
+    deleted.sort();
+    let mut expected = vec![v, c];
+    expected.sort();
+    assert_eq!(deleted, expected);
+}
+
+#[test]
+fn batches() {
+    let Some(mut k) = start() else { return };
+    let mut b = k.batch();
+    let x = b.create("generated_vector", json!({"from": 0, "to": 1, "num_samples": 11}));
+    let e = b.create("equation", json!({"equation": "x^2", "x": x.handle()}));
+    let get = b.request("object.get", json!({"handle": e.handle(), "props": ["x"]}));
+    let results = k.send_batch(b).unwrap();
+    assert_eq!(results.len(), 3);
+    let x_handle = results[x.index()].as_ref().unwrap()["handle"].clone();
+    assert_eq!(results[get.index()].as_ref().unwrap()["props"]["x"], x_handle);
+
+    let mut b = k.batch();
+    let bad = b.create("no_such_type", json!({}));
+    let dependent = b.create("curve", json!({"x": bad.handle(), "y": bad.handle()}));
+    let results = k.send_batch(b).unwrap();
+    assert_eq!(results[bad.index()].as_ref().unwrap_err().kind, ErrorKind::NoSuchType);
+    assert_eq!(results[dependent.index()].as_ref().unwrap_err().kind, ErrorKind::DependencyFailed);
+}
+
+#[test]
+fn session_calls() {
+    let Some(mut k) = start() else { return };
+    k.create("scalar", json!({"value": 42, "name": "answer"})).unwrap();
+    let file = data_file("session.kst");
+    assert_eq!(k.save(Some(&file)).unwrap(), file.to_string_lossy());
+    k.clear().unwrap();
+    assert!(k.list(None, Some("answer")).unwrap().is_empty());
+    k.open(&file).unwrap();
+    assert_eq!(k.list(None, Some("answer")).unwrap().len(), 1);
+    assert_eq!(k.tabs().unwrap()[0].0, 0);
+    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.1"));
+}
+
+#[test]
+fn timeout_cancels() {
+    let Some(mut k) = start() else { return };
+    let r = k.request_with_timeout("session.wait_for_data", json!({}), Some(Duration::ZERO));
+    assert!(matches!(r, Err(Error::Timeout)));
+    assert_eq!(k.tabs().unwrap().len(), 1);
+}
+
+#[test]
+fn quit() {
+    let Some(mut k) = start() else { return };
+    k.quit().unwrap();
+    match k.tabs() {
+        Err(Error::ConnectionClosed { reason, .. }) => assert_eq!(reason, CloseReason::Quit),
+        other => panic!("unexpected {:?}", other),
+    }
+    assert!(k.take_events().iter().any(|e| e.method == "session.closing"));
+}
+
+#[test]
+fn not_running_and_startup_failure() {
+    assert!(matches!(Client::connect_path("/nonexistent/kst.sock"), Err(Error::NotRunning(_))));
+    if kst().is_none() {
+        return;
+    }
+    let r = Client::start(StartOptions { kst: Some("/bin/false".into()), headless: true, keep: false, ..Default::default() });
+    assert!(matches!(r, Err(Error::StartupFailed { .. })));
+}

@@ -16,7 +16,6 @@
  ***************************************************************************/
 
 #include "string_kst.h"
-#include "stringscriptinterface.h"
 
 #include <QTextDocument>
 #include <QXmlStreamWriter>
@@ -33,11 +32,6 @@ String::String(ObjectStore *store)
   setFlag(true);
   _initializeShortName();
 
-}
-
-
-ScriptInterface* String::createScriptInterface() {
-  return new StringGenSI(this);
 }
 
 

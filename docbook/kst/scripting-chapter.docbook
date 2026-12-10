@@ -1,0 +1,104 @@
+<chapter id="scripting">
+<title>Scripting &kst;</title>
+
+<para>
+Programs can control a running &kst;: open data files, create vectors,
+equations, histograms, spectra, curves and plots, and save the session.
+A script can set up a session that you then work with in the &kst; window,
+or run &kst; without a window to build and save sessions in batch jobs.
+</para>
+
+<para>
+Scripts talk to &kst; over a local socket, using &kst;'s scripting protocol.
+There are client libraries for two languages, in the <filename>clients</filename>
+directory of &kst;'s sources:
+</para>
+
+<itemizedlist>
+  <listitem><para>
+    <application>pykst</application>, for Python 3. Its manual
+    (<filename>clients/python/docs</filename>) describes connecting to &kst;,
+    creating objects, live data, and every type and property, with examples.
+  </para></listitem>
+  <listitem><para>
+    <application>kstrs</application>, for Rust (<filename>clients/rust</filename>).
+  </para></listitem>
+</itemizedlist>
+
+<para>
+Other languages can use the protocol directly; it is described in
+<filename>devel-docs/ipc_protocol.md</filename>.
+</para>
+
+<sect1 id="scripting-example">
+<title>An example</title>
+
+<para>
+With &kst; running, this Python script plots the first two columns of a
+text file in it. If no &kst; is running, it starts one.
+</para>
+
+<programlisting>
+import pykst as kst
+
+k = kst.connect(start=True)
+ds = k.data_source(file="data.dat")
+x = k.data_vector(data_source=ds, field="Column 1")
+y = k.data_vector(data_source=ds, field="Column 2")
+p = k.plot(title="y against x")
+p.add(object=k.curve(x=x, y=y, color="red"))
+</programlisting>
+
+<para>
+Everything a script creates appears in the data manager and can be edited
+in &kst; as usual. While a dialog that greys out the main window is open
+(for example the data wizard), changes from scripts wait until it closes.
+</para>
+</sect1>
+
+<sect1 id="scripting-sessions">
+<title>Sessions and the command line</title>
+
+<para>
+Each running &kst; is a <emphasis>session</emphasis>, which scripts find
+through a socket in <filename>$XDG_RUNTIME_DIR/kst</filename> (or
+<filename>/tmp/kst-<replaceable>uid</replaceable></filename>). When several
+are running, scripts choose one by its name. Programs that &kst; itself
+runs find their session through the <envar>KST_SESSION</envar> environment
+variable. These command line options control scripting:
+</para>
+
+<variablelist>
+  <varlistentry>
+    <term><option>--session-name <replaceable>name</replaceable></option></term>
+    <listitem><para>The name scripts use to find this session.</para></listitem>
+  </varlistentry>
+  <varlistentry>
+    <term><option>--headless</option></term>
+    <listitem><para>Run without a window.</para></listitem>
+  </varlistentry>
+  <varlistentry>
+    <term><option>--no-ipc</option></term>
+    <listitem><para>Do not accept scripts.</para></listitem>
+  </varlistentry>
+  <varlistentry>
+    <term><option>--ipc-socket <replaceable>path</replaceable></option></term>
+    <listitem><para>Listen on this socket instead; the session is then private
+    (scripts must be given the path).</para></listitem>
+  </varlistentry>
+  <varlistentry>
+    <term><option>--ipc-owned</option></term>
+    <listitem><para>Exit when the first script to connect disconnects (or if
+    none connects within 30 seconds). Client libraries use this for sessions
+    that end with the script.</para></listitem>
+  </varlistentry>
+</variablelist>
+
+<para>
+To render a saved session to an image without a window, use
+<userinput>kst --headless <replaceable>file.kst</replaceable> --png
+<replaceable>file.png</replaceable></userinput>.
+</para>
+</sect1>
+
+</chapter>

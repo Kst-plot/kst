@@ -16,7 +16,6 @@
 // qCompress the bytearray
 
 #include "editablematrix.h"
-#include "matrixscriptinterface.h"
 
 #include "debug.h"
 #include <qbytearray.h>
@@ -86,11 +85,6 @@ void EditableMatrix::loadFromTmpFile(QFile &fp, int nx, int ny ) {
   fp.read((char *)_z, size);
 
   internalUpdate(); // not sure if we need this here.
-}
-
-
-ScriptInterface* EditableMatrix::createScriptInterface() {
-  return new EditableMatrixSI(this);
 }
 
 

@@ -24,7 +24,6 @@
 #include "formatgridhelper.h"
 #include "dialogdefaults.h"
 #include "cartesianrenderitem.h"
-#include "viewitemscriptinterface.h"
 
 #include "layoutboxitem.h"
 
@@ -87,7 +86,6 @@ ViewItem::ViewItem(View *parentView) :
                 TopMidGrip | RightMidGrip | BottomMidGrip | LeftMidGrip),
     _lockPosToData(false),
     _editDialog(0),
-    _interface(0),
     _dpi(71.0)
 {
   _initializeShortName();
@@ -2484,17 +2482,6 @@ QString ViewItem::_automaticDescriptiveName() const {
 
 QString ViewItem::descriptionTip() const {
   return typeName();
-}
-
-ScriptInterface* ViewItem::createScriptInterface() {
-  return new ViewItemSI(this);
-}
-
-ScriptInterface* ViewItem::scriptInterface() {
-  if (!_interface) {
-    _interface = createScriptInterface();
-  }
-  return _interface;
 }
 
 #ifndef QT_NO_DEBUG_STREAM

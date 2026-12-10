@@ -1,0 +1,739 @@
+# Kst IPC Protocol
+
+Status: **reviewed 2026-12-05** (protocol version `0.1`). Written at the start of
+IPC phase 1; see `devel-docs/ipc_plan.md` for the design and its rationale.
+Until the protocol is declared final it stays at `0.x` and may change.
+
+This document is the normative description. The kst server, the Python client
+(`pykst`) and the Rust client (`kstrs`) are built against it; where they
+disagree with it, they are wrong (or this document is, and gets fixed first).
+
+Sections marked *(phase N)* describe things reserved now so that later phases
+do not change what phase 1 defines, but which are not implemented in phase 1.
+
+---
+
+## 1. Transport
+
+- **Unix domain stream socket** (`AF_UNIX`, `SOCK_STREAM`). On the kst side
+  it is a `QLocalServer`; clients need nothing but a plain socket.
+- One connection is one client. A client may open several connections; they
+  are independent.
+- Everything a connection sends or receives is a sequence of **frames**.
+
+### 1.1 Socket location and discovery
+
+| What | Where |
+|---|---|
+| Runtime directory | `$XDG_RUNTIME_DIR/kst/`; if `XDG_RUNTIME_DIR` is unset, `/tmp/kst-<uid>/` |
+| Listed session | `<runtime dir>/<pid>.sock` |
+| Private (client-owned) session | any path given with `--ipc-socket <path>`; nothing in the runtime directory |
+
+- kst creates the runtime directory with mode `0700` if it is missing. If it
+  exists, kst checks it is owned by the user and not group/world accessible,
+  and refuses to listen otherwise (logged as an error; kst keeps running
+  without IPC).
+- The socket itself is created with `QLocalServer::UserAccessOption`
+  (mode `0700` on Linux).
+- kst also checks the peer's uid (`SO_PEERCRED`) on each connection and closes
+  connections from other users.
+- kst removes its socket on normal exit. A `*.sock` whose pid is not running,
+  or that refuses connections, is **stale**: clients ignore it, and kst
+  deletes stale sockets in the runtime directory at startup.
+- kst sets `KST_SESSION=<socket path>` in the environment of processes it
+  launches *(used from phase 5; set from phase 1)*.
+
+**Discovery** (done by the client library, not by the protocol): list
+`<runtime dir>/*.sock`, skip stale ones, connect, `hello`, read the session
+info from the `hello` result, close. The resolution order of
+`connect()` is in `ipc_plan.md` ("Session discovery").
+
+### 1.2 Command-line options (kst side)
+
+| Option | Meaning |
+|---|---|
+| `--session-name <name>` | session name reported by `hello` / `session.info` (default: the `.kst` file's base name, or `kst`). Replaces the old `--serverName`. |
+| `--ipc-socket <path>` | listen on `<path>` only; the session is **private** (not in the runtime directory, not listed). |
+| `--ipc-owned` | with `--ipc-socket`: the first client to connect owns the session; kst exits when that connection closes, or after 30 s if nobody connects. |
+| `--headless` | no display: implies `QT_QPA_PLATFORM=offscreen` and non-interactive mode (no dialogs, see `interactive.h`). |
+| `--no-ipc` | do not listen at all. |
+
+A client's `start(headless=True)` runs
+`kst --headless --ipc-socket <tmpdir>/kst.sock --ipc-owned`, where `<tmpdir>`
+is a fresh `0700` directory the client creates, and waits up to 30 s for the
+socket to accept a connection (failing early, with kst's stderr, if the
+process exits).
+
+### 1.3 Remote use
+
+Forward the socket with ssh (`ssh -L ./kst.sock:/run/user/1000/kst/4711.sock host`)
+and connect to the local path. Nothing in the protocol is aware of this.
+
+---
+
+## 2. Framing
+
+```
+frame   = length:u32le  json_length:u32le  json:bytes[json_length]  blobs:bytes[length - 4 - json_length]
+```
+
+- `length` is the number of bytes after the `length` field itself, i.e.
+  `4 + json_length + len(blobs)`.
+- `json` is one UTF-8 encoded JSON text (no BOM): a JSON-RPC message or a
+  batch (section 3).
+- `blobs` is the binary attachment area. **In protocol 0.1 it is always
+  empty** (`length == 4 + json_length`); a frame with a non-empty blob area
+  is a framing error until phase 2 defines it (section 9).
+- All integers in the framing are **little-endian**.
+- Limits (reported in the `hello` result): `max_json_length` 64 MiB,
+  `max_frame_length` 1 GiB. A frame over a limit, a `json_length` greater
+  than `length - 4`, or JSON that is not valid UTF-8 is a **framing error**:
+  kst sends one `protocol_error` notification (section 3.4) and closes the
+  connection. JSON that is well-framed but does not parse is not a framing
+  error: it is answered with a `parse_error` response and the connection
+  stays open.
+
+Clients and kst must cope with frames split across or coalesced within
+socket reads; that is what the length prefix is for.
+
+---
+
+## 3. Messages: JSON-RPC 2.0
+
+Messages follow [JSON-RPC 2.0](https://www.jsonrpc.org/specification) with
+these restrictions:
+
+- `"jsonrpc": "2.0"` is required in every message, both directions.
+- `params` is always a JSON **object** (named parameters), or absent when a
+  method takes none. Positional (array) params are rejected with
+  `invalid_params`.
+- `id` is a non-negative integer or a string, chosen by the client, unique
+  among that connection's requests that have not been answered yet.
+- Responses may arrive **out of order** relative to requests (section 6: some
+  methods are answered by the I/O thread without queueing). Clients match
+  responses to requests by `id`.
+- Client→server **notifications** (requests without `id`) are executed and
+  never answered; errors are only logged. Clients should not need them.
+- Server→client messages without `id` are **events** (section 3.4).
+
+### 3.1 Request / response
+
+```json
+{"jsonrpc": "2.0", "id": 7, "method": "object.get",
+ "params": {"handle": "V3", "props": ["name", "length"]}}
+```
+```json
+{"jsonrpc": "2.0", "id": 7,
+ "result": {"handle": "V3", "type": "data_vector",
+            "props": {"name": "gyro_x", "length": 10000}}}
+```
+
+A method with nothing to return returns `{}` (never `null`), so that fields
+can be added later.
+
+### 3.2 Errors
+
+```json
+{"jsonrpc": "2.0", "id": 8,
+ "error": {"code": -32602, "message": "object.set: property 'line_width' must be a number, got \"thick\"",
+           "data": {"name": "invalid_params", "method": "object.set",
+                    "object": "C2", "param": "line_width",
+                    "hint": "line_width is a float in pixels"}}}
+```
+
+- `code` is an integer (JSON-RPC requires one). `data.name` is the stable
+  snake_case name of the code; clients map **`data.name`** (not `message`) to
+  exception types. `message` is for humans and may change.
+- `data` always has `name`; the other members are present when they apply:
+  `method`, `object` (handle), `param` (parameter or property name), `hint`,
+  and code-specific members listed below.
+
+| code | `data.name` | meaning | extra `data` |
+|---|---|---|---|
+| -32700 | `parse_error` | the frame's JSON does not parse | |
+| -32600 | `invalid_request` | not a valid JSON-RPC request (missing `method`, positional params, ...) | |
+| -32601 | `unknown_method` | no such RPC method, or no such object method in `object.call` | |
+| -32602 | `invalid_params` | a parameter or property is missing, unknown, read-only, of the wrong type, or out of range | |
+| -32603 | `internal` | a bug in kst | |
+| 1 | `version_mismatch` | `hello`: no common protocol version | `server_version`, `client_versions` |
+| 2 | `hello_required` | a request other than `hello`/`ping` before a successful `hello` | |
+| 3 | `no_such_object` | handle not found, or of the wrong type for this use | `handle` |
+| 4 | `no_such_type` | `type` names no known type, or one that cannot be created | `type` |
+| 5 | `operation_failed` | kst could not do it: bad equation, file will not open or save, export failed, ... | `detail` (kst's own error text, if any) |
+| 6 | `data_source_error` | a data source cannot be opened, or has no such field | `file`, `field` |
+| 7 | `in_use` | `object.delete` of an object that others use, without `cascade` | `used_by`: list of handles |
+| 8 | `blocked` | the request would wait for a modal dialog and `$if_blocked` was `"fail"` (interim; section 6.3) | `reason`, `dialog` |
+| 9 | `cancelled` | removed from the queue by `cancel` before it started | |
+| 10 | `dependency_failed` | in a batch, a `$ref` (section 3.3) points at a request that failed | `ref` |
+
+The code set is deliberately small. New codes are added only with a minor
+protocol version bump; clients map unknown codes to a generic `KstError`.
+
+### 3.3 Batches
+
+A batch is a JSON array of requests in one frame, answered by one frame
+holding an array of the responses (in any order; no response for
+notifications; per JSON-RPC, an empty batch is an `invalid_request`).
+
+kst gives batches two guarantees beyond JSON-RPC:
+
+1. **Contiguous execution.** All requests of a batch run one after the other
+   on the GUI thread, in array order, with no other client's request, no
+   update cycle and no repaint in between. A layout built in one batch
+   appears at once.
+2. **References to earlier results.** Anywhere in `params`, the object
+   `{"$ref": <id>}` is replaced, before the request runs, by the `handle`
+   member of the result of the request with that `id` *earlier in the same
+   batch*. If that request failed, the referring request fails with
+   `dependency_failed` and does not run. Other requests still run
+   (no implicit abort).
+
+```json
+[{"jsonrpc": "2.0", "id": 1, "method": "object.create",
+  "params": {"type": "data_source", "props": {"file": "/data/sim.dat"}}},
+ {"jsonrpc": "2.0", "id": 2, "method": "object.create",
+  "params": {"type": "data_vector", "props": {"data_source": {"$ref": 1}, "field": "t"}}},
+ {"jsonrpc": "2.0", "id": 3, "method": "object.create",
+  "params": {"type": "data_vector", "props": {"data_source": {"$ref": 1}, "field": "gyro_x"}}},
+ {"jsonrpc": "2.0", "id": 4, "method": "object.create",
+  "params": {"type": "curve", "props": {"x": {"$ref": 2}, "y": {"$ref": 3}, "color": "red"}}},
+ {"jsonrpc": "2.0", "id": 5, "method": "object.create",
+  "params": {"type": "plot", "props": {"tab": 0}}},
+ {"jsonrpc": "2.0", "id": 6, "method": "object.call",
+  "params": {"handle": {"$ref": 5}, "method": "add", "args": {"object": {"$ref": 4}}}}]
+```
+
+A batch containing `hello`, `ping` or `cancel` is an `invalid_request`
+(those are connection-level; send them alone).
+
+### 3.4 Events (server → client)
+
+```json
+{"jsonrpc": "2.0", "method": "session.closing", "params": {"reason": "quit"}}
+```
+
+Events share the connection with responses; clients set them aside while
+waiting for a response. Events defined in protocol 0.1:
+
+| method | params | when |
+|---|---|---|
+| `session.closing` | `{"reason": "quit"}` | kst is quitting normally; the connection closes right after. Lets clients tell a normal quit from a crash (scenario 6). |
+| `protocol_error` | `{"message": ..., "detail": ...}` | a framing error; the connection closes right after. |
+
+*(phase 3)* `changed`, `deleted`, `session.cleared`, `session.loaded`.
+*(phase 5)* `action`, view events. Clients must ignore events they do not
+know.
+
+---
+
+## 4. Values
+
+| Kind | JSON | Notes |
+|---|---|---|
+| `bool` | `true` / `false` | |
+| `int` | number without fraction | 64-bit signed range |
+| `float` | number, or one of the strings `"nan"`, `"inf"`, `"-inf"` | JSON has no non-finite numbers. kst always sends non-finite values as these strings; it accepts them (case-insensitive) wherever a `float` is expected. Integers are accepted where floats are expected. |
+| `string` | string | |
+| `enum` | string | snake_case value from the list in `describe`, e.g. `"dash_dot"` |
+| `color` | string | accepts `"#rrggbb"`, `"#aarrggbb"` and Qt/SVG colour names (`"red"`); kst sends `"#rrggbb"`, or `"#aarrggbb"` when not opaque |
+| `handle` | string | an object's short name, e.g. `"V3"`; in a batch also `{"$ref": id}` |
+| `path` | string | a file path on kst's machine; see below |
+| `list<T>` | array | |
+| `range` | `[min, max]` | two floats |
+| `point` / `size` | `[x, y]` / `[w, h]` | two floats |
+
+**Paths:** relative paths are resolved by kst against **kst's** working
+directory (reported by `session.info`). Client libraries make paths absolute
+against the client's working directory before sending them when the
+connection is local (not for a socket forwarded from another machine, which
+the client cannot detect, so this is a client option that defaults to on).
+
+**Handles** are kst short names (`V3`, `P2`, `DS1`), as shown in the GUI.
+Prefixes: `DS` data source, `V` vector, `X` scalar, `T` string, `M` matrix,
+`E` equation, `H` histogram, `S` spectrum, `I` image, `U` plugin, `C`
+curve, `P` plot, `L` legend, `D` other view items. A handle names the same
+object for as long as that object exists in this session; numbers are not
+reused within a session, but after `session.open` / `session.clear` they
+start over, so handles are only meaningful together with the session they
+came from.
+
+---
+
+## 5. Methods
+
+All methods except `hello` and `ping` require a successful `hello` on the
+connection first (`hello_required`).
+
+### 5.1 `hello`
+
+```json
+{"jsonrpc": "2.0", "id": 0, "method": "hello",
+ "params": {"protocol_versions": ["0.1"],
+            "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
+```
+```json
+{"jsonrpc": "2.0", "id": 0, "result": {
+  "protocol_version": "0.1",
+  "kst_version": "3.2.1",
+  "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
+  "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
+              "headless": false, "socket": "/run/user/1000/kst/4711.sock"},
+  "client_id": 3,
+  "limits": {"max_json_length": 67108864, "max_frame_length": 1073741824}}}
+```
+
+- `protocol_versions`: every version the client can speak. kst picks the
+  highest one it also speaks, or fails with `version_mismatch` (data:
+  `server_version`, `client_versions`) and keeps the connection open so the
+  client can read the error.
+- Compatibility rule: for `1.x` and later, a server speaking `M.n` also
+  speaks every `M.m` with `m ≤ n`, so a client lists e.g. `["1.0"]` and works
+  with any `1.x` server, feature-detecting through `describe`. During `0.x`
+  every minor version is treated as incompatible with every other.
+- `instance.id` changes whenever kst is restarted, even with the same pid or
+  session name (scenario 10).
+- `hello` may be sent again; it re-negotiates and keeps the connection.
+
+### 5.2 `ping`
+
+Answered **by the I/O thread**, immediately, even while the GUI thread is
+busy or blocked, and never queued (so its response may overtake earlier
+requests). Allowed before `hello`.
+
+```json
+{"jsonrpc": "2.0", "id": 12, "method": "ping"}
+```
+```json
+{"jsonrpc": "2.0", "id": 12, "result": {
+  "gui": {"heartbeat_age_ms": 31200,
+          "running": {"client_id": 2, "client_name": "pykst", "method": "object.create",
+                      "since_ms": 31150},
+          "blocked": null},
+  "queue": {"pending": 2, "position": 1}}}
+```
+
+- `heartbeat_age_ms`: time since the GUI thread last ran its heartbeat timer
+  (every 250 ms). Small → GUI thread responsive. Large with `running` set →
+  busy with a request. Large with `running` null → busy with something else
+  (an update cycle, a user action).
+- `running`: the request now executing on the GUI thread, if any.
+- `blocked`: why queued writes are waiting, or `null`:
+  `{"reason": "modal_dialog", "dialog": "Edit Vector", "since_ms": 4000}` or
+  `{"reason": "nested_event_loop", "since_ms": 120}` (section 6.3).
+- `queue.pending`: this connection's requests not yet answered.
+  `queue.position`: how many requests (of all clients) run before this
+  connection's next one; `0` if it is running or there is none.
+
+### 5.3 `cancel`
+
+Answered by the I/O thread. Removes not-yet-started requests of **this**
+connection from the queue; each removed request is answered with a
+`cancelled` error. A running request cannot be cancelled.
+
+```json
+{"jsonrpc": "2.0", "id": 13, "method": "cancel", "params": {"ids": [9, 10]}}
+```
+```json
+{"jsonrpc": "2.0", "id": 13, "result": {"cancelled": [10], "not_found": [], "running": [9]}}
+```
+
+### 5.4 `describe`
+
+Returns the type registry and the method list; the client bindings, stubs
+and docs are generated from it.
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "describe"}
+```
+```json
+{"jsonrpc": "2.0", "id": 1, "result": {
+  "protocol_version": "0.1",
+  "kst_version": "3.2.1",
+  "types": {
+    "object": {
+      "abstract": true, "inherits": null, "doc": "Base of every kst object.",
+      "properties": {
+        "handle": {"type": {"kind": "string"}, "access": "ro", "doc": "Short name, e.g. V3."},
+        "type":   {"type": {"kind": "string"}, "access": "ro"},
+        "name":   {"type": {"kind": "string"}, "access": "rw",
+                   "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on."}
+      },
+      "methods": {}
+    },
+    "vector": {
+      "abstract": true, "inherits": "object", "handle_prefix": "V",
+      "properties": {
+        "length": {"type": {"kind": "int"}, "access": "ro"},
+        "min":    {"type": {"kind": "float"}, "access": "ro"},
+        "max":    {"type": {"kind": "float"}, "access": "ro"},
+        "mean":   {"type": {"kind": "float"}, "access": "ro"},
+        "...": "..."
+      },
+      "methods": {}
+    },
+    "data_vector": {
+      "abstract": false, "inherits": "vector", "handle_prefix": "V",
+      "doc": "A vector read from a field of a data source.",
+      "properties": {
+        "data_source": {"type": {"kind": "handle", "of": "data_source"}, "access": "rw", "required": true},
+        "field":       {"type": {"kind": "string"}, "access": "rw", "required": true},
+        "start":       {"type": {"kind": "int"}, "access": "rw", "default": 0,
+                        "doc": "First frame. Ignored if count_from_end."},
+        "num_frames":  {"type": {"kind": "int"}, "access": "rw", "default": -1,
+                        "doc": "Number of frames; -1 reads to the end."},
+        "count_from_end": {"type": {"kind": "bool"}, "access": "rw", "default": false},
+        "skip":        {"type": {"kind": "int"}, "access": "rw", "default": 0,
+                        "doc": "Read one frame in every skip; 0 reads every frame."},
+        "skip_average": {"type": {"kind": "bool"}, "access": "rw", "default": false},
+        "...": "..."
+      },
+      "methods": {}
+    },
+    "curve": {
+      "abstract": false, "inherits": "object", "handle_prefix": "C",
+      "properties": {
+        "x":          {"type": {"kind": "handle", "of": "vector"}, "access": "rw", "required": true},
+        "y":          {"type": {"kind": "handle", "of": "vector"}, "access": "rw", "required": true},
+        "color":      {"type": {"kind": "color"}, "access": "rw"},
+        "line_style": {"type": {"kind": "enum", "values": ["solid", "dash", "dot", "dash_dot", "dash_dot_dot"]},
+                       "access": "rw", "default": "solid"},
+        "...": "..."
+      },
+      "methods": {}
+    },
+    "plot": {
+      "abstract": false, "inherits": "view_item", "handle_prefix": "P",
+      "properties": {
+        "x_range":     {"type": {"kind": "range"}, "access": "rw",
+                        "doc": "Setting it makes the x axis fixed (x_zoom_mode becomes \"fixed\")."},
+        "x_zoom_mode": {"type": {"kind": "enum", "values": ["auto", "auto_border", "fixed",
+                                                             "spike_insensitive", "mean_centered"]},
+                        "access": "rw"},
+        "relations":   {"type": {"kind": "list", "items": {"kind": "handle", "of": "relation"}}, "access": "ro"},
+        "...": "..."
+      },
+      "methods": {
+        "add": {"doc": "Show a curve or image in this plot.", "writes": true,
+                "args": {"object": {"type": {"kind": "handle", "of": "relation"}, "required": true}},
+                "returns": null},
+        "...": "..."
+      }
+    }
+  },
+  "methods": {
+    "object.create": {"writes": true, "doc": "...",
+                      "params": {"type": {"type": {"kind": "string"}, "required": true},
+                                 "props": {"type": {"kind": "object"}}}},
+    "...": "..."
+  }}}
+```
+
+(`"...": "..."` marks elisions in this document; kst never sends it.)
+
+**Type descriptors** (`{"kind": ...}`): `bool`, `int`, `float`, `string`,
+`color`, `path`, `range`, `point`, `size`, `object` (a JSON object whose
+contents the doc describes), `enum` (+ `values`), `handle` (+ `of`: a type
+name; any subtype matches), `list` (+ `items`: a descriptor). Any descriptor
+may have `"nullable": true`.
+
+**Property descriptors:** `type`; `access` (`"rw"` or `"ro"`); `required`
+(must be given to `object.create`; default false); `create_only` (true if it
+can be given to `object.create` but not changed by `object.set`; it can
+still be read); `default` (value used when
+not given at creation; absent if it depends on other things); `doc`;
+`since` (protocol version that added it; absent = `0.1`).
+
+**Method descriptors:** `args` (name → argument descriptor, like a property
+descriptor without `access`), `returns` (a type descriptor or `null`),
+`writes` (section 6.3), `doc`, `since`.
+
+**`property_order`** (per type): the property names in the order kst
+applies them (section 5.7), inherited ones first. JSON objects carry no
+reliable key order, so `properties` cannot.
+
+**Inheritance:** each type lists **all** its properties and methods,
+inherited ones included, so a simple client never has to walk the
+hierarchy; `inherits` gives the hierarchy for generators that want classes.
+`abstract` types cannot be created but are valid in `handle.of`,
+`object.list`, and as `type` of existing objects' ancestors.
+
+`describe` takes an optional `{"types": ["curve", ...]}` to return only those
+types.
+
+### 5.5 `object.create`
+
+```json
+{"method": "object.create",
+ "params": {"type": "data_vector",
+            "props": {"data_source": "DS1", "field": "gyro_x",
+                      "count_from_end": true, "num_frames": 10000, "name": "gyro x"}}}
+```
+→ `{"handle": "V7", "type": "data_vector"}`
+
+- All `props` are validated before anything is created (unknown, read-only,
+  wrong type, missing `required` → `invalid_params`; bad handle →
+  `no_such_object`). Nothing is created if validation fails.
+- On success the object exists and is configured. Its **data may still be
+  loading** (data sources open and vectors read in kst's update cycle);
+  values read straight after creation may be empty until the next update.
+  See `session.wait_for_data` (section 5.11).
+- The props given are applied in the type's `property_order` (section
+  5.4), which is not necessarily the order given (section 5.7).
+- **`data_source` is special:** kst keeps one data source per file. Creating
+  one for a file that is already open returns the existing handle, with
+  `"existing": true` in the result.
+- Creating a **view item** (`plot`, ...) needs a tab: `tab` (index, default:
+  the current tab). Without `pos`/`size` the item is added to the tab's
+  automatic layout, like plots created from the GUI's dialogs; with them it
+  is placed at that position and size, given as fractions of the tab
+  (`[0,0]` top left, `[1,1]` bottom right). `pos` is the item's centre.
+
+### 5.6 `object.get`
+
+```json
+{"method": "object.get", "params": {"handle": "C2", "props": ["color", "line_width"]}}
+```
+→ `{"handle": "C2", "type": "curve", "props": {"color": "#ff0000", "line_width": 2.0}}`
+
+- `props` omitted → every readable property of the object.
+- Unknown property name → `invalid_params` (nothing returned).
+
+### 5.7 `object.set`
+
+```json
+{"method": "object.set", "params": {"handle": "P1", "props": {"y_log": true, "y_range": [0.001, 10]}}}
+```
+→ `{}`
+
+- All props are validated first; if any is invalid nothing is changed.
+- The props are then applied **in the type's `property_order`** (from
+  `describe`), not in the order given: JSON objects have no reliable key order, and
+  kst's JSON parser sorts them. Where order matters the registry's order is
+  the useful one (e.g. a plot's `x_range` is applied before `x_zoom_mode`, so
+  both can be set at once). To force another order, send separate requests
+  or a batch. If applying fails part
+  way (`operation_failed`), the props applied before it stay applied; the
+  error's `data.param` names the one that failed.
+- Changes go through the same code path as the object's edit dialog (lock,
+  set, register the change, request an update), so the GUI, dependents and
+  the undo-free behaviour are the same as for a dialog's Apply.
+
+### 5.8 `object.call`
+
+```json
+{"method": "object.call", "params": {"handle": "P1", "method": "add", "args": {"object": "C2"}}}
+```
+→ the method's return value, wrapped: `{"value": <returns>}`, or `{}` when
+`returns` is `null`.
+
+- `args` are named, validated against the method's `args` like props.
+- Unknown method → `unknown_method` with `data.object`.
+
+### 5.9 `object.list`
+
+```json
+{"method": "object.list", "params": {"type": "vector", "name": "gyro_x"}}
+```
+→ `{"objects": [{"handle": "V3", "type": "data_vector", "name": "gyro_x"}]}`
+
+- `type` (optional): only objects of this type or a subtype. Absent → all
+  objects.
+- `name` (optional): only objects whose descriptive name is exactly this
+  (the "lookup by descriptive name" of the plan).
+- `tab` (optional, view items only): only items on this tab.
+- Order: data objects in kst's object-store order, then view items tab by
+  tab.
+
+### 5.10 `object.delete`
+
+```json
+{"method": "object.delete", "params": {"handle": "V3", "cascade": false}}
+```
+→ `{"deleted": ["V3"]}`
+
+- If other objects use it (a curve using a vector, a vector using a data
+  source) and `cascade` is false → `in_use`, `data.used_by` lists them.
+- `cascade: true` deletes them too (what the data manager's delete does), and
+  `deleted` lists everything removed.
+
+### 5.11 `session.*`
+
+| method | params | result | notes |
+|---|---|---|---|
+| `session.info` | — | `{name, pid, instance_id, file, cwd, start_time, last_focus_time, headless, private, socket, clients}` | `file` is `null` if unsaved; times are ISO 8601 UTC; `clients` is the number of connections. |
+| `session.open` | `{file}` | `{}` | Replaces the current session (no "save changes?" question). `operation_failed` if it does not load. |
+| `session.save` | `{file?}` | `{file}` | Without `file`, saves to the current file; `invalid_params` if there is none. |
+| `session.clear` | — | `{}` | Like *File → New Session*, without asking. |
+| `session.get` | `{props?}` | `{props}` | Session properties, below. |
+| `session.set` | `{props}` | `{}` | |
+| `session.tabs` | — | `{tabs: [{index, name}], current}` | Names as shown, without the `&` that marks a keyboard shortcut; `rename_tab` takes the name the same way. |
+| `session.add_tab` | `{name?}` | `{index}` | The new tab becomes the current tab. |
+| `session.remove_tab` | `{index}` | `{}` | Deletes the tab's view items. Removing the last tab leaves one empty tab (as the GUI does). |
+| `session.rename_tab` | `{index, name}` | `{}` | |
+| `session.cleanup_layout` | `{tab?, columns?}` | `{}` | *Cleanup layout* of the tab (default current); `columns` absent = automatic. |
+| `session.wait_for_data` | — | `{}` | Runs a forced update cycle now (even when paused) and answers when it is done: data sources re-read, vectors read, dependents updated. Like any request it occupies the GUI thread while it runs. |
+| `session.quit` | — | `{}` | Answered, then `session.closing` sent to every client, then kst exits without asking to save. |
+
+Session properties (`session.get`/`set`, also listed in `describe` under the
+pseudo-type `session`):
+
+| prop | type | access |
+|---|---|---|
+| `name` | string | rw |
+| `current_tab` | int | rw |
+| `paused` | bool | rw |
+| `update_period_ms` | int | rw |
+| `window_state` | enum `normal`, `minimized`, `maximized`, `hidden` | rw (ignored when headless) |
+
+Export (`session.export`, to file and to bytes) is phase 2.
+
+---
+
+## 6. Execution model
+
+### 6.1 Threads
+
+- An **I/O thread** owns the listening socket and every connection: framing,
+  JSON parsing and serialization, the per-connection queues and output
+  buffers. It answers `ping` and `cancel` itself.
+- Every other request is handed to the **GUI thread**, runs there, and its
+  response is handed back to the I/O thread to send. No kst object is
+  touched off the GUI thread.
+
+### 6.2 Ordering and fairness
+
+- Requests of **one connection** run in the order received (a batch counts
+  as one request). A request that is waiting holds back that connection's
+  later requests.
+- Across connections, the GUI-thread executor takes one request per
+  connection in turn (round robin), so a busy client cannot starve others.
+- The GUI thread runs at most one request at a time and returns to its event
+  loop between requests, so painting, user input and update cycles continue
+  while a client sends many requests.
+- There is no server-side request timeout. A client that gives up on a
+  request uses `cancel` (if it has not started) and discards a late reply by
+  its `id`.
+
+### 6.3 Interim execution gate (modal dialogs)
+
+Until kst has no nested event loops left (see `ipc_plan.md`), the executor
+checks before starting each request:
+
+- **Inside a nested event loop** (a `processEvents()` site guarded by
+  `IpcGate`): nothing starts.
+- **A modal edit dialog or the data wizard is open**
+  (`QApplication::activeModalWidget()` is one of those types): requests with
+  `writes: true` wait; reads run. File, input and message dialogs block
+  nothing.
+
+Only application-modal dialogs gate: those that grey the main window. The
+same edit dialog can be either. Opened from the data manager, a plot's
+context menu or the main menus, edit dialogs are non-modal and block
+nothing; opened from the Edit/New button beside a vector, scalar, matrix or
+string selector inside another dialog, they are modal (the calling dialog
+waits on them) and gate writes. While a non-modal edit dialog is open,
+scripts and the dialog both change the object, and the last to apply wins:
+pressing Apply writes the dialog's values over anything a script set since
+the dialog was opened. (Making the dialogs' modality consistent is left for
+later.)
+
+Reads are `hello`, `describe`, `object.get`, `object.list`, `session.info`,
+`session.get`, `session.tabs`, and `object.call` on methods with
+`writes: false`. Everything else writes. A batch writes if any of its
+requests does.
+
+A waiting request has not started: `ping` reports why (`gui.blocked`), and
+`cancel` removes it cleanly. A client that prefers not to wait adds
+`"$if_blocked": "fail"` to the request's `params` and gets an immediate
+`blocked` error instead. (`$`-prefixed params are reserved for such
+per-request options; methods ignore them otherwise. This one goes away with
+the gate.)
+
+### 6.4 Client disconnect
+
+When a connection closes, kst drops its queued requests. A request already
+running finishes; its response is discarded. If the session was started with
+`--ipc-owned` and this was the owner, kst exits.
+
+### 6.5 Slow readers
+
+kst buffers output per connection up to 256 MiB. A connection whose buffer
+exceeds that is closed and the fact logged (scenario 9).
+
+---
+
+## 7. Client-side behaviour (both libraries)
+
+Not part of the wire protocol, but required of `pykst` and `kstrs` so that
+they behave the same:
+
+- Connection errors are distinct from protocol errors: `NotRunning` (no
+  socket / connection refused), `ConnectionClosed` (with
+  `reason = "quit"` if `session.closing` was received, else `"crash"`, and
+  `outcome_unknown = true` if a request was in flight), `Timeout`,
+  `KstUnresponsive`, `StartupFailed`.
+- No overall request timeout by default. If a response takes more than 2 s,
+  the client pings every 3 s: no ping answer within 10 s →
+  `KstUnresponsive`; GUI busy or blocked → keep waiting and log (once, then
+  every 30 s) what kst reports.
+- Per-call `timeout=`: on expiry, `cancel` the request and raise `Timeout`.
+- Protocol errors map by `data.name` to one exception type / enum variant per
+  code, all deriving from a common `KstError`.
+
+---
+
+## 8. Phase-1 object types
+
+`describe` is authoritative; this table is the intended phase-1 set, to
+review the naming. All have the `object` properties (`handle`, `type`,
+`name`).
+
+| type | inherits | creatable | main properties | methods |
+|---|---|---|---|---|
+| `data_source` | object | yes | `file` (path, required, create-only), `source_type` (ro, plugin name), `fields`, `scalars`, `strings`, `matrices` (ro lists), `frame_count` (ro) | `field_info {field}` |
+| `vector` | object | abstract | `length`, `min`, `max`, `mean` (ro) | — |
+| `data_vector` | vector | yes | `data_source`, `field`, `start`, `num_frames`, `count_from_end`, `skip`, `skip_average`, `samples_per_frame` (ro) | — |
+| `generated_vector` | vector | yes | `from`, `to`, `num_samples` | — |
+| `scalar` | object | yes (editable) | `value` (rw; `operation_failed` unless `editable`), `editable` (ro) | — |
+| `data_scalar` | scalar | yes | `data_source`, `field` | — |
+| `vector_scalar` | scalar | yes | `data_source`, `field`, `frame` (`-1` = last) | — |
+| `string` | object | yes (editable) | `value`, `editable` (ro), as for `scalar` | — |
+| `data_string` | string | yes | `data_source`, `field` | — |
+| `matrix` | object | abstract | `width`, `height`, `min`, `max` (ro) | — |
+| `data_matrix` | matrix | yes | `data_source`, `field`, `x_start`, `y_start`, `x_count`, `y_count` (`-1` = to the end), `skip`, `skip_average`, `frame` | — |
+| `data_object` | object | abstract | `outputs` (ro: output name → handle) | — |
+| `equation` | data_object | yes | `equation`, `x`, `interpolate`; outputs `x_out`, `y_out` | — |
+| `histogram` | data_object | yes | `vector`, `num_bins`, `range`, `auto_range`, `normalization` (`number`, `percent`, `fraction`, `peak_one`); outputs `bins`, `counts` | — |
+| `spectrum` | data_object | yes | `vector`, `sample_rate`, `fft_length_exponent`, `average`, `apodize`, `apodize_function`, `gaussian_sigma`, `remove_mean`, `output` (`amplitude_spectral_density`, ...), `vector_units`, `rate_units`; outputs `frequency`, `spectrum` | — |
+| `relation` | object | abstract | `ignore_in_auto_scale` | — |
+| `curve` | relation | yes | `x`, `y`, `x_error`, `y_error`, `x_minus_error`, `y_minus_error`, `color`, `line_width`, `line_style`, `has_lines`, `has_points`, `point_type`, `point_size`, `point_density`, `has_bars`, `bar_fill_color`, `has_head`, `head_color` | — |
+| `view_item` | object | abstract | `tab` (create-only), `pos` (centre), `size` | — |
+| `plot` | view_item | yes | `title`, `x_label`, `y_label` (`""` = auto), `x_log`, `y_log`, `x_range`, `y_range`, `x_zoom_mode`, `y_zoom_mode`, `show_legend`, `relations` (ro) | `add {object}`, `remove {object}`, `auto_zoom` |
+
+Data sources open with their plugin's default configuration (as from the
+command line without `--ascii...` options); typed per-plugin options, listed
+in `describe`, come in a later phase. Images, editable vectors/matrices,
+vector values and export are phase 2;
+plugins phase 1b; labels, legends, boxes, lines, arrows, pictures after that.
+
+---
+
+## 9. Binary attachments *(phase 2, reserved)*
+
+Sketch only, to show that phase 1's framing leaves room:
+
+- The blob area is a sequence of blobs, each `nbytes:u64le` followed by the
+  bytes and zero padding to a multiple of 8.
+- JSON refers to blob *i* with
+  `{"$blob": i, "dtype": "f8", "shape": [1000]}`; dtypes are numpy-style
+  codes (`f8`, `f4`, `i8`, `i4`, `i2`, `u1`, `u2`, ...) and always
+  little-endian, C order.
+
+---
+
+## 10. Conformance
+
+`tests/ipc/` holds the conformance tests. They start a private headless kst
+(`--headless --ipc-socket ... --ipc-owned`) and drive it through both
+clients, so each phase is tested in Rust and Python against the same server.
+Low-level tests (framing, malformed input, ordering, gate) use raw sockets.

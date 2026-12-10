@@ -174,6 +174,7 @@ void Primitive::fatalError(const QString& msg)
     fflush(stderr);
     exit(-2);
   }
+  NestedEventLoop nested;
   QMessageBox::StandardButton btn = QMessageBox::critical(0, "A fatal error occurred", message, QMessageBox::Abort | QMessageBox::Ignore);
   if (btn == QMessageBox::Abort) {
     exit(-2);

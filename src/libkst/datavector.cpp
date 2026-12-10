@@ -33,7 +33,6 @@
 #include "math_kst.h"
 #include "objectstore.h"
 #include "updatemanager.h"
-#include "vectorscriptinterface.h"
 
 // _readToEnd  _countFromEnd   Action
 //  true        false           read from ReqF0 to end of file
@@ -88,10 +87,6 @@ bool DataVector::isValid() const {
     return rc;
   }
   return false;
-}
-
-ScriptInterface *DataVector::createScriptInterface() {
-  return new DataVectorSI(this);
 }
 
 bool DataVector::checkValidity(const DataSourcePtr &ds) const {
@@ -802,47 +797,6 @@ int DataVector::rereadDirty() {
     }
   }
   return n;
-}
-
-QByteArray DataVector::scriptInterface(QList<QByteArray> &c) {
-  Q_ASSERT(c.size());
-  if (c[0] == "changeFrames") {
-    if (c.size() != 8) {
-      return QByteArray("Bad parameter count (!=7).");
-    }
-    // args: f0 countFromEnd n readToEnd skip doSkip doAve
-    changeFrames(c[1].toDouble(), (c[2] == "true"), c[3].toDouble(),
-                 (c[4] == "true"), c[5].toInt(), (c[6] == "true") ? 1 : 0,
-                 (c[7] == "true") ? 1 : 0);
-    return QByteArray("Done.");
-  } else if (c[0] == "numFrames") {
-    return QByteArray::number(numFrames());
-  } else if (c[0] == "startFrame") {
-    return QByteArray::number(startFrame());
-  } else if (c[0] == "doSkip") {
-    return QByteArray(doSkip() ? "true" : "false");
-  } else if (c[0] == "doAve") {
-    return QByteArray(doAve() ? "true" : "false");
-  } else if (c[0] == "skip") {
-    return QByteArray::number(skip());
-  } else if (c[0] == "reload") {
-    reload();
-    return QByteArray("Done");
-  } else if (c[0] == "samplesPerFrame") {
-    return QByteArray::number(samplesPerFrame());
-  } else if (c[0] == "fileLength") {
-    return QByteArray::number(fileLength());
-  } else if (c[0] == "readToEOF") {
-    return QByteArray(readToEOF() ? "true" : "false");
-  } else if (c[0] == "countFromEOF") {
-    return QByteArray(countFromEOF() ? "true" : "false");
-  } else if (c[0] == "descriptionTip") {
-    return QByteArray(descriptionTip().toLatin1());
-  } else if (c[0] == "isValid") {
-    return isValid() ? "true" : "false";
-  }
-
-  return "No such command...";
 }
 
 /** Returns intrinsic samples per frame */

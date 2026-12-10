@@ -46,7 +46,6 @@ class KSTCORE_EXPORT EditableVector : public Vector {
 
     void loadFromTmpFile(QFile &fp);
 
-    ScriptInterface* createScriptInterface();
 
   protected:
     long double _sum;

@@ -17,8 +17,6 @@
 
 #include "object.h"
 
-class ScriptInterface;
-
 #include "objectstore.h"
 
 namespace Kst {
@@ -27,7 +25,7 @@ const QString Object::staticTypeString = "Object";
 
 Object::Object() :
   Shared(), KstRWLock(), NamedObject(),
-  _store(0L), _serial(0), _serialOfLastChange(0), _interface(0)
+  _store(0L), _serial(0), _serialOfLastChange(0)
 {
 }
 
@@ -47,18 +45,6 @@ void Object::reset() {
 QString Object::typeString() const {
   return staticTypeString;
 }
-
-ScriptInterface* Object::createScriptInterface() {
-  return NULL;
-}
-
-ScriptInterface* Object::scriptInterface() {
-  if (!_interface) {
-    _interface = createScriptInterface();
-  }
-  return _interface;
-}
-
 
 // Returns count - 1 to account for "this" and the list pointer, therefore
 // you MUST have a reference-counted pointer to call this function

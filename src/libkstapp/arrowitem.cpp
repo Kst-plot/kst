@@ -20,7 +20,6 @@
 
 #include "math_kst.h"
 
-#include "arrowscriptinterface.h"
 
 #include <debug.h>
 
@@ -50,11 +49,6 @@ ArrowItem::ArrowItem(View *parent)
 
 ArrowItem::~ArrowItem() {
 }
-
-ScriptInterface* ArrowItem::createScriptInterface() {
-  return new ArrowSI(this);
-}
-
 
 void ArrowItem::paint(QPainter *painter) {
   QLineF thisline = line();

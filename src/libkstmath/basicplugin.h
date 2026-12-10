@@ -91,7 +91,6 @@ class KSTMATH_EXPORT BasicPlugin : public DataObject {
     virtual bool hasParameterVector() const { return _outputVectors.contains("Parameters Vector");}
     virtual QString parameterVectorToString() const { return label(9);}
 
-    virtual ScriptInterface* createScriptInterface();
 
   protected:
     BasicPlugin(ObjectStore *store);

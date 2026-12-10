@@ -80,7 +80,6 @@ class KSTCORE_EXPORT VScalar : public Scalar, public DataPrimitive {
 
     virtual QString propertyString() const;
 
-    virtual ScriptInterface* createScriptInterface();
 
     /** make a copy of the VScalar */
     virtual PrimitivePtr makeDuplicate() const;

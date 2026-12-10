@@ -19,7 +19,6 @@
 #include "math_kst.h"
 #include "objectstore.h"
 #include "plottickcalculator.h"
-#include "relationscriptinterface.h"
 
 
 #include <QImage>
@@ -60,10 +59,6 @@ void Image::_initializeShortName() {
   if (_imagenum>max_imagenum)
     max_imagenum = _imagenum;
   _imagenum++;
-}
-
-ScriptInterface* Image::createScriptInterface() {
-  return new ImageSI(this);
 }
 
 void Image::save(QXmlStreamWriter &s) {

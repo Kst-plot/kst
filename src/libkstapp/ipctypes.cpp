@@ -1,0 +1,1425 @@
+/***************************************************************************
+ *                                                                         *
+ *   copyright : (C) 2026 The University of Toronto                        *
+ *                   netterfield@astro.utoronto.ca                         *
+ *                                                                         *
+ *   This program is free software; you can redistribute it and/or modify  *
+ *   it under the terms of the GNU General Public License as published by  *
+ *   the Free Software Foundation; either version 2 of the License, or     *
+ *   (at your option) any later version.                                   *
+ *                                                                         *
+ ***************************************************************************/
+
+// The IPC object types of protocol 0.1 (devel-docs/ipc_protocol.md,
+// section 8).  Setters do what the matching edit dialog does on Apply; they
+// run under the object's write lock (see applyProps in ipcregistry.cpp).
+
+#include "ipcregistry.h"
+#include "ipcprotocol.h"
+
+#include "application.h"
+#include "colorsequence.h"
+#include "curve.h"
+#include "curveplacement.h"
+#include "datamatrix.h"
+#include "datascalar.h"
+#include "datasource.h"
+#include "datasourcepluginmanager.h"
+#include "datastring.h"
+#include "datavector.h"
+#include "equation.h"
+#include "generatedvector.h"
+#include "histogram.h"
+#include "image.h"
+#include "mainwindow.h"
+#include "matrix.h"
+#include "objectstore.h"
+#include "plotaxis.h"
+#include "plotitem.h"
+#include "plotrenderitem.h"
+#include "psd.h"
+#include "relation.h"
+#include "scalar.h"
+#include "string_kst.h"
+#include "tabwidget.h"
+#include "vector.h"
+#include "view.h"
+#include "viewitem.h"
+#include "vscalar.h"
+
+#include <QFileInfo>
+#include <QTransform>
+
+namespace Kst {
+namespace Ipc {
+
+namespace {
+
+using K = TypeDesc;
+
+TypeDesc t(K::Kind k) { return TypeDesc::make(k); }
+
+template<class T> SharedPtr<T> as(const Target &target) {
+  return kst_cast<T>(target.object);
+}
+
+QJsonValue handleOf(Object *o) {
+  return o ? QJsonValue(o->shortName()) : QJsonValue(QJsonValue::Null);
+}
+
+QJsonValue range(double a, double b) {
+  return QJsonArray{encodeFloat(a), encodeFloat(b)};
+}
+
+PropInfo ro(const QString &name, const TypeDesc &type, Getter get, const QString &doc = QString()) {
+  PropInfo p;
+  p.name = name;
+  p.type = type;
+  p.readOnly = true;
+  p.get = std::move(get);
+  p.doc = doc;
+  return p;
+}
+
+PropInfo rw(const QString &name, const TypeDesc &type, Getter get, Setter set,
+            const QJsonValue &def = QJsonValue(QJsonValue::Undefined), const QString &doc = QString()) {
+  PropInfo p;
+  p.name = name;
+  p.type = type;
+  p.get = std::move(get);
+  p.set = std::move(set);
+  p.def = def;
+  p.doc = doc;
+  return p;
+}
+
+PropInfo required(PropInfo p) {
+  p.required = true;
+  return p;
+}
+
+// A property only object.create takes (create uses it; no setter).
+PropInfo createOnly(const QString &name, const TypeDesc &type, Getter get, bool req,
+                    const QJsonValue &def = QJsonValue(QJsonValue::Undefined), const QString &doc = QString()) {
+  PropInfo p;
+  p.name = name;
+  p.type = type;
+  p.get = std::move(get);
+  p.required = req;
+  p.def = def;
+  p.doc = doc;
+  return p;
+}
+
+QJsonObject paramData(const QString &param) {
+  QJsonObject d;
+  d.insert(QStringLiteral("param"), param);
+  return d;
+}
+
+void requireAtLeast(const Value &v, qint64 min, const QString &param) {
+  if (v.i < min) {
+    fail(ErrorCode::InvalidParams, QStringLiteral("'%1' must be at least %2").arg(param).arg(min),
+         paramData(param));
+  }
+}
+
+MainWindow *mainWindow() {
+  return kstApp ? kstApp->mainWindow() : nullptr;
+}
+
+int tabOf(ViewItem *item) {
+  if (!item || !item->view() || !mainWindow()) {
+    return -1;
+  }
+  return mainWindow()->tabWidget()->views().indexOf(item->view());
+}
+
+/***************************************************************************/
+/* object, data_source                                                     */
+/***************************************************************************/
+
+// Documentation for properties declared without it, by "type.property" (the
+// type that declares the property) or "*.property" (wherever it is declared
+// without a doc of its own).  It is what describe reports, so it becomes the
+// clients' reference documentation (pykst's docstrings).
+const QHash<QString, QString> &propertyDocs() {
+  static const QHash<QString, QString> docs{
+    {QStringLiteral("object.type"), QStringLiteral("The object's type, e.g. \"data_vector\".")},
+    {QStringLiteral("*.data_source"), QStringLiteral("The data source it reads from.")},
+    {QStringLiteral("*.field"), QStringLiteral("The field of the data source it reads.")},
+    {QStringLiteral("*.editable"), QStringLiteral("Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.")},
+    {QStringLiteral("data_source.matrices"), QStringLiteral("Matrix fields.")},
+    {QStringLiteral("data_source.scalars"), QStringLiteral("Scalar fields.")},
+    {QStringLiteral("data_source.strings"), QStringLiteral("String fields.")},
+
+    {QStringLiteral("vector.length"), QStringLiteral("Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.")},
+    {QStringLiteral("vector.max"), QStringLiteral("Largest value (NaN samples are ignored).")},
+    {QStringLiteral("vector.min"), QStringLiteral("Smallest value (NaN samples are ignored).")},
+    {QStringLiteral("vector.mean"), QStringLiteral("Mean of the values (NaN samples are ignored).")},
+    {QStringLiteral("data_vector.samples_per_frame"), QStringLiteral("Samples per frame of the field; each frame read adds this many samples.")},
+    {QStringLiteral("generated_vector.from"), QStringLiteral("First value.")},
+    {QStringLiteral("generated_vector.to"), QStringLiteral("Last value.")},
+    {QStringLiteral("generated_vector.num_samples"), QStringLiteral("Number of values, at least 2.")},
+
+    {QStringLiteral("scalar.value"), QStringLiteral("The value. Only editable scalars can be set.")},
+    {QStringLiteral("string.value"), QStringLiteral("The value. Only editable strings can be set.")},
+
+    {QStringLiteral("matrix.width"), QStringLiteral("Number of columns.")},
+    {QStringLiteral("matrix.height"), QStringLiteral("Number of rows.")},
+    {QStringLiteral("matrix.max"), QStringLiteral("Largest value.")},
+    {QStringLiteral("matrix.min"), QStringLiteral("Smallest value.")},
+    {QStringLiteral("data_matrix.skip_average"), QStringLiteral("With skip, average the skipped elements instead of dropping them.")},
+
+    {QStringLiteral("equation.equation"), QStringLiteral("The expression, e.g. \"sin(x) * [X2]\". x is the x vector; other vectors and scalars are referred to by handle or name in brackets.")},
+    {QStringLiteral("equation.x"), QStringLiteral("The vector the equation is evaluated at.")},
+    {QStringLiteral("equation.x_out"), QStringLiteral("Output: the x values (a copy of x, or x interpolated).")},
+    {QStringLiteral("equation.y_out"), QStringLiteral("Output: the equation's values.")},
+
+    {QStringLiteral("histogram.vector"), QStringLiteral("The vector to histogram.")},
+    {QStringLiteral("histogram.normalization"), QStringLiteral("How counts are scaled: number (the count in each bin), percent, fraction, or peak_one (the largest bin is 1).")},
+    {QStringLiteral("histogram.bins"), QStringLiteral("Output: the bin centres.")},
+    {QStringLiteral("histogram.counts"), QStringLiteral("Output: the (normalized) counts.")},
+
+    {QStringLiteral("spectrum.vector"), QStringLiteral("The vector to take the spectrum of.")},
+    {QStringLiteral("spectrum.sample_rate"), QStringLiteral("Samples per unit of rate_units (e.g. samples per second, for Hz).")},
+    {QStringLiteral("spectrum.rate_units"), QStringLiteral("Units of sample_rate and of the frequency output, e.g. \"Hz\".")},
+    {QStringLiteral("spectrum.vector_units"), QStringLiteral("Units of the vector, e.g. \"V\"; used in the spectrum's units.")},
+    {QStringLiteral("spectrum.remove_mean"), QStringLiteral("Subtract the mean before the FFT.")},
+    {QStringLiteral("spectrum.apodize"), QStringLiteral("Apply the apodize_function window before the FFT.")},
+    {QStringLiteral("spectrum.apodize_function"), QStringLiteral("The window function, if apodize.")},
+    {QStringLiteral("spectrum.gaussian_sigma"), QStringLiteral("Width of the gaussian window, if apodize_function is gaussian.")},
+    {QStringLiteral("spectrum.fft_length_exponent"), QStringLiteral("The FFT length is 2 to this power.")},
+    {QStringLiteral("spectrum.output"), QStringLiteral("What the spectrum output holds: amplitude or power, as a spectral density or a spectrum.")},
+    {QStringLiteral("spectrum.frequency"), QStringLiteral("Output: the frequencies.")},
+    {QStringLiteral("spectrum.spectrum"), QStringLiteral("Output: the spectrum.")},
+
+    {QStringLiteral("relation.ignore_in_auto_scale"), QStringLiteral("Leave it out when the plot scales its axes automatically.")},
+    {QStringLiteral("curve.x"), QStringLiteral("The x vector.")},
+    {QStringLiteral("curve.y"), QStringLiteral("The y vector.")},
+    {QStringLiteral("curve.x_error"), QStringLiteral("Error bars in x (symmetric, or the + side if x_minus_error is set); null for no error bars.")},
+    {QStringLiteral("curve.y_error"), QStringLiteral("Error bars in y (symmetric, or the + side if y_minus_error is set); null for no error bars.")},
+    {QStringLiteral("curve.x_minus_error"), QStringLiteral("The - side of asymmetric x error bars; null to use x_error for both.")},
+    {QStringLiteral("curve.y_minus_error"), QStringLiteral("The - side of asymmetric y error bars; null to use y_error for both.")},
+    {QStringLiteral("curve.color"), QStringLiteral("Colour of lines and points: a name (\"red\") or \"#rrggbb\". Default: the next colour of kst's sequence.")},
+    {QStringLiteral("curve.line_width"), QStringLiteral("Line width, in points.")},
+    {QStringLiteral("curve.line_style"), QStringLiteral("Line style.")},
+    {QStringLiteral("curve.has_lines"), QStringLiteral("Draw lines between samples.")},
+    {QStringLiteral("curve.has_points"), QStringLiteral("Draw a symbol at each sample.")},
+    {QStringLiteral("curve.point_type"), QStringLiteral("The point symbol: 0 to 13, in the order of the curve dialog's list.")},
+    {QStringLiteral("curve.point_size"), QStringLiteral("Point size, relative to the plot (the curve dialog's units).")},
+    {QStringLiteral("curve.point_density"), QStringLiteral("With lines and points: 0 draws a point at every sample; 1 to 4 draw progressively fewer.")},
+    {QStringLiteral("curve.has_bars"), QStringLiteral("Draw a bar from 0 to each sample (a bar chart).")},
+    {QStringLiteral("curve.bar_fill_color"), QStringLiteral("Fill colour of the bars.")},
+    {QStringLiteral("curve.has_head"), QStringLiteral("Mark the last sample.")},
+    {QStringLiteral("curve.head_color"), QStringLiteral("Colour of the head mark.")},
+
+    {QStringLiteral("plot.title"), QStringLiteral("The plot's title; \"\" = automatic.")},
+    {QStringLiteral("plot.show_legend"), QStringLiteral("Show a legend of the plot's curves.")},
+    {QStringLiteral("plot.x_log"), QStringLiteral("Logarithmic x axis.")},
+    {QStringLiteral("plot.y_log"), QStringLiteral("Logarithmic y axis.")},
+    {QStringLiteral("plot.x_zoom_mode"), QStringLiteral("How the x axis follows the data: auto, auto_border (auto with a margin), fixed (x_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).")},
+    {QStringLiteral("plot.y_zoom_mode"), QStringLiteral("How the y axis follows the data: auto, auto_border (auto with a margin), fixed (y_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).")},
+  };
+  return docs;
+}
+
+TypeInfo documented(TypeInfo type) {
+  for (PropInfo &p : type.props) {
+    if (p.doc.isEmpty()) {
+      p.doc = propertyDocs().value(type.name + QLatin1Char('.') + p.name,
+                                   propertyDocs().value(QStringLiteral("*.") + p.name));
+    }
+  }
+  return type;
+}
+
+void addObject(Registry &r) {
+  TypeInfo type;
+  type.name = QStringLiteral("object");
+  type.abstract = true;
+  type.doc = QStringLiteral("Base of every kst object.");
+  type.matches = [](const Target &target) { return !target.isNull(); };
+  type.props << ro(QStringLiteral("handle"), t(K::String),
+                   [](const Target &target) { return target.handle(); },
+                   QStringLiteral("Short name, e.g. V3."));
+  type.props << ro(QStringLiteral("type"), t(K::String), [](const Target &target) {
+    const TypeInfo *ti = Registry::self().typeOf(target);
+    return ti ? QJsonValue(ti->name) : QJsonValue(QJsonValue::Null);
+  });
+  type.props << rw(QStringLiteral("name"), t(K::String),
+                   [](const Target &target) { return target.name(); },
+                   [](Context &, const Target &target, const Value &v) {
+                     if (target.object) {
+                       target.object->setDescriptiveName(v.s);
+                     } else if (target.item) {
+                       target.item->setDescriptiveName(v.s);
+                     }
+                   },
+                   QJsonValue(QJsonValue::Undefined),
+                   QStringLiteral("Descriptive name. Setting it turns automatic naming off; "
+                                  "setting \"\" turns it back on."));
+  r.add(documented(type));
+}
+
+qint64 sourceFrameCount(DataSourcePtr ds) {
+  if (ds->vector().isValid(QStringLiteral("INDEX"))) {
+    return qint64(ds->vector().dataInfo(QStringLiteral("INDEX")).frameCount);
+  }
+  const QStringList fields = ds->vector().list();
+  return fields.isEmpty() ? 0 : qint64(ds->vector().dataInfo(fields.first()).frameCount);
+}
+
+void addDataSource(Registry &r) {
+  TypeInfo type;
+  type.name = QStringLiteral("data_source");
+  type.inherits = QStringLiteral("object");
+  type.prefix = QStringLiteral("DS");
+  type.doc = QStringLiteral("A data file (or other source) opened by one of kst's data source plugins, "
+                            "with its default configuration. kst keeps one per file.");
+  type.matches = [](const Target &target) { return bool(as<DataSource>(target)); };
+  type.props << createOnly(QStringLiteral("file"), t(K::Path),
+                           [](const Target &target) { return as<DataSource>(target)->fileName(); }, true,
+                           QJsonValue(QJsonValue::Undefined),
+                           QStringLiteral("The file, on kst's machine."));
+  type.props << ro(QStringLiteral("source_type"), t(K::String),
+                   [](const Target &target) { return as<DataSource>(target)->fileType(); },
+                   QStringLiteral("The data source plugin that reads it."));
+  type.props << ro(QStringLiteral("fields"), TypeDesc::listOf(t(K::String)), [](const Target &target) {
+    return QJsonArray::fromStringList(as<DataSource>(target)->vector().list());
+  }, QStringLiteral("Vector fields."));
+  type.props << ro(QStringLiteral("scalars"), TypeDesc::listOf(t(K::String)), [](const Target &target) {
+    return QJsonArray::fromStringList(as<DataSource>(target)->scalar().list());
+  });
+  type.props << ro(QStringLiteral("strings"), TypeDesc::listOf(t(K::String)), [](const Target &target) {
+    return QJsonArray::fromStringList(as<DataSource>(target)->string().list());
+  });
+  type.props << ro(QStringLiteral("matrices"), TypeDesc::listOf(t(K::String)), [](const Target &target) {
+    return QJsonArray::fromStringList(as<DataSource>(target)->matrix().list());
+  });
+  type.props << ro(QStringLiteral("frame_count"), t(K::Int), [](const Target &target) {
+    return double(sourceFrameCount(as<DataSource>(target)));
+  }, QStringLiteral("Frames in the source (of its INDEX field, or else its first field)."));
+
+  MethodInfo info;
+  info.name = QStringLiteral("field_info");
+  info.doc = QStringLiteral("Frame count and samples per frame of a vector field.");
+  info.writes = false;
+  info.args << ArgInfo{QStringLiteral("field"), t(K::String), true, QJsonValue(QJsonValue::Undefined), QString()};
+  QJsonObject ret;
+  info.returns = t(K::Object);
+  info.call = [](Context &, const Target &target, const QHash<QString, Value> &args) -> QJsonValue {
+    DataSourcePtr ds = as<DataSource>(target);
+    const QString field = args.value(QStringLiteral("field")).s;
+    if (!ds->vector().isValid(field)) {
+      QJsonObject d = paramData(QStringLiteral("field"));
+      d.insert(QStringLiteral("file"), ds->fileName());
+      d.insert(QStringLiteral("field"), field);
+      fail(ErrorCode::DataSourceError, QStringLiteral("%1 has no field '%2'").arg(ds->fileName(), field), d);
+    }
+    const DataVector::DataInfo di = ds->vector().dataInfo(field);
+    QJsonObject o;
+    o.insert(QStringLiteral("frame_count"), double(di.frameCount));
+    o.insert(QStringLiteral("samples_per_frame"), di.samplesPerFrame);
+    return o;
+  };
+  type.methods << info;
+
+  type.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    const QString file = QFileInfo(props.value(QStringLiteral("file")).s).absoluteFilePath();
+    QJsonObject d;
+    d.insert(QStringLiteral("param"), QStringLiteral("file"));
+    d.insert(QStringLiteral("file"), file);
+    Target target;
+    for (DataSourcePtr ds : ctx.store->dataSourceList()) {
+      if (ds->fileName() == file) {
+        target.object = ds;
+        ctx.createExtra.insert(QStringLiteral("existing"), true);
+        return target;
+      }
+    }
+    if (!QFileInfo::exists(file)) {
+      fail(ErrorCode::DataSourceError, QStringLiteral("no such file: %1").arg(file), d);
+    }
+    DataSourcePtr ds = DataSourcePluginManager::findOrLoadSource(ctx.store, file);
+    if (!ds) {
+      fail(ErrorCode::DataSourceError, QStringLiteral("no data source plugin can read %1").arg(file), d);
+    }
+    target.object = ds;
+    return target;
+  };
+  r.add(documented(type));
+}
+
+// Checks that a data primitive's field exists in its source.
+void checkField(DataSourcePtr ds, const QString &field, bool exists) {
+  if (!exists) {
+    QJsonObject d = paramData(QStringLiteral("field"));
+    d.insert(QStringLiteral("file"), ds ? ds->fileName() : QString());
+    d.insert(QStringLiteral("field"), field);
+    fail(ErrorCode::DataSourceError,
+         QStringLiteral("%1 has no field '%2'").arg(ds ? ds->fileName() : QString(), field), d);
+  }
+}
+
+/***************************************************************************/
+/* vectors                                                                 */
+/***************************************************************************/
+
+void addVectors(Registry &r) {
+  TypeInfo vector;
+  vector.name = QStringLiteral("vector");
+  vector.inherits = QStringLiteral("object");
+  vector.prefix = QStringLiteral("V");
+  vector.abstract = true;
+  vector.doc = QStringLiteral("Any vector.");
+  vector.matches = [](const Target &target) { return bool(as<Vector>(target)); };
+  vector.props << ro(QStringLiteral("length"), t(K::Int),
+                     [](const Target &target) { return double(as<Vector>(target)->length()); });
+  vector.props << ro(QStringLiteral("min"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Vector>(target)->min()); });
+  vector.props << ro(QStringLiteral("max"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Vector>(target)->max()); });
+  vector.props << ro(QStringLiteral("mean"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Vector>(target)->mean()); });
+  r.add(documented(vector));
+
+  // data_vector ------------------------------------------------------------
+  struct Frames {
+    DataSourcePtr ds;
+    QString field;
+    double f0, n;
+    bool countFromEnd, readToEnd;
+    int skip;
+    bool doSkip, doAve;
+  };
+  auto frames = [](DataVectorPtr v) {
+    return Frames{v->dataSource(), v->field(), v->reqStartFrame(), v->reqNumFrames(),
+                  v->reqCountFromEnd(), v->reqReadToEnd(), v->skip(), v->doSkip(), v->doAve()};
+  };
+  auto apply = [](DataVectorPtr v, const Frames &f) {
+    v->change(f.ds, f.field, f.f0, f.countFromEnd, f.n, f.readToEnd, f.skip, f.doSkip, f.doAve);
+  };
+
+  TypeInfo dv;
+  dv.name = QStringLiteral("data_vector");
+  dv.inherits = QStringLiteral("vector");
+  dv.prefix = QStringLiteral("V");
+  dv.doc = QStringLiteral("A vector read from a field of a data source.");
+  dv.matches = [](const Target &target) { return bool(as<DataVector>(target)); };
+  dv.props << required(rw(QStringLiteral("data_source"), TypeDesc::handle(QStringLiteral("data_source")),
+    [](const Target &target) { return handleOf(as<DataVector>(target)->dataSource()); },
+    [=](Context &, const Target &target, const Value &v) {
+      DataVectorPtr dvp = as<DataVector>(target);
+      Frames f = frames(dvp);
+      f.ds = as<DataSource>(v.target);
+      apply(dvp, f);
+    }));
+  dv.props << required(rw(QStringLiteral("field"), t(K::String),
+    [](const Target &target) { return as<DataVector>(target)->field(); },
+    [=](Context &, const Target &target, const Value &v) {
+      DataVectorPtr dvp = as<DataVector>(target);
+      Frames f = frames(dvp);
+      f.field = v.s;
+      apply(dvp, f);
+    }));
+  dv.props << rw(QStringLiteral("start"), t(K::Int),
+    [](const Target &target) { return double(as<DataVector>(target)->reqStartFrame()); },
+    [=](Context &, const Target &target, const Value &v) {
+      requireAtLeast(v, 0, QStringLiteral("start"));
+      DataVectorPtr dvp = as<DataVector>(target);
+      Frames f = frames(dvp);
+      f.f0 = double(v.i);
+      apply(dvp, f);
+    }, 0, QStringLiteral("First frame. Ignored if count_from_end."));
+  dv.props << rw(QStringLiteral("num_frames"), t(K::Int),
+    [](const Target &target) {
+      DataVectorPtr dvp = as<DataVector>(target);
+      return dvp->reqReadToEnd() ? -1.0 : double(dvp->reqNumFrames());
+    },
+    [=](Context &, const Target &target, const Value &v) {
+      if (v.i != -1) {
+        requireAtLeast(v, 1, QStringLiteral("num_frames"));
+      }
+      DataVectorPtr dvp = as<DataVector>(target);
+      Frames f = frames(dvp);
+      f.readToEnd = (v.i == -1);
+      if (v.i != -1) {
+        f.n = double(v.i);
+      }
+      apply(dvp, f);
+    }, -1, QStringLiteral("Number of frames; -1 reads to the end."));
+  dv.props << rw(QStringLiteral("count_from_end"), t(K::Bool),
+    [](const Target &target) { return as<DataVector>(target)->reqCountFromEnd(); },
+    [=](Context &, const Target &target, const Value &v) {
+      DataVectorPtr dvp = as<DataVector>(target);
+      Frames f = frames(dvp);
+      f.countFromEnd = v.b;
+      apply(dvp, f);
+    }, false, QStringLiteral("Read the last num_frames frames (num_frames must not be -1)."));
+  dv.props << rw(QStringLiteral("skip"), t(K::Int),
+    [](const Target &target) {
+      DataVectorPtr dvp = as<DataVector>(target);
+      return dvp->doSkip() ? double(dvp->skip()) : 0.0;
+    },
+    [=](Context &, const Target &target, const Value &v) {
+      requireAtLeast(v, 0, QStringLiteral("skip"));
+      DataVectorPtr dvp = as<DataVector>(target);
+      Frames f = frames(dvp);
+      f.doSkip = v.i > 0;
+      f.skip = v.i > 0 ? int(v.i) : 1;
+      apply(dvp, f);
+    }, 0, QStringLiteral("Read one frame in every skip; 0 reads every frame."));
+  dv.props << rw(QStringLiteral("skip_average"), t(K::Bool),
+    [](const Target &target) { return as<DataVector>(target)->doAve(); },
+    [=](Context &, const Target &target, const Value &v) {
+      DataVectorPtr dvp = as<DataVector>(target);
+      Frames f = frames(dvp);
+      f.doAve = v.b;
+      apply(dvp, f);
+    }, false, QStringLiteral("With skip, average the skipped frames instead of dropping them."));
+  dv.props << ro(QStringLiteral("samples_per_frame"), t(K::Int),
+                 [](const Target &target) { return as<DataVector>(target)->samplesPerFrame(); });
+  dv.create = [=](Context &ctx, const QHash<QString, Value> &props) {
+    DataVectorPtr dvp = ctx.store->createObject<DataVector>();
+    dvp->writeLock();
+    dvp->change(as<DataSource>(props.value(QStringLiteral("data_source")).target),
+                props.value(QStringLiteral("field")).s, 0, false, 1, true, 1, false, false);
+    dvp->registerChange();
+    dvp->unlock();
+    Target target;
+    target.object = dvp;
+    return target;
+  };
+  dv.check = [](const Target &target) {
+    DataVectorPtr dvp = as<DataVector>(target);
+    DataSourcePtr ds = dvp->dataSource();
+    checkField(ds, dvp->field(), ds && ds->vector().isValid(dvp->field()));
+    if (dvp->reqCountFromEnd() && dvp->reqReadToEnd()) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("count_from_end needs num_frames (not -1)"),
+           paramData(QStringLiteral("count_from_end")));
+    }
+  };
+  r.add(documented(dv));
+
+  // generated_vector -------------------------------------------------------
+  TypeInfo gv;
+  gv.name = QStringLiteral("generated_vector");
+  gv.inherits = QStringLiteral("vector");
+  gv.prefix = QStringLiteral("V");
+  gv.doc = QStringLiteral("Evenly spaced values from 'from' to 'to'.");
+  gv.matches = [](const Target &target) { return bool(as<GeneratedVector>(target)); };
+  struct Gen { double x0, x1; int n; };
+  auto gen = [](GeneratedVectorPtr v) {
+    const int n = v->length();
+    return Gen{n > 0 ? v->value(0) : 0.0, n > 0 ? v->value(n - 1) : 1.0, n};
+  };
+  gv.props << rw(QStringLiteral("from"), t(K::Float),
+    [](const Target &target) {
+      GeneratedVectorPtr v = as<GeneratedVector>(target);
+      return encodeFloat(v->length() > 0 ? v->value(0) : 0.0);
+    },
+    [=](Context &, const Target &target, const Value &v) {
+      GeneratedVectorPtr g = as<GeneratedVector>(target);
+      Gen cur = gen(g);
+      g->changeRange(v.d, cur.x1, cur.n);
+    }, 0.0);
+  gv.props << rw(QStringLiteral("to"), t(K::Float),
+    [](const Target &target) {
+      GeneratedVectorPtr v = as<GeneratedVector>(target);
+      return encodeFloat(v->length() > 0 ? v->value(v->length() - 1) : 1.0);
+    },
+    [=](Context &, const Target &target, const Value &v) {
+      GeneratedVectorPtr g = as<GeneratedVector>(target);
+      Gen cur = gen(g);
+      g->changeRange(cur.x0, v.d, cur.n);
+    }, 1.0);
+  gv.props << rw(QStringLiteral("num_samples"), t(K::Int),
+    [](const Target &target) { return double(as<GeneratedVector>(target)->length()); },
+    [=](Context &, const Target &target, const Value &v) {
+      requireAtLeast(v, 2, QStringLiteral("num_samples"));
+      GeneratedVectorPtr g = as<GeneratedVector>(target);
+      Gen cur = gen(g);
+      g->changeRange(cur.x0, cur.x1, int(v.i));
+    }, 100);
+  gv.create = [](Context &ctx, const QHash<QString, Value> &) {
+    GeneratedVectorPtr g = ctx.store->createObject<GeneratedVector>();
+    g->writeLock();
+    g->changeRange(0.0, 1.0, 100);
+    g->registerChange();
+    g->unlock();
+    Target target;
+    target.object = g;
+    return target;
+  };
+  r.add(documented(gv));
+}
+
+/***************************************************************************/
+/* scalars and strings                                                     */
+/***************************************************************************/
+
+void addScalarsAndStrings(Registry &r) {
+  TypeInfo scalar;
+  scalar.name = QStringLiteral("scalar");
+  scalar.inherits = QStringLiteral("object");
+  scalar.prefix = QStringLiteral("X");
+  scalar.doc = QStringLiteral("A scalar. Created ones are editable; others (data object outputs, "
+                              "vector statistics, data source scalars) are read-only.");
+  scalar.matches = [](const Target &target) { return bool(as<Scalar>(target)); };
+  scalar.props << rw(QStringLiteral("value"), t(K::Float),
+    [](const Target &target) { return encodeFloat(as<Scalar>(target)->value()); },
+    [](Context &, const Target &target, const Value &v) {
+      ScalarPtr s = as<Scalar>(target);
+      if (!s->editable()) {
+        fail(ErrorCode::OperationFailed, QStringLiteral("%1 is computed by kst and cannot be set")
+                                           .arg(s->shortName()));
+      }
+      s->setValue(v.d);
+    }, 0.0);
+  scalar.props << ro(QStringLiteral("editable"), t(K::Bool),
+                     [](const Target &target) { return as<Scalar>(target)->editable(); });
+  scalar.create = [](Context &ctx, const QHash<QString, Value> &) {
+    ScalarPtr s = ctx.store->createObject<Scalar>();
+    s->setOrphan(true);
+    s->setEditable(true);
+    Target target;
+    target.object = s;
+    return target;
+  };
+  r.add(documented(scalar));
+
+  TypeInfo ds;
+  ds.name = QStringLiteral("data_scalar");
+  ds.inherits = QStringLiteral("scalar");
+  ds.prefix = QStringLiteral("X");
+  ds.doc = QStringLiteral("A scalar field of a data source.");
+  ds.matches = [](const Target &target) { return bool(as<DataScalar>(target)); };
+  ds.props << required(rw(QStringLiteral("data_source"), TypeDesc::handle(QStringLiteral("data_source")),
+    [](const Target &target) { return handleOf(as<DataScalar>(target)->dataSource()); },
+    [](Context &, const Target &target, const Value &v) {
+      DataScalarPtr s = as<DataScalar>(target);
+      s->change(as<DataSource>(v.target), s->field());
+    }));
+  ds.props << required(rw(QStringLiteral("field"), t(K::String),
+    [](const Target &target) { return as<DataScalar>(target)->field(); },
+    [](Context &, const Target &target, const Value &v) {
+      DataScalarPtr s = as<DataScalar>(target);
+      s->change(s->dataSource(), v.s);
+    }));
+  ds.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    DataScalarPtr s = ctx.store->createObject<DataScalar>();
+    s->writeLock();
+    s->change(as<DataSource>(props.value(QStringLiteral("data_source")).target),
+              props.value(QStringLiteral("field")).s);
+    s->unlock();
+    Target target;
+    target.object = s;
+    return target;
+  };
+  ds.check = [](const Target &target) {
+    DataScalarPtr s = as<DataScalar>(target);
+    DataSourcePtr src = s->dataSource();
+    checkField(src, s->field(), src && src->scalar().isValid(s->field()));
+  };
+  r.add(documented(ds));
+
+  TypeInfo vs;
+  vs.name = QStringLiteral("vector_scalar");
+  vs.inherits = QStringLiteral("scalar");
+  vs.prefix = QStringLiteral("X");
+  vs.doc = QStringLiteral("One frame of a vector field of a data source.");
+  vs.matches = [](const Target &target) { return bool(as<VScalar>(target)); };
+  vs.props << required(rw(QStringLiteral("data_source"), TypeDesc::handle(QStringLiteral("data_source")),
+    [](const Target &target) { return handleOf(as<VScalar>(target)->dataSource()); },
+    [](Context &, const Target &target, const Value &v) {
+      VScalarPtr s = as<VScalar>(target);
+      s->change(as<DataSource>(v.target), s->field(), s->F0());
+    }));
+  vs.props << required(rw(QStringLiteral("field"), t(K::String),
+    [](const Target &target) { return as<VScalar>(target)->field(); },
+    [](Context &, const Target &target, const Value &v) {
+      VScalarPtr s = as<VScalar>(target);
+      s->change(s->dataSource(), v.s, s->F0());
+    }));
+  vs.props << rw(QStringLiteral("frame"), t(K::Int),
+    [](const Target &target) { return double(as<VScalar>(target)->F0()); },
+    [](Context &, const Target &target, const Value &v) {
+      requireAtLeast(v, -1, QStringLiteral("frame"));
+      VScalarPtr s = as<VScalar>(target);
+      s->change(s->dataSource(), s->field(), v.i);
+    }, -1, QStringLiteral("The frame; -1 is the last."));
+  vs.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    VScalarPtr s = ctx.store->createObject<VScalar>();
+    s->writeLock();
+    s->change(as<DataSource>(props.value(QStringLiteral("data_source")).target),
+              props.value(QStringLiteral("field")).s, -1);
+    s->unlock();
+    Target target;
+    target.object = s;
+    return target;
+  };
+  vs.check = [](const Target &target) {
+    VScalarPtr s = as<VScalar>(target);
+    DataSourcePtr src = s->dataSource();
+    checkField(src, s->field(), src && src->vector().isValid(s->field()));
+  };
+  r.add(documented(vs));
+
+  TypeInfo string;
+  string.name = QStringLiteral("string");
+  string.inherits = QStringLiteral("object");
+  string.prefix = QStringLiteral("T");
+  string.doc = QStringLiteral("A string. Created ones are editable; others are read-only.");
+  string.matches = [](const Target &target) { return bool(as<String>(target)); };
+  string.props << rw(QStringLiteral("value"), t(K::String),
+    [](const Target &target) { return as<String>(target)->value(); },
+    [](Context &, const Target &target, const Value &v) {
+      StringPtr s = as<String>(target);
+      if (!s->editable()) {
+        fail(ErrorCode::OperationFailed, QStringLiteral("%1 is computed by kst and cannot be set")
+                                           .arg(s->shortName()));
+      }
+      s->setValue(v.s);
+    }, QString());
+  string.props << ro(QStringLiteral("editable"), t(K::Bool),
+                     [](const Target &target) { return as<String>(target)->editable(); });
+  string.create = [](Context &ctx, const QHash<QString, Value> &) {
+    StringPtr s = ctx.store->createObject<String>();
+    s->setOrphan(true);
+    s->setEditable(true);
+    Target target;
+    target.object = s;
+    return target;
+  };
+  r.add(documented(string));
+
+  TypeInfo dstr;
+  dstr.name = QStringLiteral("data_string");
+  dstr.inherits = QStringLiteral("string");
+  dstr.prefix = QStringLiteral("T");
+  dstr.doc = QStringLiteral("A string field of a data source.");
+  dstr.matches = [](const Target &target) { return bool(as<DataString>(target)); };
+  dstr.props << required(rw(QStringLiteral("data_source"), TypeDesc::handle(QStringLiteral("data_source")),
+    [](const Target &target) { return handleOf(as<DataString>(target)->dataSource()); },
+    [](Context &, const Target &target, const Value &v) {
+      DataStringPtr s = as<DataString>(target);
+      s->change(as<DataSource>(v.target), s->field(), 0);
+    }));
+  dstr.props << required(rw(QStringLiteral("field"), t(K::String),
+    [](const Target &target) { return as<DataString>(target)->field(); },
+    [](Context &, const Target &target, const Value &v) {
+      DataStringPtr s = as<DataString>(target);
+      s->change(s->dataSource(), v.s, 0);
+    }));
+  dstr.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    DataStringPtr s = ctx.store->createObject<DataString>();
+    s->writeLock();
+    s->change(as<DataSource>(props.value(QStringLiteral("data_source")).target),
+              props.value(QStringLiteral("field")).s, 0);
+    s->unlock();
+    Target target;
+    target.object = s;
+    return target;
+  };
+  dstr.check = [](const Target &target) {
+    DataStringPtr s = as<DataString>(target);
+    DataSourcePtr src = s->dataSource();
+    checkField(src, s->field(), src && src->string().isValid(s->field()));
+  };
+  r.add(documented(dstr));
+}
+
+/***************************************************************************/
+/* matrices                                                                */
+/***************************************************************************/
+
+void addMatrices(Registry &r) {
+  TypeInfo matrix;
+  matrix.name = QStringLiteral("matrix");
+  matrix.inherits = QStringLiteral("object");
+  matrix.prefix = QStringLiteral("M");
+  matrix.abstract = true;
+  matrix.doc = QStringLiteral("Any matrix.");
+  matrix.matches = [](const Target &target) { return bool(as<Matrix>(target)); };
+  matrix.props << ro(QStringLiteral("width"), t(K::Int),
+                     [](const Target &target) { return as<Matrix>(target)->xNumSteps(); });
+  matrix.props << ro(QStringLiteral("height"), t(K::Int),
+                     [](const Target &target) { return as<Matrix>(target)->yNumSteps(); });
+  matrix.props << ro(QStringLiteral("min"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Matrix>(target)->minValue()); });
+  matrix.props << ro(QStringLiteral("max"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Matrix>(target)->maxValue()); });
+  r.add(documented(matrix));
+
+  struct Params {
+    DataSourcePtr ds;
+    QString field;
+    int xs, ys, xn, yn;
+    bool doAve, doSkip;
+    int skip;
+    qint64 frame;
+  };
+  auto params = [](DataMatrixPtr m) {
+    return Params{m->dataSource(), m->field(),
+                  m->xCountFromEnd() ? -1 : m->reqXStart(), m->yCountFromEnd() ? -1 : m->reqYStart(),
+                  m->xReadToEnd() ? -1 : m->reqXNumSteps(), m->yReadToEnd() ? -1 : m->reqYNumSteps(),
+                  m->doAverage(), m->doSkip(), m->skip(), m->frame()};
+  };
+  auto apply = [](DataMatrixPtr m, const Params &p) {
+    m->change(p.ds, p.field, p.xs, p.ys, p.xn, p.yn, p.doAve, p.doSkip, p.skip, p.frame,
+              false, 0.0, 0.0, 1.0, 1.0);
+  };
+  using Field = std::function<void(Params &, const Value &)>;
+  auto setter = [=](Field f) {
+    return [=](Context &, const Target &target, const Value &v) {
+      DataMatrixPtr m = as<DataMatrix>(target);
+      Params p = params(m);
+      f(p, v);
+      apply(m, p);
+    };
+  };
+
+  TypeInfo dm;
+  dm.name = QStringLiteral("data_matrix");
+  dm.inherits = QStringLiteral("matrix");
+  dm.prefix = QStringLiteral("M");
+  dm.doc = QStringLiteral("A matrix read from a matrix field of a data source.");
+  dm.matches = [](const Target &target) { return bool(as<DataMatrix>(target)); };
+  dm.props << required(rw(QStringLiteral("data_source"), TypeDesc::handle(QStringLiteral("data_source")),
+    [](const Target &target) { return handleOf(as<DataMatrix>(target)->dataSource()); },
+    setter([](Params &p, const Value &v) { p.ds = as<DataSource>(v.target); })));
+  dm.props << required(rw(QStringLiteral("field"), t(K::String),
+    [](const Target &target) { return as<DataMatrix>(target)->field(); },
+    setter([](Params &p, const Value &v) { p.field = v.s; })));
+  dm.props << rw(QStringLiteral("x_start"), t(K::Int),
+    [=](const Target &target) { return double(params(as<DataMatrix>(target)).xs); },
+    setter([](Params &p, const Value &v) { requireAtLeast(v, -1, QStringLiteral("x_start")); p.xs = int(v.i); }),
+    0, QStringLiteral("First column; -1 counts from the end."));
+  dm.props << rw(QStringLiteral("y_start"), t(K::Int),
+    [=](const Target &target) { return double(params(as<DataMatrix>(target)).ys); },
+    setter([](Params &p, const Value &v) { requireAtLeast(v, -1, QStringLiteral("y_start")); p.ys = int(v.i); }),
+    0, QStringLiteral("First row; -1 counts from the end."));
+  dm.props << rw(QStringLiteral("x_count"), t(K::Int),
+    [=](const Target &target) { return double(params(as<DataMatrix>(target)).xn); },
+    setter([](Params &p, const Value &v) { requireAtLeast(v, -1, QStringLiteral("x_count")); p.xn = int(v.i); }),
+    -1, QStringLiteral("Columns; -1 reads to the end."));
+  dm.props << rw(QStringLiteral("y_count"), t(K::Int),
+    [=](const Target &target) { return double(params(as<DataMatrix>(target)).yn); },
+    setter([](Params &p, const Value &v) { requireAtLeast(v, -1, QStringLiteral("y_count")); p.yn = int(v.i); }),
+    -1, QStringLiteral("Rows; -1 reads to the end."));
+  dm.props << rw(QStringLiteral("skip"), t(K::Int),
+    [](const Target &target) {
+      DataMatrixPtr m = as<DataMatrix>(target);
+      return m->doSkip() ? double(m->skip()) : 0.0;
+    },
+    setter([](Params &p, const Value &v) {
+      requireAtLeast(v, 0, QStringLiteral("skip"));
+      p.doSkip = v.i > 0;
+      p.skip = v.i > 0 ? int(v.i) : 1;
+    }), 0, QStringLiteral("Read one element in every skip; 0 reads every element."));
+  dm.props << rw(QStringLiteral("skip_average"), t(K::Bool),
+    [](const Target &target) { return as<DataMatrix>(target)->doAverage(); },
+    setter([](Params &p, const Value &v) { p.doAve = v.b; }), false);
+  dm.props << rw(QStringLiteral("frame"), t(K::Int),
+    [](const Target &target) { return double(as<DataMatrix>(target)->frame()); },
+    setter([](Params &p, const Value &v) { requireAtLeast(v, -1, QStringLiteral("frame")); p.frame = v.i; }),
+    -1, QStringLiteral("For image streams: the frame; -1 is the last."));
+  dm.create = [=](Context &ctx, const QHash<QString, Value> &props) {
+    DataMatrixPtr m = ctx.store->createObject<DataMatrix>();
+    m->writeLock();
+    apply(m, Params{as<DataSource>(props.value(QStringLiteral("data_source")).target),
+                    props.value(QStringLiteral("field")).s, 0, 0, -1, -1, false, false, 1, -1});
+    m->registerChange();
+    m->unlock();
+    Target target;
+    target.object = m;
+    return target;
+  };
+  dm.check = [](const Target &target) {
+    DataMatrixPtr m = as<DataMatrix>(target);
+    DataSourcePtr src = m->dataSource();
+    checkField(src, m->field(), src && src->matrix().isValid(m->field()));
+  };
+  r.add(documented(dm));
+}
+
+/***************************************************************************/
+/* data objects                                                            */
+/***************************************************************************/
+
+PropInfo output(const QString &name, std::function<VectorPtr(const Target &)> get) {
+  return ro(name, TypeDesc::handle(QStringLiteral("vector")),
+            [=](const Target &target) { return handleOf(get(target)); });
+}
+
+void addDataObjects(Registry &r) {
+  TypeInfo dobj;
+  dobj.name = QStringLiteral("data_object");
+  dobj.inherits = QStringLiteral("object");
+  dobj.abstract = true;
+  dobj.doc = QStringLiteral("Anything that computes outputs from inputs.");
+  dobj.matches = [](const Target &target) { return bool(as<DataObject>(target)); };
+  dobj.props << ro(QStringLiteral("outputs"), t(K::Object), [](const Target &target) {
+    DataObjectPtr d = as<DataObject>(target);
+    QJsonObject o;
+    for (auto it = d->outputVectors().constBegin(); it != d->outputVectors().constEnd(); ++it) {
+      o.insert(it.key(), handleOf(it.value()));
+    }
+    for (auto it = d->outputScalars().constBegin(); it != d->outputScalars().constEnd(); ++it) {
+      o.insert(it.key(), handleOf(it.value()));
+    }
+    for (auto it = d->outputStrings().constBegin(); it != d->outputStrings().constEnd(); ++it) {
+      o.insert(it.key(), handleOf(it.value()));
+    }
+    for (auto it = d->outputMatrices().constBegin(); it != d->outputMatrices().constEnd(); ++it) {
+      o.insert(it.key(), handleOf(it.value()));
+    }
+    return o;
+  }, QStringLiteral("Output name -> handle."));
+  r.add(documented(dobj));
+
+  // equation ---------------------------------------------------------------
+  TypeInfo eq;
+  eq.name = QStringLiteral("equation");
+  eq.inherits = QStringLiteral("data_object");
+  eq.prefix = QStringLiteral("E");
+  eq.doc = QStringLiteral("y = f(x), evaluated at each sample of x. Vectors and scalars are "
+                          "referred to by name in brackets, e.g. \"sin([V1]) * [X2]\".");
+  eq.matches = [](const Target &target) { return bool(as<Equation>(target)); };
+  eq.props << required(rw(QStringLiteral("equation"), t(K::String),
+    [](const Target &target) { return as<Equation>(target)->equation(); },
+    [](Context &, const Target &target, const Value &v) { as<Equation>(target)->setEquation(v.s); }));
+  eq.props << required(rw(QStringLiteral("x"), TypeDesc::handle(QStringLiteral("vector")),
+    [](const Target &target) { return handleOf(as<Equation>(target)->inputVectors().value(QStringLiteral("X"))); },
+    [](Context &, const Target &target, const Value &v) {
+      EquationPtr e = as<Equation>(target);
+      e->setExistingXVector(as<Vector>(v.target), e->doInterp());
+    }));
+  eq.props << rw(QStringLiteral("interpolate"), t(K::Bool),
+    [](const Target &target) { return as<Equation>(target)->doInterp(); },
+    [](Context &, const Target &target, const Value &v) {
+      as<Equation>(target)->setDoInterp(v.b);
+    }, true, QStringLiteral("Interpolate vectors of other lengths to x's length."));
+  eq.props << output(QStringLiteral("x_out"), [](const Target &target) { return as<Equation>(target)->vX(); });
+  eq.props << output(QStringLiteral("y_out"), [](const Target &target) { return as<Equation>(target)->vY(); });
+  eq.create = [](Context &ctx, const QHash<QString, Value> &) {
+    EquationPtr e = ctx.store->createObject<Equation>();
+    Target target;
+    target.object = e;
+    return target;
+  };
+  eq.check = [](const Target &target) {
+    EquationPtr e = as<Equation>(target);
+    if (!e->isValid()) {
+      QJsonObject d = paramData(QStringLiteral("equation"));
+      d.insert(QStringLiteral("detail"), e->equation());
+      fail(ErrorCode::OperationFailed, QStringLiteral("equation does not parse: %1").arg(e->equation()), d);
+    }
+  };
+  r.add(documented(eq));
+
+  // histogram --------------------------------------------------------------
+  const QStringList norms{QStringLiteral("number"), QStringLiteral("percent"),
+                          QStringLiteral("fraction"), QStringLiteral("peak_one")};
+  TypeInfo hist;
+  hist.name = QStringLiteral("histogram");
+  hist.inherits = QStringLiteral("data_object");
+  hist.prefix = QStringLiteral("H");
+  hist.doc = QStringLiteral("A histogram of a vector.");
+  hist.matches = [](const Target &target) { return bool(as<Histogram>(target)); };
+  hist.props << required(rw(QStringLiteral("vector"), TypeDesc::handle(QStringLiteral("vector")),
+    [](const Target &target) { return handleOf(as<Histogram>(target)->vector()); },
+    [](Context &, const Target &target, const Value &v) { as<Histogram>(target)->setVector(as<Vector>(v.target)); }));
+  hist.props << rw(QStringLiteral("num_bins"), t(K::Int),
+    [](const Target &target) { return as<Histogram>(target)->numberOfBins(); },
+    [](Context &, const Target &target, const Value &v) {
+      requireAtLeast(v, 2, QStringLiteral("num_bins"));
+      as<Histogram>(target)->setNumberOfBins(int(v.i));
+    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Default: chosen from the vector."));
+  hist.props << rw(QStringLiteral("range"), t(K::Range),
+    [](const Target &target) {
+      HistogramPtr h = as<Histogram>(target);
+      return range(h->xMin(), h->xMax());
+    },
+    [](Context &, const Target &target, const Value &v) { as<Histogram>(target)->setXRange(v.x, v.y); },
+    QJsonValue(QJsonValue::Undefined), QStringLiteral("Default: the vector's range."));
+  hist.props << rw(QStringLiteral("auto_range"), t(K::Bool),
+    [](const Target &target) { return as<Histogram>(target)->realTimeAutoBin(); },
+    [](Context &, const Target &target, const Value &v) { as<Histogram>(target)->setRealTimeAutoBin(v.b); },
+    false, QStringLiteral("Recompute bins and range whenever the vector changes."));
+  hist.props << rw(QStringLiteral("normalization"), TypeDesc::enumOf(norms),
+    [=](const Target &target) { return norms.value(int(as<Histogram>(target)->normalizationType())); },
+    [=](Context &, const Target &target, const Value &v) {
+      as<Histogram>(target)->setNormalizationType(Histogram::NormalizationType(norms.indexOf(v.s)));
+    }, QStringLiteral("number"));
+  hist.props << output(QStringLiteral("bins"), [](const Target &target) { return as<Histogram>(target)->vX(); });
+  hist.props << output(QStringLiteral("counts"), [](const Target &target) { return as<Histogram>(target)->vY(); });
+  hist.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    HistogramPtr h = ctx.store->createObject<Histogram>();
+    VectorPtr v = as<Vector>(props.value(QStringLiteral("vector")).target);
+    int n = 60;
+    double xmax = 1.0, xmin = 0.0;
+    Histogram::AutoBin(v, &n, &xmax, &xmin);
+    h->writeLock();
+    h->change(v, xmin, xmax, n, Histogram::Number, false);
+    h->registerChange();
+    h->unlock();
+    Target target;
+    target.object = h;
+    return target;
+  };
+  r.add(documented(hist));
+
+  // spectrum ---------------------------------------------------------------
+  const QStringList windows{QStringLiteral("original"), QStringLiteral("bartlett"), QStringLiteral("blackman"),
+                            QStringLiteral("connes"), QStringLiteral("cosine"), QStringLiteral("gaussian"),
+                            QStringLiteral("hamming"), QStringLiteral("hann"), QStringLiteral("welch"),
+                            QStringLiteral("uniform")};
+  const QStringList outputs{QStringLiteral("amplitude_spectral_density"),
+                            QStringLiteral("power_spectral_density"),
+                            QStringLiteral("amplitude_spectrum"), QStringLiteral("power_spectrum")};
+  TypeInfo psd;
+  psd.name = QStringLiteral("spectrum");
+  psd.inherits = QStringLiteral("data_object");
+  psd.prefix = QStringLiteral("S");
+  psd.doc = QStringLiteral("The spectrum of a vector.");
+  psd.matches = [](const Target &target) { return bool(as<PSD>(target)); };
+  psd.props << required(rw(QStringLiteral("vector"), TypeDesc::handle(QStringLiteral("vector")),
+    [](const Target &target) { return handleOf(as<PSD>(target)->vector()); },
+    [](Context &, const Target &target, const Value &v) { as<PSD>(target)->setVector(as<Vector>(v.target)); }));
+  psd.props << rw(QStringLiteral("sample_rate"), t(K::Float),
+    [](const Target &target) { return encodeFloat(as<PSD>(target)->frequency()); },
+    [](Context &, const Target &target, const Value &v) {
+      if (!(v.d > 0)) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'sample_rate' must be > 0"),
+             paramData(QStringLiteral("sample_rate")));
+      }
+      as<PSD>(target)->setFrequency(v.d);
+    }, 100.0);
+  psd.props << rw(QStringLiteral("average"), t(K::Bool),
+    [](const Target &target) { return as<PSD>(target)->average(); },
+    [](Context &, const Target &target, const Value &v) { as<PSD>(target)->setAverage(v.b); },
+    true, QStringLiteral("Interleaved average of FFTs of length 2^fft_length_exponent."));
+  psd.props << rw(QStringLiteral("fft_length_exponent"), t(K::Int),
+    [](const Target &target) { return as<PSD>(target)->length(); },
+    [](Context &, const Target &target, const Value &v) {
+      if (v.i < 2 || v.i > 30) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'fft_length_exponent' must be 2 to 30"),
+             paramData(QStringLiteral("fft_length_exponent")));
+      }
+      as<PSD>(target)->setLength(int(v.i));
+    }, 12);
+  psd.props << rw(QStringLiteral("apodize"), t(K::Bool),
+    [](const Target &target) { return as<PSD>(target)->apodize(); },
+    [](Context &, const Target &target, const Value &v) { as<PSD>(target)->setApodize(v.b); }, true);
+  psd.props << rw(QStringLiteral("apodize_function"), TypeDesc::enumOf(windows),
+    [=](const Target &target) { return windows.value(int(as<PSD>(target)->apodizeFxn())); },
+    [=](Context &, const Target &target, const Value &v) {
+      as<PSD>(target)->setApodizeFxn(ApodizeFunction(windows.indexOf(v.s)));
+    }, QStringLiteral("original"));
+  psd.props << rw(QStringLiteral("gaussian_sigma"), t(K::Float),
+    [](const Target &target) { return encodeFloat(as<PSD>(target)->gaussianSigma()); },
+    [](Context &, const Target &target, const Value &v) { as<PSD>(target)->setGaussianSigma(v.d); }, 1.0);
+  psd.props << rw(QStringLiteral("remove_mean"), t(K::Bool),
+    [](const Target &target) { return as<PSD>(target)->removeMean(); },
+    [](Context &, const Target &target, const Value &v) { as<PSD>(target)->setRemoveMean(v.b); }, true);
+  psd.props << rw(QStringLiteral("output"), TypeDesc::enumOf(outputs),
+    [=](const Target &target) { return outputs.value(int(as<PSD>(target)->output())); },
+    [=](Context &, const Target &target, const Value &v) {
+      as<PSD>(target)->setOutput(PSDType(outputs.indexOf(v.s)));
+    }, QStringLiteral("power_spectral_density"));
+  psd.props << rw(QStringLiteral("vector_units"), t(K::String),
+    [](const Target &target) { return as<PSD>(target)->vectorUnits(); },
+    [](Context &, const Target &target, const Value &v) { as<PSD>(target)->setVectorUnits(v.s); },
+    QStringLiteral("V"));
+  psd.props << rw(QStringLiteral("rate_units"), t(K::String),
+    [](const Target &target) { return as<PSD>(target)->rateUnits(); },
+    [](Context &, const Target &target, const Value &v) { as<PSD>(target)->setRateUnits(v.s); },
+    QStringLiteral("Hz"));
+  psd.props << output(QStringLiteral("frequency"), [](const Target &target) { return as<PSD>(target)->vX(); });
+  psd.props << output(QStringLiteral("spectrum"), [](const Target &target) { return as<PSD>(target)->vY(); });
+  psd.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    PSDPtr p = ctx.store->createObject<PSD>();
+    p->writeLock();
+    p->change(as<Vector>(props.value(QStringLiteral("vector")).target), 100.0, true, 12, true, true,
+              QStringLiteral("V"), QStringLiteral("Hz"), WindowOriginal, 1.0, PSDPowerSpectralDensity);
+    p->registerChange();
+    p->unlock();
+    Target target;
+    target.object = p;
+    return target;
+  };
+  r.add(documented(psd));
+}
+
+/***************************************************************************/
+/* relations                                                               */
+/***************************************************************************/
+
+// Curve's xErrorVector() and friends dereference a missing entry, so the
+// getters read the input vector map.
+PropInfo vectorProp(const QString &name, bool isRequired,
+                    std::function<VectorPtr(CurvePtr )> get,
+                    std::function<void(CurvePtr , VectorPtr )> set) {
+  PropInfo p = rw(name, TypeDesc::handle(QStringLiteral("vector"), !isRequired),
+    [=](const Target &target) { return handleOf(get(as<Curve>(target))); },
+    [=](Context &, const Target &target, const Value &v) {
+      set(as<Curve>(target), v.isNull ? VectorPtr() : as<Vector>(v.target));
+    });
+  p.required = isRequired;
+  if (!isRequired) {
+    p.def = QJsonValue(QJsonValue::Null);
+  }
+  return p;
+}
+
+template<class V>
+PropInfo curveProp(const QString &name, const TypeDesc &type,
+                   std::function<QJsonValue(CurvePtr )> get,
+                   std::function<void(CurvePtr , const Value &)> set,
+                   const QJsonValue &def = QJsonValue(QJsonValue::Undefined)) {
+  return rw(name, type,
+            [=](const Target &target) { return get(as<Curve>(target)); },
+            [=](Context &, const Target &target, const Value &v) { set(as<Curve>(target), v); }, def);
+}
+
+void addRelations(Registry &r) {
+  TypeInfo rel;
+  rel.name = QStringLiteral("relation");
+  rel.inherits = QStringLiteral("object");
+  rel.abstract = true;
+  rel.doc = QStringLiteral("Something a plot shows: a curve or an image.");
+  rel.matches = [](const Target &target) { return bool(as<Relation>(target)); };
+  rel.props << rw(QStringLiteral("ignore_in_auto_scale"), t(K::Bool),
+    [](const Target &target) { return as<Relation>(target)->ignoreAutoScale(); },
+    [](Context &, const Target &target, const Value &v) { as<Relation>(target)->setIgnoreAutoScale(v.b); },
+    false);
+  r.add(documented(rel));
+
+  const QStringList styles{QStringLiteral("solid"), QStringLiteral("dash"), QStringLiteral("dot"),
+                           QStringLiteral("dash_dot"), QStringLiteral("dash_dot_dot")};
+  TypeInfo curve;
+  curve.name = QStringLiteral("curve");
+  curve.inherits = QStringLiteral("relation");
+  curve.prefix = QStringLiteral("C");
+  curve.doc = QStringLiteral("y against x, with optional error bars.");
+  curve.matches = [](const Target &target) { return bool(as<Curve>(target)); };
+  curve.props << vectorProp(QStringLiteral("x"), true, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("X")); },
+                            [](CurvePtr c, VectorPtr v) { c->setXVector(v); });
+  curve.props << vectorProp(QStringLiteral("y"), true, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("Y")); },
+                            [](CurvePtr c, VectorPtr v) { c->setYVector(v); });
+  curve.props << vectorProp(QStringLiteral("x_error"), false, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EX")); },
+                            [](CurvePtr c, VectorPtr v) { c->setXError(v); });
+  curve.props << vectorProp(QStringLiteral("y_error"), false, [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EY")); },
+                            [](CurvePtr c, VectorPtr v) { c->setYError(v); });
+  curve.props << vectorProp(QStringLiteral("x_minus_error"), false,
+                            [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EXMinus")); },
+                            [](CurvePtr c, VectorPtr v) { c->setXMinusError(v); });
+  curve.props << vectorProp(QStringLiteral("y_minus_error"), false,
+                            [](CurvePtr c) { return c->inputVectors().value(QStringLiteral("EYMinus")); },
+                            [](CurvePtr c, VectorPtr v) { c->setYMinusError(v); });
+  curve.props << curveProp<QColor>(QStringLiteral("color"), t(K::Color),
+    [](CurvePtr c) { return encodeColor(c->color()); },
+    [](CurvePtr c, const Value &v) { c->setColor(v.color); });
+  curve.props << curveProp<double>(QStringLiteral("line_width"), t(K::Float),
+    [](CurvePtr c) { return encodeFloat(c->lineWidth()); },
+    [](CurvePtr c, const Value &v) {
+      if (!(v.d >= 0)) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'line_width' must be >= 0"),
+             paramData(QStringLiteral("line_width")));
+      }
+      c->setLineWidth(v.d);
+    }, 1.0);
+  curve.props << curveProp<int>(QStringLiteral("line_style"), TypeDesc::enumOf(styles),
+    [=](CurvePtr c) { return styles.value(c->lineStyle()); },
+    [=](CurvePtr c, const Value &v) { c->setLineStyle(styles.indexOf(v.s)); },
+    QStringLiteral("solid"));
+  curve.props << curveProp<bool>(QStringLiteral("has_lines"), t(K::Bool),
+    [](CurvePtr c) { return c->hasLines(); },
+    [](CurvePtr c, const Value &v) { c->setHasLines(v.b); }, true);
+  curve.props << curveProp<bool>(QStringLiteral("has_points"), t(K::Bool),
+    [](CurvePtr c) { return c->hasPoints(); },
+    [](CurvePtr c, const Value &v) { c->setHasPoints(v.b); }, false);
+  curve.props << curveProp<int>(QStringLiteral("point_type"), t(K::Int),
+    [](CurvePtr c) { return c->pointType(); },
+    [](CurvePtr c, const Value &v) {
+      requireAtLeast(v, 0, QStringLiteral("point_type"));
+      c->setPointType(int(v.i));
+    }, 0);
+  curve.props << curveProp<double>(QStringLiteral("point_size"), t(K::Float),
+    [](CurvePtr c) { return encodeFloat(c->pointSize()); },
+    [](CurvePtr c, const Value &v) { c->setPointSize(v.d); });
+  curve.props << curveProp<int>(QStringLiteral("point_density"), t(K::Int),
+    [](CurvePtr c) { return c->pointDensity(); },
+    [](CurvePtr c, const Value &v) {
+      requireAtLeast(v, 0, QStringLiteral("point_density"));
+      c->setPointDensity(int(v.i));
+    }, 0);
+  curve.props << curveProp<bool>(QStringLiteral("has_bars"), t(K::Bool),
+    [](CurvePtr c) { return c->hasBars(); },
+    [](CurvePtr c, const Value &v) { c->setHasBars(v.b); }, false);
+  curve.props << curveProp<QColor>(QStringLiteral("bar_fill_color"), t(K::Color),
+    [](CurvePtr c) { return encodeColor(c->barFillColor()); },
+    [](CurvePtr c, const Value &v) { c->setBarFillColor(v.color); });
+  curve.props << curveProp<bool>(QStringLiteral("has_head"), t(K::Bool),
+    [](CurvePtr c) { return c->hasHead(); },
+    [](CurvePtr c, const Value &v) { c->setHasHead(v.b); }, false);
+  curve.props << curveProp<QColor>(QStringLiteral("head_color"), t(K::Color),
+    [](CurvePtr c) { return encodeColor(c->headColor()); },
+    [](CurvePtr c, const Value &v) { c->setHeadColor(v.color); });
+  curve.create = [](Context &ctx, const QHash<QString, Value> &) {
+    CurvePtr c = ctx.store->createObject<Curve>();
+    c->setColor(ColorSequence::self().next());
+    Target target;
+    target.object = c;
+    return target;
+  };
+  r.add(documented(curve));
+}
+
+/***************************************************************************/
+/* view items                                                              */
+/***************************************************************************/
+
+void placeItem(ViewItem *item, double x, double y, double w, double h) {
+  item->setItemSize(w, h);
+  item->setItemPos(x, y);
+  item->setTransform(QTransform());
+  item->updateRelativeSize();
+}
+
+void addViewItems(Registry &r) {
+  TypeInfo vi;
+  vi.name = QStringLiteral("view_item");
+  vi.inherits = QStringLiteral("object");
+  vi.prefix = QStringLiteral("D");
+  vi.abstract = true;
+  vi.doc = QStringLiteral("Anything drawn on a tab: plots, labels, legends, boxes, ...");
+  vi.matches = [](const Target &target) { return !target.item.isNull(); };
+  vi.props << createOnly(QStringLiteral("tab"), t(K::Int),
+                         [](const Target &target) { return tabOf(target.item); }, false,
+                         QJsonValue(QJsonValue::Undefined),
+                         QStringLiteral("The tab (index) it is on. Default at creation: the current tab."));
+  vi.props << rw(QStringLiteral("pos"), t(K::Point),
+    [](const Target &target) {
+      const QPointF c = target.item->relativeCenter();
+      return range(c.x(), c.y());
+    },
+    [](Context &, const Target &target, const Value &v) {
+      placeItem(target.item, v.x, v.y, target.item->relativeWidth(), target.item->relativeHeight());
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right."));
+  vi.props << rw(QStringLiteral("size"), t(K::Size),
+    [](const Target &target) { return range(target.item->relativeWidth(), target.item->relativeHeight()); },
+    [](Context &, const Target &target, const Value &v) {
+      const QPointF c = target.item->relativeCenter();
+      placeItem(target.item, c.x(), c.y(), v.x, v.y);
+    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Width and height, as fractions of the tab."));
+  r.add(documented(vi));
+
+  const QStringList zoomModes{QStringLiteral("auto"), QStringLiteral("auto_border"), QStringLiteral("fixed"),
+                              QStringLiteral("spike_insensitive"), QStringLiteral("mean_centered")};
+  auto plotOf = [](const Target &target) { return qobject_cast<PlotItem *>(target.item.data()); };
+
+  TypeInfo plot;
+  plot.name = QStringLiteral("plot");
+  plot.inherits = QStringLiteral("view_item");
+  plot.prefix = QStringLiteral("P");
+  plot.doc = QStringLiteral("A plot. Without pos and size at creation it joins the tab's automatic layout.");
+  plot.matches = [=](const Target &target) { return plotOf(target) != nullptr; };
+
+  auto label = [=](const QString &name, std::function<PlotLabel *(PlotItem *)> which, const QString &doc) {
+    return rw(name, t(K::String),
+      [=](const Target &target) {
+        PlotLabel *l = which(plotOf(target));
+        return l->isAuto() ? QString() : l->text();
+      },
+      [=](Context &, const Target &target, const Value &v) {
+        PlotLabel *l = which(plotOf(target));
+        l->setIsAuto(v.s.isEmpty());
+        if (!v.s.isEmpty()) {
+          l->setText(v.s);
+        }
+      }, QString(), doc);
+  };
+  plot.props << label(QStringLiteral("title"), [](PlotItem *p) { return p->topLabelDetails(); },
+                      QStringLiteral("\"\" = automatic."));
+  plot.props << label(QStringLiteral("x_label"), [](PlotItem *p) { return p->bottomLabelDetails(); },
+                      QStringLiteral("\"\" = automatic."));
+  plot.props << label(QStringLiteral("y_label"), [](PlotItem *p) { return p->leftLabelDetails(); },
+                      QStringLiteral("\"\" = automatic."));
+  plot.props << rw(QStringLiteral("x_log"), t(K::Bool),
+    [=](const Target &target) { return plotOf(target)->xAxis()->axisLog(); },
+    [=](Context &, const Target &target, const Value &v) { plotOf(target)->zoomLogX(false, false, v.b); }, false);
+  plot.props << rw(QStringLiteral("y_log"), t(K::Bool),
+    [=](const Target &target) { return plotOf(target)->yAxis()->axisLog(); },
+    [=](Context &, const Target &target, const Value &v) { plotOf(target)->zoomLogY(false, false, v.b); }, false);
+  plot.props << rw(QStringLiteral("x_range"), t(K::Range),
+    [=](const Target &target) {
+      // In data coordinates (xMin() is log10 of it on a log axis).
+      const QRectF r = plotOf(target)->projectionRect();
+      return range(r.left(), r.right());
+    },
+    [=](Context &, const Target &target, const Value &v) {
+      PlotItem *p = plotOf(target);
+      double lo = qMin(v.x, v.y), hi = qMax(v.x, v.y);
+      if (lo == hi) {
+        lo -= 0.1;
+        hi += 0.1;
+      }
+      const QRectF r = p->projectionRect();
+      p->zoomXRange(QRectF(QPointF(lo, r.top()), QPointF(hi, r.bottom())));
+    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the x axis fixed."));
+  plot.props << rw(QStringLiteral("y_range"), t(K::Range),
+    [=](const Target &target) {
+      const QRectF r = plotOf(target)->projectionRect();
+      return range(r.top(), r.bottom());
+    },
+    [=](Context &, const Target &target, const Value &v) {
+      PlotItem *p = plotOf(target);
+      double lo = qMin(v.x, v.y), hi = qMax(v.x, v.y);
+      if (lo == hi) {
+        lo -= 0.1;
+        hi += 0.1;
+      }
+      const QRectF r = p->projectionRect();
+      p->zoomYRange(QRectF(QPointF(r.left(), lo), QPointF(r.right(), hi)));
+    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the y axis fixed."));
+  auto zoomMode = [=](bool x) {
+    return rw(x ? QStringLiteral("x_zoom_mode") : QStringLiteral("y_zoom_mode"), TypeDesc::enumOf(zoomModes),
+      [=](const Target &target) {
+        PlotItem *p = plotOf(target);
+        return zoomModes.value(int((x ? p->xAxis() : p->yAxis())->axisZoomMode()));
+      },
+      [=](Context &, const Target &target, const Value &v) {
+        PlotItem *p = plotOf(target);
+        const int mode = zoomModes.indexOf(v.s);
+        switch (mode) {
+          case PlotAxis::Auto: x ? p->zoomXMaximum() : p->zoomYMaximum(); break;
+          case PlotAxis::AutoBorder: x ? p->zoomXAutoBorder() : p->zoomYAutoBorder(); break;
+          case PlotAxis::SpikeInsensitive: x ? p->zoomXNoSpike() : p->zoomYNoSpike(); break;
+          case PlotAxis::MeanCentered:
+            x ? p->zoomXMeanCentered(p->projectionRect().width()) : p->zoomYMeanCentered(p->projectionRect().height());
+            break;
+          default:   // fixed: keep the current range
+            x ? p->zoomXRange(p->projectionRect()) : p->zoomYRange(p->projectionRect());
+        }
+      });
+  };
+  plot.props << zoomMode(true);
+  plot.props << zoomMode(false);
+  plot.props << rw(QStringLiteral("show_legend"), t(K::Bool),
+    [=](const Target &target) { return plotOf(target)->showLegend(); },
+    [=](Context &, const Target &target, const Value &v) { plotOf(target)->setShowLegend(v.b, true); }, false);
+  plot.props << ro(QStringLiteral("relations"), TypeDesc::listOf(TypeDesc::handle(QStringLiteral("relation"))),
+    [=](const Target &target) {
+      QJsonArray a;
+      for (RelationPtr rel : plotOf(target)->renderItem(PlotRenderItem::Cartesian)->relationList()) {
+        a.append(rel->shortName());
+      }
+      return a;
+    }, QStringLiteral("The curves and images it shows."));
+
+  MethodInfo add;
+  add.name = QStringLiteral("add");
+  add.doc = QStringLiteral("Show a curve or image in this plot.");
+  add.args << ArgInfo{QStringLiteral("object"), TypeDesc::handle(QStringLiteral("relation")), true,
+                      QJsonValue(QJsonValue::Undefined), QString()};
+  add.call = [=](Context &, const Target &target, const QHash<QString, Value> &args) -> QJsonValue {
+    PlotItem *p = plotOf(target);
+    RelationPtr rel = as<Relation>(args.value(QStringLiteral("object")).target);
+    if (!p->renderItem(PlotRenderItem::Cartesian)->relationList().contains(rel)) {
+      p->renderItem(PlotRenderItem::Cartesian)->addRelation(rel);
+      p->update();
+    }
+    return QJsonValue();
+  };
+  plot.methods << add;
+
+  MethodInfo remove;
+  remove.name = QStringLiteral("remove");
+  remove.doc = QStringLiteral("Stop showing a curve or image in this plot (it is not deleted).");
+  remove.args << ArgInfo{QStringLiteral("object"), TypeDesc::handle(QStringLiteral("relation")), true,
+                         QJsonValue(QJsonValue::Undefined), QString()};
+  remove.call = [=](Context &, const Target &target, const QHash<QString, Value> &args) -> QJsonValue {
+    PlotItem *p = plotOf(target);
+    RelationPtr rel = as<Relation>(args.value(QStringLiteral("object")).target);
+    for (PlotRenderItem *ri : p->renderItems()) {
+      if (ri->relationList().contains(rel)) {
+        ri->removeRelation(rel);
+      }
+    }
+    p->update();
+    return QJsonValue();
+  };
+  plot.methods << remove;
+
+  MethodInfo autoZoom;
+  autoZoom.name = QStringLiteral("auto_zoom");
+  autoZoom.doc = QStringLiteral("Zoom to show all the data (both axes become auto).");
+  autoZoom.call = [=](Context &, const Target &target, const QHash<QString, Value> &) -> QJsonValue {
+    plotOf(target)->zoomMaximum();
+    return QJsonValue();
+  };
+  plot.methods << autoZoom;
+
+  plot.create = [](Context &, const QHash<QString, Value> &props) {
+    MainWindow *mw = mainWindow();
+    if (!mw) {
+      fail(ErrorCode::Internal, QStringLiteral("no main window"));
+    }
+    const QList<View *> views = mw->tabWidget()->views();
+    int tab = views.indexOf(mw->tabWidget()->currentView());
+    if (props.contains(QStringLiteral("tab"))) {
+      tab = int(props.value(QStringLiteral("tab")).i);
+      if (tab < 0 || tab >= views.size()) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("there is no tab %1 (%2 tabs)").arg(tab).arg(views.size()),
+             paramData(QStringLiteral("tab")));
+      }
+    }
+    View *view = views.at(tab);
+    CreatePlotForCurve *cmd = new CreatePlotForCurve(view);
+    cmd->createItem();
+    PlotItem *p = static_cast<PlotItem *>(cmd->item());
+    const bool placed = props.contains(QStringLiteral("pos")) || props.contains(QStringLiteral("size"));
+    if (placed) {
+      // Not in a layout: the item goes straight into the scene, as one
+      // drawn with the mouse does.
+      view->scene()->addItem(p);
+      view->configurePlotFontDefaults(p);
+      const Value pos = props.value(QStringLiteral("pos"));
+      const Value size = props.value(QStringLiteral("size"));
+      placeItem(p, props.contains(QStringLiteral("pos")) ? pos.x : 0.5,
+                props.contains(QStringLiteral("pos")) ? pos.y : 0.5,
+                props.contains(QStringLiteral("size")) ? size.x : 0.5,
+                props.contains(QStringLiteral("size")) ? size.y : 0.5);
+    } else {
+      view->resetPlotFontSizes(p);
+      view->configurePlotFontDefaults(p);
+      view->appendToLayout(CurvePlacement::Auto, p, 0);
+    }
+    Target target;
+    target.item = p;
+    return target;
+  };
+  r.add(documented(plot));
+}
+
+}  // namespace
+
+void registerTypes(Registry &registry) {
+  addObject(registry);
+  addDataSource(registry);
+  addVectors(registry);
+  addScalarsAndStrings(registry);
+  addMatrices(registry);
+  addDataObjects(registry);
+  addRelations(registry);
+  addViewItems(registry);
+}
+
+}
+}
+
+// vim: ts=2 sw=2 et

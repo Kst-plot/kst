@@ -35,7 +35,6 @@ namespace Kst {
 class PlotItem;
 class PlotAxis;
 class SharedAxisBoxItem;
-class ScriptInterface;
 
 struct ZoomState {
   QPointer<PlotItem> item;
@@ -281,7 +280,6 @@ class PlotItem : public ViewItem, public PlotItemInterface
 
     bool maskedByMaximization() {return (view()->childMaximized() && !_plotMaximized);}
 
-    virtual ScriptInterface *createScriptInterface();
 
     QColor nextColor();
 

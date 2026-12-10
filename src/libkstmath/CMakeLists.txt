@@ -33,7 +33,6 @@ target_sources(Kst6Math PRIVATE
     curvepointsymbol.h
     dataobject.h
     dataobjectplugin.h
-    dataobjectscriptinterface.h
     dialoglauncher.h
     doublecompare.h
     enodefactory.h
@@ -61,7 +60,6 @@ target_sources(Kst6Math PRIVATE
     psdfactory.h
     relation.h
     relationfactory.h
-    relationscriptinterface.h
     fftsg_h.c
     basicplugin.cpp
     basicpluginfactory.cpp
@@ -75,7 +73,6 @@ target_sources(Kst6Math PRIVATE
     curvehint.cpp
     curvepointsymbol.cpp
     dataobject.cpp
-    dataobjectscriptinterface.cpp
     dialoglauncher.cpp
     enodefactory.cpp
     enodes.cpp
@@ -101,7 +98,6 @@ target_sources(Kst6Math PRIVATE
     psdfactory.cpp
     relation.cpp
     relationfactory.cpp
-    relationscriptinterface.cpp
 )
 
 target_link_libraries(Kst6Math PUBLIC

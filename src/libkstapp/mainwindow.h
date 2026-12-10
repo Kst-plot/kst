@@ -50,7 +50,6 @@ class AboutDialog;
 class ShortcutDialog;
 class TabWidget;
 class View;
-class ScriptServer;
 class ViewVectorDialog;
 
 
@@ -76,9 +75,20 @@ class MainWindow : public QMainWindow
     void updateRecentKstFiles(const QString& newfilename = QString());
 
     void setKstWindowTitle();
-    QString scriptServerName();
-    bool scriptServerNameSet();
-    void setScriptServerName(QString server_name);
+    // The session name shown in the title bar and reported to IPC clients:
+    // set explicitly (--session-name, a loaded .kst, IPC), else the base
+    // name of the session file, else "kst".
+    QString sessionName() const;
+    bool sessionNameSet() const { return _sessionNameSet; }
+    void setSessionName(const QString &name);
+
+    // For scripts (the IPC server): open, save and clear the session
+    // without asking anything.  On failure they return false and say why.
+    bool openSession(const QString &file, QString *error);
+    bool saveSession(const QString &file, QString *error);
+    void clearSession();
+    // Pause or resume data source updates, as the Pause action does.
+    void setPaused(bool paused);
 
 public Q_SLOTS:
     void copyTab();
@@ -231,7 +241,6 @@ public Q_SLOTS:
     Document *_doc;
     TabWidget *_tabWidget;
     QUndoGroup *_undoGroup;
-    ScriptServer* _scriptServer;
     QSettings& _settings;
 
     DataManager *_dataManager;
@@ -391,8 +400,9 @@ public Q_SLOTS:
     int _ae_autosave_period;
     QTimer *_ae_Timer;
     QString _sessionFileName;
+    QString _sessionName;
+    bool _sessionNameSet;
 
-    friend class ScriptServer;
 };
 
 }

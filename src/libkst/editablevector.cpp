@@ -14,7 +14,6 @@
 
 #include "editablevector.h"
 
-#include "vectorscriptinterface.h"
 
 // use KCodecs::base64Encode() in kmdcodecs.h
 // Create QDataStream into a QByteArray
@@ -41,10 +40,6 @@ QString EditableVector::typeString() const {
   return staticTypeString;
 }
 
-
-ScriptInterface* EditableVector::createScriptInterface() {
-  return new EditableVectorSI(this);
-}
 
 void EditableVector::setSaveData(bool save) {
   Q_UNUSED(save)

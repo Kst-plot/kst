@@ -13,6 +13,7 @@
 #include "application.h"
 #include "settings.h"
 #include "debug.h"
+#include "ipcserver.h"
 
 #include <QLibraryInfo>
 #include <QLoggingCategory>
@@ -42,6 +43,14 @@ int main(int argc, char *argv[]) {
   bool translator_loaded = false;
 
   srand(time(NULL));
+
+  // --headless: no window system.  This must be decided before the
+  // application object exists.
+  for (int i = 1; i < argc; ++i) {
+    if (qstrcmp(argv[i], "--headless") == 0) {
+      qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+  }
   Kst::Application app(argc, argv);
 
   Q_INIT_RESOURCE(icons);
@@ -71,8 +80,12 @@ int main(int argc, char *argv[]) {
 
   app.initMainWindow();
   if (app.mainWindow()->initFromCommandLine()) {
+    Kst::Ipc::Server server(Kst::Ipc::Server::optionsFromArguments(app.arguments()));
+    server.start();
     app.mainWindow()->show();
-    return app.exec();
+    const int status = app.exec();
+    server.shutdown();
+    return status;
   }
   // Command-line export (--png, --print) or bad arguments: done.  When run
   // non-interactively, errors went to stderr; report them in the exit status.
