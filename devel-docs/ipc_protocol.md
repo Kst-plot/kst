@@ -2,7 +2,9 @@
 
 Status: phase 1 **reviewed 2026-12-05** (protocol version `0.1`); phase 2
 additions (binary attachments, array values, editable vectors and matrices,
-images, export; protocol version `0.2`) **reviewed 2026-12-10**.
+images, export; protocol version `0.2`) **reviewed 2026-12-10**; phase 1b
+additions (data-object plugins, spectrograms; protocol version `0.3`)
+**draft 2026-12-10, not yet reviewed** (section 8.2).
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -252,8 +254,8 @@ the client cannot detect, so this is a client option that defaults to on).
 
 **Handles** are kst short names (`V3`, `P2`, `DS1`), as shown in the GUI.
 Prefixes: `DS` data source, `V` vector, `X` scalar, `T` string, `M` matrix,
-`E` equation, `H` histogram, `S` spectrum, `I` image, `U` plugin, `C`
-curve, `P` plot, `L` legend, `D` other view items. A handle names the same
+`E` equation, `H` histogram, `S` spectrum, `G` spectrogram, `I` image,
+`U` plugin, `C` curve, `P` plot, `L` legend, `D` other view items. A handle names the same
 object for as long as that object exists in this session; numbers are not
 reused within a session, but after `session.open` / `session.clear` they
 start over, so handles are only meaningful together with the session they
@@ -438,7 +440,11 @@ and docs are generated from it.
 contents the doc describes), `enum` (+ `values`), `handle` (+ `of`: a type
 name; any subtype matches), `list` (+ `items`: a descriptor), `array`
 (+ `ndim`: 1 or 2; section 9; *since 0.2*). Any descriptor may have
-`"nullable": true`.
+`"nullable": true`. A `handle` descriptor whose `of` is `scalar` or `string`
+may have `"or_value": true` (*since 0.3*): a number (for `scalar`) or a
+string (for `string`) may be given instead of a handle, and kst makes an
+editable scalar or string holding it (section 8.2.2). Reading the property
+always gives a handle.
 
 **Property descriptors:** `type`; `access` (`"rw"` or `"ro"`); `required`
 (must be given to `object.create`; default false); `create_only` (true if it
@@ -447,7 +453,12 @@ still be read); `default` (value used when
 not given at creation; absent if it depends on other things); `bulk` (true
 for properties that can be large, such as a vector's `values`: `object.get`
 returns them only when they are named; default false; *since 0.2*); `doc`;
-`since` (protocol version that added it; absent = `0.1`).
+`since` (protocol version that added it; absent = `0.1`); `kst_name`
+(*since 0.3*, plugin inputs, outputs and settings only): kst's own name for
+it, as in the plugin's dialog and the `.kst` file (section 8.2.6).
+
+**Type descriptors** of plugin types (*since 0.3*) also have `plugin`:
+kst's name of the plugin, e.g. `"Gaussian Fit"` (section 8.2).
 
 **Method descriptors:** `args` (name → argument descriptor, like a property
 descriptor without `access`), `returns` (a type descriptor or `null`),
@@ -780,8 +791,8 @@ review the naming. All have the `object` properties (`handle`, `type`,
 Data sources open with their plugin's default configuration (as from the
 command line without `--ascii...` options); typed per-plugin options, listed
 in `describe`, come in a later phase.
-Plugins are phase 1b; labels, legends, boxes, lines, arrows, pictures come
-after that.
+Plugins are phase 1b (section 8.2); labels, legends, boxes, lines, arrows,
+pictures come after that.
 
 ### 8.1 Phase-2 additions *(since 0.2)*
 
@@ -823,6 +834,211 @@ colour scale follows the data's min and max at every update. The method
 fraction of outliers at each end (the dialog's *Smart* button).
 
 Images are added to plots with `plot.add`, like curves.
+
+### 8.2 Phase-1b additions: plugins and spectrograms *(since 0.3)*
+
+kst's data-object plugins (fits, filters and the "generic" plugins of the
+*Plugins* menu; 54 in a full build) appear as **one IPC type per plugin**,
+built at start-up from the plugins kst has loaded and the plugins' own lists
+of inputs and outputs. Nothing about them is hand-written in the clients:
+`describe` lists them like every other type, so pykst's generated layer gets
+a factory and a class per plugin (`k.gaussian_fit(x=t, y=v)`) and kstrs
+creates them with its generic calls. A kst built without GSL has fewer
+plugins and therefore fewer types; clients feature-detect through
+`describe` as usual.
+
+```
+data_object (abstract)
+└── plugin (abstract, prefix U)
+    ├── fit (abstract)      gaussian_fit, linear_weighted_fit, ...
+    ├── filter (abstract)   low_pass_filter, moving_average, ...
+    └──                     cross_spectrum, statistics, ... (the "generic" plugins)
+spectrogram (prefix G, inherits data_object)
+```
+
+| type | inherits | creatable | properties | methods |
+|---|---|---|---|---|
+| `plugin` | data_object | abstract | `plugin` (ro string: kst's plugin name, e.g. `"Gaussian Fit"`), `inputs` (ro object: kst input name → handle), `error` (ro string, below); plus `outputs` from `data_object` | — |
+| `fit` | plugin | abstract | inputs `x`, `y`; outputs `fit`, `residuals`, `parameters`; `parameter_names` (ro list of string) | — |
+| `filter` | plugin | abstract | input `vector`; output `output` | — |
+| one type per plugin | fit, filter or plugin | yes | its inputs, settings and outputs (table in 8.2.7) | — |
+| `spectrogram` | data_object | yes | as `spectrum` (`vector`, `sample_rate`, `average`, `fft_length_exponent`, `apodize`, `apodize_function`, `gaussian_sigma`, `remove_mean`, `output`, `vector_units`, `rate_units`) plus `window_size` (int, samples per column); output `matrix` (handle of `matrix`) | — |
+
+#### 8.2.1 Creating and changing a plugin
+
+```json
+{"method": "object.create",
+ "params": {"type": "gaussian_fit", "props": {"x": "V1", "y": "V2", "name": "peak"}}}
+```
+→ `{"handle": "U1", "type": "gaussian_fit"}`
+
+- Every input is a property. Inputs are `required` unless the table gives a
+  default (the default the plugin's dialog shows). Changing an input with
+  `object.set` re-wires the plugin, like its dialog's Apply.
+- The plugin's outputs exist from creation on and **keep their handles**
+  while the plugin exists, whatever its inputs are changed to; curves and
+  other objects that use them follow.
+- `object.delete` of a plugin deletes its outputs too (they are part of
+  it); if something uses an output, that is `in_use` unless `cascade`.
+- The type of an existing plugin cannot change (an unweighted fit does not
+  turn into a weighted one): delete it and create the other type.
+
+#### 8.2.2 Inputs
+
+- **Vector inputs:** `handle` of `vector`. Any vector: data, generated,
+  editable, or the output of another data object.
+- **Scalar inputs:** `handle` of `scalar` with `or_value` (section 5.4): a
+  handle, or a number. Given a number, kst makes an editable scalar holding
+  it (as typing a number into the dialog's scalar box does) and the input
+  uses that; if the input already uses an editable scalar that nothing else
+  uses, that scalar's value is changed instead, so a script that sets
+  `order` again and again does not pile up scalars. A scalar given by
+  handle is used as it is (its changes then drive the plugin).
+- **String inputs** (only the generic filter's numerator and denominator):
+  the same with strings and editable strings.
+- **Settings** that are not inputs (a gaussian fit's `force_offset`, a flag
+  filter's `mask`, ...) are ordinary typed properties (`bool`, `int`,
+  `float`). Only six plugins have any; they need a small addition to kst's
+  plugin interface (below).
+
+#### 8.2.3 Outputs
+
+- Each output in the table is a read-only `handle` property: a `vector`,
+  `scalar` or `string` like any other, usable everywhere one is (curves,
+  equations, other plugins' inputs, `values` with section 9).
+- `outputs` (from `data_object`) maps **kst's** output names to handles and
+  is complete: it includes outputs whose number depends on the inputs.
+  Fits are the case that matters: besides their fixed outputs they have one
+  scalar per fitted parameter, named after it (`"A"`, `"\\sigma"`, `"x_o"`,
+  `"C"` for a gaussian; a polynomial fit has `order + 1` of them).
+- `fit.parameter_names` lists the fitted parameters in the order of the
+  `parameters` vector, with kst's names (`["A", "\\sigma", "x_o", "C"]`).
+- `covariance` (fits) is the covariance matrix flattened row by row into a
+  vector of length n², n = number of parameters.
+- `fit` is the fitted curve evaluated at the samples of `x` (so a curve of
+  `x` against `fit` overlays the data); `residuals` is `y - fit`.
+
+#### 8.2.4 Computation and errors
+
+- Like every data object, a plugin computes at kst's update cycles. Right
+  after `object.create` its outputs may be empty;
+  `session.wait_for_data` (section 5.11) runs the cycle, as for vectors.
+- **No computation at creation.** kst's dialogs run the plugin once on
+  creation and refuse to create it if that fails; `object.create` does not,
+  because a script typically creates the input vectors in the same batch
+  and their data is not read yet. Unknown or wrongly-typed inputs are still
+  `invalid_params` / `no_such_object` as usual.
+- `error` (ro string) is the plugin's message from its last computation
+  (e.g. `"Error: Input Vector Sizes do not match"`), or `""` if it
+  succeeded or has not run yet. On failure the outputs keep their previous
+  values.
+
+#### 8.2.5 Spectrograms
+
+`spectrogram` is kst's built-in *Spectrogram* (the `CSD` class): the
+spectrum of successive windows of `window_size` samples of `vector`, as a
+matrix with one column per window. Its properties and defaults are those of
+`spectrum` where they share a name; `window_size` defaults to 500 (the
+dialog's default). The output `matrix` is shown with an `image`.
+
+#### 8.2.6 Names
+
+- **Type names** are snake_case English names fixed per plugin in kst's
+  IPC code (table 8.2.7), keyed by the plugin's C++ class name, not by its
+  displayed name (which may be translated). They stay the same whatever
+  language kst runs in.
+- **Input, output and setting names** are also fixed in that table:
+  short, consistent snake_case names (`x`, `y`, `weights`, `order`, `fit`,
+  `residuals`, `reduced_chi2`, ...), because kst's own names are long and
+  inconsistent (`"X Vector"`, `"Vector In X"`, `"Vector One In"`,
+  `"Scalar In"`, `"Avg(Y)"`). Each property's `kst_name` in `describe`
+  gives kst's name, which is also the key in `inputs` and `outputs`.
+- **Plugins kst does not know** (a third-party plugin, or one added to kst
+  without a table entry) still appear: type name = `plugin_` + kst's plugin
+  name in snake_case, property names = kst's names in snake_case
+  (non-alphanumerics → `_`, `in`/`out` suffixes kept), outputs with an
+  `_out` suffix if they collide with an input. Uglier, but usable without
+  any code change. A test fails when a plugin built with kst has no table
+  entry, so built-in plugins always get curated names.
+
+#### 8.2.7 Plugin types
+
+Inputs marked `#` are scalars (a number or a scalar handle); `$` strings
+(a string or a string handle); unmarked inputs are vectors. Settings are
+plain values. Defaults in brackets.
+
+**Fits** (all inherit `fit`: inputs `x`, `y`; outputs `fit`, `residuals`,
+`parameters`). Each `*_weighted_fit` has the same as its unweighted
+sibling plus the input `weights`.
+
+| type | kst plugin | more inputs | settings | more outputs |
+|---|---|---|---|---|
+| `linear_fit`, `linear_weighted_fit` | Linear [Weighted] Fit | — | — | `covariance`, `lo`, `hi`, `reduced_chi2` |
+| `gradient_fit`, `gradient_weighted_fit` | Gradient [Weighted] Fit | — | — | `covariance`, `lo`, `hi`, `reduced_chi2` |
+| `polynomial_fit`, `polynomial_weighted_fit` | Polynomial [Weighted] Fit | `order`# | — | `covariance`, `reduced_chi2` |
+| `exponential_fit`, `exponential_weighted_fit` | Exponential [Weighted] Fit | — | — | `covariance`, `reduced_chi2` |
+| `gaussian_fit`, `gaussian_weighted_fit` | Gaussian [Weighted] Fit | `offset`# [0] | `force_offset` (bool) [false]: fix the offset at `offset` instead of fitting it | `covariance`, `reduced_chi2` |
+| `lorentzian_fit`, `lorentzian_weighted_fit` | Lorentzian [Weighted] Fit | — | — | `covariance`, `reduced_chi2` |
+| `sinusoid_fit`, `sinusoid_weighted_fit` | Sinusoid [Weighted] Fit | `period`#, `harmonics`# | — | `covariance`, `reduced_chi2` |
+| `knee_frequency_fit` | Knee Frequency Fit | `max_red_noise_frequency`# ("Max 1/f^a Freq"), `min_white_noise_frequency`#, `white_noise_c`# | — | — |
+
+**Filters** (all inherit `filter`: input `vector`, output `output`).
+
+| type | kst plugin | more inputs | settings |
+|---|---|---|---|
+| `low_pass_filter`, `high_pass_filter` | Low / High Pass Filter (Butterworth) | `order`#, `cutoff`# (as a fraction of the sample rate) | — |
+| `band_pass_filter`, `band_stop_filter` | Band Pass / Stop Filter | `order`#, `central_frequency`#, `bandwidth`# | — |
+| `boxcar_low_pass_filter`, `boxcar_high_pass_filter` | Boxcar Lowpass / Highpass Filter | `samples`# | `stages` (int), `sample_rate` (float) |
+| `moving_average` | Moving Average | `samples`# | `weighted` (bool) [false] |
+| `moving_median` | Moving Median | `samples`# | — |
+| `cumulative_average` | Cumulative Average | — | — |
+| `cumulative_sum` | Cumulative Sum | `scale`# (dX) | — |
+| `differentiation` | Fixed Step Differentiation | `scale`# (dX) | — |
+| `exponential_filter` | Exponential filter | `alpha`# | — |
+| `despike_filter` | Despike Filter | `n_sigma`#, `spacing`# | — |
+| `flag_filter` | Flag Filter | `flag` (vector) | `mask` (int) [0xffff], `valid_is_zero` (bool) [true] |
+| `unwind_filter` | Unwind Filter | `minimum`#, `maximum`#, `step`# | — |
+| `window_filter` | Window Filter | `minimum`#, `maximum`# | — |
+| `shift` | Shift | `dx`# | — |
+
+**Other plugins** (inherit `plugin`).
+
+| type | kst plugin | inputs | outputs |
+|---|---|---|---|
+| `cross_spectrum` | Cross Spectrum | `vector_one`, `vector_two`, `fft_length_exponent`#, `sample_rate`# | `frequency`, `real`, `imaginary` |
+| `auto_correlation` | Auto Correlation | `vector` | `lag` ("Step Value"), `correlation` |
+| `cross_correlation` | Cross Correlation | `vector_one`, `vector_two` | `lag` ("Offset"), `correlation` ("C") |
+| `convolve`, `deconvolve` | Convolve / Deconvolve | `vector_one`, `vector_two` | `output` |
+| `periodogram` | Periodogram | `time`, `data`, `oversampling`#, `nyquist_factor`# | `frequency`, `periodogram` |
+| `effective_bandwidth` | Effective Bandwidth | `x`, `y`, `min_white_noise_frequency`#, `sample_rate`#, `k`# | `white_noise_limit`, `white_noise_sigma`, `effective_bandwidth` (scalars) |
+| `statistics` | Statistics | `vector` | `mean`, `minimum`, `maximum`, `variance`, `standard_deviation`, `median`, `absolute_deviation`, `skewness`, `kurtosis` (scalars) |
+| `line_fit` | Line Fit | `x`, `y` | `x_interpolated`, `y_interpolated`; scalars `a`, `b`, `chi2` |
+| `interpolation_linear`, `interpolation_polynomial`, `interpolation_akima`, `interpolation_akima_periodic`, `interpolation_cubic_spline`, `interpolation_cubic_spline_periodic` | Interpolation ... Spline | `x`, `y`, `x_new` ("Vector X' In") | `y_interpolated` |
+| `bin` | Bin | `vector`, `bin_size`# | `bins` |
+| `sync_bin` | SyncBin | `x`, `y`, `num_bins`#, `x_min`#, `x_max`# | `x_out`, `y_out`, `y_error`, `count` ("N") |
+| `chop` | Chop | `vector` | `odd`, `even`, `difference`, `index` |
+| `phase` | Phase | `time`, `data`, `period`#, `zero_phase`# | `phase`, `data_out` |
+| `activity_level` | Activity Level | `vector`, `sampling`#, `window_width`#, `threshold`# | `activity`, `reversals`, `standard_deviation`, `denoised` |
+| `lock_in` | Lock-In | `vector`, `reference` | `normalized_reference`, `result` (+ any others it has) |
+| `noise_addition` | Noise Addition | `vector`, `sigma`# | `output` |
+| `generic_filter` | Generic Filter | `vector`, `sample_time`#, `numerator`$, `denominator`$ | `output` |
+
+(The table is the intended naming, for review; where kst's plugin turns out
+to have inputs or outputs not listed, they get names in the same style.)
+
+#### 8.2.8 Changes inside kst
+
+- A small, optional addition to the plugin interface for typed settings:
+  a plugin lists its settings (name, type, default, doc) and reads and
+  writes them; kst's existing `setProperty(key, value)` and
+  `saveProperties()` keep the `.kst` format unchanged. Implemented in the
+  six plugins that have settings (gaussian fit and its weighted variant,
+  the two boxcar filters, the flag filter, the moving average). Plugins
+  built against the old interface keep working (no settings listed).
+- `BasicPlugin`: `error` is cleared when a computation succeeds (today the
+  last message stays); `parameterName()` becomes public.
+- Plugins are loaded before the IPC registry is built, so their types are
+  in it from the first `describe`.
 
 ---
 
