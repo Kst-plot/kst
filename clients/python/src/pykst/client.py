@@ -11,7 +11,9 @@ from __future__ import annotations
 import os
 import threading
 from collections import namedtuple
-from typing import Any, Callable, Dict, List, Optional, Type
+from typing import Any, Callable, Dict, List, Optional, Sequence, Type, Union
+
+import numpy as np
 
 from . import errors
 from ._transport import Connection, decode_float, encode_float
@@ -330,6 +332,17 @@ class Client:
 
     def _encode(self, desc: Optional[dict], value: Any) -> Any:
         kind = (desc or {}).get("kind")
+        if kind == "array" and value is not None:
+            # Sent as a blob by the transport; lists and the like become arrays first.
+            array = value if isinstance(value, np.ndarray) else np.asarray(value)
+            if array.dtype.kind not in "biuf":
+                try:
+                    array = array.astype(np.float64)
+                except (TypeError, ValueError):
+                    raise errors.PykstError(f"kst takes arrays of numbers, not of {array.dtype}") from None
+            return array
+        if isinstance(value, np.ndarray):
+            return value.item() if value.ndim == 0 else self._encode(desc, value.tolist())
         if isinstance(value, KstObject):
             if value._client is not self:
                 raise errors.PykstError(f"{value!r} belongs to another kst session")
@@ -418,6 +431,63 @@ class Client:
         if columns is not None:
             params["columns"] = columns
         self._write("session.cleanup_layout", params)
+
+    def export(self, file: "str | os.PathLike | None" = None, *, format: Optional[str] = None,
+               tabs: Union[None, int, str, Sequence[Union[int, str]]] = None,
+               item: Optional[KstObject] = None,
+               size: Optional[Sequence[float]] = None) -> Union[List[str], bytes, List[bytes]]:
+        """Renders tabs (or one plot) to a graphics file, or returns the file's bytes.
+
+        Args:
+            file: where to write, on kst's machine. Without it the bytes are returned.
+            format: ``"png"``, ``"jpg"``, ``"svg"``, ``"pdf"``, ... (see
+                ``session_info()["export_formats"]``). Default: from ``file``'s suffix, else png.
+            tabs: a tab index or name, a list of them, or ``"all"``. Default: the current tab.
+            item: a plot (or other view item) to export on its own, instead of tabs.
+            size: ``(width, height)``, in pixels, or points for pdf and svg; either may be 0 to
+                keep the tab's aspect ratio. Default: the size on screen. Batch scripts should
+                give it: a headless kst's window size is arbitrary.
+
+        Returns:
+            With ``file``, the files written: one, or for several tabs in a format other than
+            pdf, one per tab named ``<base>_<tab name>.<ext>``. Without ``file``, the bytes:
+            ``bytes`` for one file or page set (pdf), else a list of ``bytes``, one per tab.
+
+        Data still loading is not waited for; call :meth:`wait_for_data` first.
+        """
+        params: Dict[str, Any] = {}
+        if file is not None:
+            params["file"] = os.path.abspath(os.fspath(file))
+        if format is not None:
+            params["format"] = format
+        if tabs is not None:
+            params["tabs"] = self._tab_indexes(tabs)
+        if item is not None:
+            params["item"] = self._encode(None, item)
+        if size is not None:
+            params["size"] = [float(size[0]), float(size[1])]
+        result = self._read("session.export", params)
+        if "files" in result:
+            return list(result["files"])
+        data = [np.asarray(d).tobytes() for d in result["data"]]
+        return data[0] if len(data) == 1 else data
+
+    def _tab_indexes(self, tabs: Union[int, str, Sequence[Union[int, str]]]) -> List[int]:
+        if isinstance(tabs, str) and tabs == "all":
+            return [t.index for t in self.tabs()]
+        wanted = [tabs] if isinstance(tabs, (int, str)) else list(tabs)
+        if all(isinstance(t, int) for t in wanted):
+            return wanted
+        by_name = {t.name: t.index for t in self.tabs()}
+        out = []
+        for t in wanted:
+            if isinstance(t, str):
+                if t not in by_name:
+                    raise errors.PykstError(f"no tab named {t!r}; the tabs are {', '.join(by_name)}")
+                out.append(by_name[t])
+            else:
+                out.append(t)
+        return out
 
     def wait_for_data(self) -> None:
         """Runs an update cycle now and returns when data sources have been read."""

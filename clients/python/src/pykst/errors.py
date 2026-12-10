@@ -168,3 +168,14 @@ class StartupFailed(PykstError):
     def __init__(self, message: str, stderr: str = ""):
         super().__init__(message + (f"\n{stderr.strip()}" if stderr.strip() else ""))
         self.stderr = stderr
+
+
+class KstTooOld(StartupFailed):
+    """The kst program is too old to be scripted (it has no scripting interface, or speaks
+    another protocol). ``version`` is what ``kst --version`` said, ``binary`` the program."""
+
+    def __init__(self, message: str, stderr: str = "", version: str = "", binary: str = ""):
+        PykstError.__init__(self, message)   # an old kst's output only distracts
+        self.stderr = stderr
+        self.version = version
+        self.binary = binary

@@ -1,7 +1,8 @@
-"""The wire protocol: framing, request ids, the reader thread, liveness.
+"""The wire protocol: framing, blobs, request ids, the reader thread, liveness.
 
 See devel-docs/ipc_protocol.md. A frame is ``length:u32le json_length:u32le
-json blobs``; messages are JSON-RPC 2.0 with named params. A background
+json blobs``; messages are JSON-RPC 2.0 with named params. NumPy arrays in a
+message travel as blobs (section 9) and come back as NumPy arrays. A background
 thread reads every message, so responses (which may arrive out of order)
 and events are separated from each other, and a thread waiting for a
 response can ping kst to tell a busy kst from a dead one.
@@ -16,7 +17,9 @@ import socket
 import struct
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import numpy as np
 
 from . import errors
 
@@ -33,21 +36,88 @@ PING_TIMEOUT = 10.0
 STATUS_LOG_INTERVAL = 30.0
 
 _HEADER = struct.Struct("<II")
+_BLOB_SIZE = struct.Struct("<Q")
 MAX_FRAME = 1024 * 1024 * 1024
 
+# dtypes kst takes as they are (section 9.2); others are converted.
+_DTYPES = {"f8", "f4", "i8", "i4", "i2", "i1", "u8", "u4", "u2", "u1"}
 
-def _json_default(value: Any) -> Any:
-    # numpy scalars and the like
-    for attr in ("item", "tolist"):
-        if hasattr(value, attr):
-            return getattr(value, attr)()
-    raise TypeError(f"cannot send {type(value).__name__} to kst")
+
+def array_dtype(array: np.ndarray) -> np.dtype:
+    """The little-endian dtype an array is sent as."""
+    kind, size = array.dtype.kind, array.dtype.itemsize
+    if f"{kind}{size}" in _DTYPES:
+        return array.dtype.newbyteorder("<")
+    if kind == "b":
+        return np.dtype("u1")
+    if kind == "f" and size < 4:
+        return np.dtype("<f4")
+    if kind in "fiu":
+        return np.dtype("<f8")
+    raise TypeError(f"kst cannot take an array of {array.dtype}")
+
+
+def _blob_ref(array: np.ndarray, blobs: List[bytes]) -> Dict[str, Any]:
+    data = np.ascontiguousarray(array, dtype=array_dtype(array))
+    blobs.append(data.tobytes())
+    return {"$blob": len(blobs) - 1, "dtype": data.dtype.str[1:], "shape": list(data.shape)}
 
 
 def encode_frame(message: Any) -> bytes:
+    """A frame for a message; NumPy arrays in it become blobs."""
+    blobs: List[bytes] = []
+
+    def default(value: Any) -> Any:
+        if isinstance(value, np.ndarray):
+            if value.ndim == 0:
+                return value.item()
+            return _blob_ref(value, blobs)
+        if isinstance(value, np.generic):
+            return value.item()
+        if hasattr(value, "tolist"):
+            return value.tolist()
+        raise TypeError(f"cannot send {type(value).__name__} to kst")
+
     payload = json.dumps(message, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
-                         default=_json_default).encode("utf-8")
-    return _HEADER.pack(4 + len(payload), len(payload)) + payload
+                         default=default).encode("utf-8")
+    area = bytearray()
+    for b in blobs:
+        area += _BLOB_SIZE.pack(len(b))
+        area += b
+        area += bytes(-len(b) % 8)
+    length = 4 + len(payload) + len(area)
+    if length > MAX_FRAME:
+        raise errors.PykstError(f"message too large for one frame ({length} bytes; the limit is 1 GiB)")
+    return _HEADER.pack(length, len(payload)) + payload + bytes(area)
+
+
+def decode_blobs(area: memoryview) -> List[memoryview]:
+    """Splits a frame's blob area into blobs."""
+    blobs = []
+    pos = 0
+    while pos < len(area):
+        if len(area) - pos < 8:
+            raise ValueError("trailing bytes after the last blob")
+        (n,) = _BLOB_SIZE.unpack_from(area, pos)
+        pos += 8
+        if pos + n > len(area):
+            raise ValueError("blob runs past the end of the frame")
+        blobs.append(area[pos:pos + n])
+        pos += n + (-n % 8)
+    return blobs
+
+
+def resolve_blobs(value: Any, blobs: List[memoryview]) -> Any:
+    """Replaces blob references in a decoded message by NumPy arrays (own copies, writable)."""
+    if isinstance(value, dict):
+        if "$blob" in value and "dtype" in value and "shape" in value:
+            data = blobs[value["$blob"]]
+            array = np.frombuffer(bytearray(data), dtype="<" + value["dtype"])
+            return array.reshape(value["shape"]).astype(array.dtype.newbyteorder("="), copy=False)
+        return {k: resolve_blobs(v, blobs) for k, v in value.items()}
+    if isinstance(value, list):
+        return [resolve_blobs(v, blobs) for v in value]
+    return value
 
 
 class Connection:
@@ -291,10 +361,13 @@ class Connection:
                     if len(buf) < 4 + length:
                         break
                     payload = bytes(buf[8:8 + json_length])
+                    area = bytes(buf[8 + json_length:4 + length])
                     del buf[:4 + length]
                     try:
                         message = json.loads(payload)
-                    except ValueError:
+                        if area:
+                            message = resolve_blobs(message, decode_blobs(memoryview(area)))
+                    except (ValueError, IndexError, KeyError, TypeError):
                         continue
                     self._dispatch(message)
         finally:

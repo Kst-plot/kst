@@ -32,7 +32,7 @@ from ._session import start_process as _start_process
 from ._transport import PROTOCOL_VERSIONS, Connection
 from .client import UNSET, Batch, KstObject, Tab
 from .errors import (Blocked, Cancelled, ConnectionClosed, DataSourceError, DependencyFailed, InUse,  # noqa: F401
-                     InvalidParams, KstError, KstUnresponsive, NoSuchObject, NoSuchType, NotRunning,
+                     InvalidParams, KstError, KstTooOld, KstUnresponsive, NoSuchObject, NoSuchType, NotRunning,
                      OperationFailed, PykstError, StartupFailed, Timeout, UnknownMethod, VersionMismatch)
 
 
@@ -54,6 +54,7 @@ def connect(name: Optional[str] = None, *, path: Optional[str] = None, most_rece
 
     With no session to connect to, raises :class:`NotRunning`, or, with
     ``start=True``, starts one as :func:`start` does (``start_args`` are passed on).
+    Windows of kst older than 3.3.0 have no scripting interface and are never found.
     """
     try:
         socket = _resolve(name, path=path, most_recent=most_recent)
@@ -82,6 +83,9 @@ def start(*, headless: bool = False, kst: Optional[str] = None, name: Optional[s
     ``start(headless=True, keep=False)``. ``kst`` is the program to run
     (default ``$KST_BINARY``, else ``kst`` on the PATH); ``args`` are passed
     on to it (e.g. a .kst file).
+
+    If kst does not come up, raises :class:`StartupFailed`; if it is a kst too old to be
+    scripted (before 3.3.0, as ``kst --version`` tells), :class:`KstTooOld`, a kind of it.
     """
     connection, process = _start_process(headless=headless, kst=kst, name=name, args=tuple(args),
                                          timeout=timeout, keep=keep, client_name=client_name,
@@ -92,5 +96,5 @@ def start(*, headless: bool = False, kst: Optional[str] = None, name: Optional[s
 __all__ = list(_generated_all) + [
     "connect", "start", "sessions", "runtime_directory", "SessionInfo", "Client", "KstObject",
     "Batch", "Tab", "UNSET", "errors", "PROTOCOL_VERSIONS", "PykstError", "KstError", "NotRunning",
-    "ConnectionClosed", "Timeout", "KstUnresponsive", "StartupFailed",
+    "ConnectionClosed", "Timeout", "KstUnresponsive", "StartupFailed", "KstTooOld",
 ]
