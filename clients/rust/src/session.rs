@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -134,11 +135,23 @@ pub struct StartOptions {
     pub args: Vec<String>,
     /// How long to wait for kst to accept a connection. Default 30 s.
     pub timeout: Duration,
+    /// Let kst outlive the client. Default false: the session is private and
+    /// kst exits when the client is dropped. With `keep` it is an ordinary
+    /// listed session (found by [`crate::Client::connect`], by `name` if
+    /// given) that stays until it is quit.
+    pub keep: bool,
 }
 
 impl Default for StartOptions {
     fn default() -> Self {
-        StartOptions { headless: true, kst: None, name: None, args: Vec::new(), timeout: Duration::from_secs(30) }
+        StartOptions {
+            headless: true,
+            kst: None,
+            name: None,
+            args: Vec::new(),
+            timeout: Duration::from_secs(30),
+            keep: false,
+        }
     }
 }
 
@@ -146,6 +159,8 @@ impl Default for StartOptions {
 pub(crate) struct Started {
     child: Child,
     directory: PathBuf,
+    /// kst outlives the client: `finish` leaves it running.
+    keep: bool,
 }
 
 impl Started {
@@ -157,6 +172,9 @@ impl Started {
 
     /// Waits for kst to exit (it does when its owner disconnects), then cleans up.
     pub(crate) fn finish(mut self) {
+        if self.keep && matches!(self.child.try_wait(), Ok(None)) {
+            return;
+        }
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             match self.child.try_wait() {
@@ -191,13 +209,18 @@ fn kst_binary(kst: Option<PathBuf>) -> PathBuf {
 pub(crate) fn start(options: StartOptions) -> Result<Client> {
     let binary = kst_binary(options.kst);
     let directory = private_directory()?;
-    let socket = directory.join("kst.sock");
+    let mut socket = directory.join("kst.sock");
     let log = fs::File::create(directory.join("kst.log")).map_err(|e| Error::StartupFailed {
         message: format!("cannot create the log file: {}", e),
         output: String::new(),
     })?;
     let mut command = Command::new(&binary);
-    command.arg("--ipc-socket").arg(&socket).arg("--ipc-owned");
+    if options.keep {
+        // A process group of its own, so ^C in the caller's terminal does not stop it.
+        command.process_group(0);
+    } else {
+        command.arg("--ipc-socket").arg(&socket).arg("--ipc-owned");
+    }
     if options.headless {
         command.arg("--headless");
     }
@@ -217,7 +240,10 @@ pub(crate) fn start(options: StartOptions) -> Result<Client> {
             });
         }
     };
-    let mut started = Started { child, directory };
+    if options.keep {
+        socket = runtime_directory().join(format!("{}.sock", child.id()));
+    }
+    let mut started = Started { child, directory, keep: options.keep };
     let deadline = Instant::now() + options.timeout;
     loop {
         if let Ok(Some(status)) = started.child.try_wait() {
@@ -228,12 +254,17 @@ pub(crate) fn start(options: StartOptions) -> Result<Client> {
         if socket.exists() {
             match Client::connect_path(&socket) {
                 Ok(mut client) => {
+                    if options.keep {
+                        // kst keeps writing to the (now unlinked) log until it exits.
+                        let _ = fs::remove_dir_all(&started.directory);
+                    }
                     client.started = Some(started);
                     return Ok(client);
                 }
                 Err(Error::NotRunning(_)) => {}
                 Err(e) => {
                     let _ = started.child.kill();
+                    started.keep = false;
                     started.finish();
                     return Err(e);
                 }
@@ -242,6 +273,7 @@ pub(crate) fn start(options: StartOptions) -> Result<Client> {
         if Instant::now() >= deadline {
             let output = started.output();
             let _ = started.child.kill();
+            started.keep = false;
             started.finish();
             return Err(Error::StartupFailed {
                 message: format!("kst did not accept a connection within {:?}", options.timeout),

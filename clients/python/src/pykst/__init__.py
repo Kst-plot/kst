@@ -66,16 +66,21 @@ def connect(name: Optional[str] = None, *, path: Optional[str] = None, most_rece
 
 
 def start(*, headless: bool = True, kst: Optional[str] = None, name: Optional[str] = None,
-          args: Sequence[str] = (), timeout: float = 30.0, client_name: str = "pykst") -> Client:
+          args: Sequence[str] = (), timeout: float = 30.0, keep: bool = False,
+          client_name: str = "pykst") -> Client:
     """Starts a kst of its own and connects to it.
 
-    The session is private (other scripts cannot find it) and owned by the
-    returned client: kst exits when the client closes. ``headless`` runs it
-    without a window. ``kst`` is the program to run (default ``$KST_BINARY``,
-    else ``kst`` on the PATH); ``args`` are passed on to it (e.g. a .kst file).
+    By default the session is private (other scripts cannot find it) and owned
+    by the returned client: kst exits when the client closes or the script
+    ends. With ``keep=True`` kst outlives the script instead: it is an ordinary
+    listed session that :func:`connect` finds (by ``name``, if given), and it
+    stays until it is quit (``Client.quit`` or its window). ``headless`` runs
+    it without a window. ``kst`` is the program to run (default
+    ``$KST_BINARY``, else ``kst`` on the PATH); ``args`` are passed on to it
+    (e.g. a .kst file).
     """
     connection, process = _start_process(headless=headless, kst=kst, name=name, args=tuple(args),
-                                         timeout=timeout, client_name=client_name,
+                                         timeout=timeout, keep=keep, client_name=client_name,
                                          client_version=__version__)
     return Client(connection, process)
 

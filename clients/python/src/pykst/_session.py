@@ -133,10 +133,11 @@ def kst_binary(kst: Optional[str] = None) -> str:
 class StartedProcess:
     """A kst process started by :func:`pykst.start`, and its private socket directory."""
 
-    def __init__(self, process: subprocess.Popen, directory: str, socket: str):
+    def __init__(self, process: subprocess.Popen, directory: str, socket: str, keep: bool = False):
         self.process = process
         self.directory = directory
         self.socket = socket
+        self.keep = keep   # kst outlives the client: finish() leaves it running
 
     def stderr_text(self) -> str:
         try:
@@ -147,6 +148,8 @@ class StartedProcess:
 
     def finish(self, timeout: float = 10.0) -> None:
         """Waits for kst to exit (it does when its owner disconnects), then cleans up."""
+        if self.keep and self.process.poll() is None:
+            return
         try:
             self.process.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -160,13 +163,20 @@ class StartedProcess:
 
 
 def start_process(*, headless: bool = True, kst: Optional[str] = None, name: Optional[str] = None,
-                  args: tuple = (), timeout: float = STARTUP_TIMEOUT,
+                  args: tuple = (), timeout: float = STARTUP_TIMEOUT, keep: bool = False,
                   client_name: str = "pykst", client_version: str = ""):
-    """Starts a private kst owned by the returned connection: (Connection, StartedProcess)."""
+    """Starts a kst and connects to it: (Connection, StartedProcess).
+
+    Without ``keep`` the session is private (its socket is in a directory of
+    its own) and owned by the connection (``--ipc-owned``). With ``keep`` it is
+    an ordinary listed session that outlives the script.
+    """
     binary = kst_binary(kst)
     directory = tempfile.mkdtemp(prefix="pykst-")   # mode 0700
-    path = os.path.join(directory, "kst.sock")
-    command = [binary, "--ipc-socket", path, "--ipc-owned"]
+    command = [binary]
+    if not keep:
+        path = os.path.join(directory, "kst.sock")
+        command += ["--ipc-socket", path, "--ipc-owned"]
     if headless:
         command.append("--headless")
     if name:
@@ -174,13 +184,17 @@ def start_process(*, headless: bool = True, kst: Optional[str] = None, name: Opt
     command += list(args)
     log = open(os.path.join(directory, "kst.log"), "wb")
     try:
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        # A kept kst gets a session of its own, so ^C in the script's terminal does not stop it.
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                   start_new_session=keep)
     except OSError as e:
         log.close()
         shutil.rmtree(directory, ignore_errors=True)
         raise errors.StartupFailed(f"cannot run {binary}: {e}") from None
     log.close()
-    started = StartedProcess(process, directory, path)
+    if keep:
+        path = os.path.join(runtime_directory(), f"{process.pid}.sock")
+    started = StartedProcess(process, directory, path, keep)
     deadline = time.monotonic() + timeout
     while True:
         if process.poll() is not None:
@@ -189,12 +203,18 @@ def start_process(*, headless: bool = True, kst: Optional[str] = None, name: Opt
             raise errors.StartupFailed(f"kst exited with status {process.returncode} while starting", text)
         if os.path.exists(path):
             try:
-                return Connection(path, client_name, client_version), started
+                connection = Connection(path, client_name, client_version)
             except errors.NotRunning:
                 pass
+            else:
+                if keep:
+                    # kst keeps writing to the (now unlinked) log until it exits.
+                    shutil.rmtree(directory, ignore_errors=True)
+                return connection, started
         if time.monotonic() > deadline:
             text = started.stderr_text()
             process.kill()
+            started.keep = False
             started.finish()
             raise errors.StartupFailed(f"kst did not accept a connection within {timeout:.0f} s", text)
         time.sleep(0.05)

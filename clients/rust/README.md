@@ -24,6 +24,10 @@ k.wait_for_data()?;
 println!("{}", k.get_prop(&y, "length")?);
 ```
 
+`Client::start` runs a private kst that exits when the client is dropped;
+with `StartOptions { keep: true, headless: false, .. }` the kst window stays
+open afterwards, as an ordinary session that `Client::connect` finds.
+
 `Client::describe()` lists the types, their properties and methods. Batches
 (`Client::batch`, `Client::send_batch`) send several requests in one round
 trip; a request can use the handle an earlier one creates.

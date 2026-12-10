@@ -332,6 +332,36 @@ class TestLifecycle(unittest.TestCase):
                 os.environ["KST_SESSION"] = old[1]
             shutil.rmtree(runtime, ignore_errors=True)
 
+    def test_kept_session_outlives_its_client(self):
+        runtime = tempfile.mkdtemp(prefix="pykst-runtime-")
+        old = os.environ.get("XDG_RUNTIME_DIR"), os.environ.pop("KST_SESSION", None)
+        os.environ["XDG_RUNTIME_DIR"] = runtime
+        process = None
+        try:
+            k = pykst.start(kst=KST, keep=True, name="kept")
+            process = k._process.process
+            self.assertFalse(k.session_info()["private"])
+            k.scalar(value=7, name="seven")
+            k.close()
+            self.assertIsNone(process.poll())
+            self.assertEqual([s.name for s in pykst.sessions()], ["kept"])
+            with pykst.connect("kept") as k2:
+                self.assertEqual(len(k2.objects(name="seven")), 1)
+                k2.quit()
+            process.wait(10)
+            self.assertEqual(process.returncode, 0)
+        finally:
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait()
+            if old[0] is None:
+                os.environ.pop("XDG_RUNTIME_DIR", None)
+            else:
+                os.environ["XDG_RUNTIME_DIR"] = old[0]
+            if old[1] is not None:
+                os.environ["KST_SESSION"] = old[1]
+            shutil.rmtree(runtime, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,9 @@ print(y.length, y.mean)
 * `connect()` finds the session: by name (`connect("flight")`), by
   `$KST_SESSION`, or the only one running. `pykst.sessions()` lists them.
 * `start()` runs a private kst (`--headless` by default) that exits when the
-  client closes.
+  client closes. `start(headless=False, keep=True)` instead leaves a kst
+  window open after the script ends, as an ordinary session that
+  `connect()` finds later.
 * Every kst type has a class (`DataVector`, `Curve`, `Plot`, ...) and a
   method on the client to create one (`k.data_vector(...)`). Properties are
   read from and written to kst on access. `k["V3"]` looks an object up by

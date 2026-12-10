@@ -196,7 +196,8 @@ class Client:
         return self._conn.path
 
     def close(self) -> None:
-        """Closes the connection. A kst started by :func:`pykst.start` then exits."""
+        """Closes the connection. A kst started by :func:`pykst.start` then exits, unless it was
+        started with ``keep=True``."""
         self._conn.close()
         if self._process is not None:
             self._process.finish()
