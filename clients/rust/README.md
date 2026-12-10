@@ -10,8 +10,8 @@ calls; typed helpers and data streaming come later.
 ```rust
 use kstrs::{json, Client, StartOptions};
 
-let mut k = Client::connect()?;                        // the running kst session
-// let mut k = Client::start(StartOptions::default())?; // or a new kst window that stays open
+let mut k = Client::connect_or_start(None, StartOptions::default())?; // the running kst, or a new window
+// let mut k = Client::connect()?;                    // only a kst that is already running
 
 let ds = k.create("data_source", json!({"file": kstrs::path("data.dat")}))?;
 let x = k.create("data_vector", json!({"data_source": ds, "field": "Column 1"}))?;
@@ -30,6 +30,9 @@ outlives the program, as an ordinary session that `Client::connect` finds
 and that stays until it is quit). A batch job uses
 `StartOptions { headless: true, keep: false, ..Default::default() }`: a
 private kst without a window that exits when the client is dropped.
+`Client::connect_or_start(name, options)` connects to a running session and
+starts one with `options` only if none is running, so running the program
+again updates the same kst window instead of opening another.
 
 `Client::describe()` lists the types, their properties and methods. Batches
 (`Client::batch`, `Client::send_batch`) send several requests in one round

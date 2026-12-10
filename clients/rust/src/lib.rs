@@ -84,6 +84,29 @@ impl Client {
         Client::connect_path(socket)
     }
 
+    /// Connects to a running session, or starts a kst if there is none.
+    ///
+    /// `name` picks the session as [`Client::connect_named`] does (`None`: as
+    /// [`Client::connect`] does). If nothing is running, kst is started with
+    /// `options` (by default a window that outlives the program), under
+    /// `name` unless `options.name` is set, so the next call connects to it
+    /// instead of starting another.
+    pub fn connect_or_start(name: Option<&str>, mut options: StartOptions) -> Result<Client> {
+        let found = match name {
+            Some(n) => Client::connect_named(n),
+            None => Client::connect(),
+        };
+        match found {
+            Err(Error::NotRunning(_)) => {
+                if options.name.is_none() {
+                    options.name = name.filter(|n| !n.contains('/')).map(String::from);
+                }
+                Client::start(options)
+            }
+            other => other,
+        }
+    }
+
     /// Connects to the session listening on this socket.
     pub fn connect_path(socket: impl AsRef<Path>) -> Result<Client> {
         let socket = socket.as_ref().to_path_buf();
