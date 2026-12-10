@@ -172,6 +172,12 @@ def start_process(*, headless: bool = False, kst: Optional[str] = None, name: Op
     an ordinary listed session that outlives the script.
     """
     binary = kst_binary(kst)
+    if keep and name:
+        running = [s for s in sessions() if s.name == name]
+        if running:
+            raise errors.StartupFailed(
+                f"a kst session named {name!r} is already running ({running[0]}); "
+                f"use connect({name!r}, start=True) to reuse it, or choose another name")
     directory = tempfile.mkdtemp(prefix="pykst-")   # mode 0700
     command = [binary]
     if not keep:

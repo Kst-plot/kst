@@ -137,8 +137,10 @@ pub struct StartOptions {
     pub timeout: Duration,
     /// Let kst outlive the client. Default true: it is an ordinary listed
     /// session (found by [`crate::Client::connect`], by `name` if given) that
-    /// stays until it is quit. With `keep: false` the session is private and
-    /// kst exits when the client is dropped.
+    /// stays until it is quit; starting one under the name of a session that
+    /// is already running fails with [`Error::StartupFailed`]. With
+    /// `keep: false` the session is private and kst exits when the client is
+    /// dropped.
     pub keep: bool,
 }
 
@@ -208,6 +210,18 @@ fn kst_binary(kst: Option<PathBuf>) -> PathBuf {
 
 pub(crate) fn start(options: StartOptions) -> Result<Client> {
     let binary = kst_binary(options.kst);
+    if let (true, Some(name)) = (options.keep, &options.name) {
+        if let Some(s) = sessions().into_iter().find(|s| &s.name == name) {
+            return Err(Error::StartupFailed {
+                message: format!(
+                    "a kst session named {:?} is already running (pid {}); use \
+                     Client::connect_or_start to reuse it, or choose another name",
+                    name, s.pid
+                ),
+                output: String::new(),
+            });
+        }
+    }
     let directory = private_directory()?;
     let mut socket = directory.join("kst.sock");
     let log = fs::File::create(directory.join("kst.log")).map_err(|e| Error::StartupFailed {

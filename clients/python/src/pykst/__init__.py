@@ -73,6 +73,8 @@ def start(*, headless: bool = False, kst: Optional[str] = None, name: Optional[s
     By default kst opens a window and outlives the script (``keep=True``): it
     is an ordinary listed session that :func:`connect` finds (by ``name``, if
     given), and it stays until it is quit (its window, or ``Client.quit``).
+    Starting a kept session under the name of one that is already running
+    raises :class:`StartupFailed`; ``connect(name, start=True)`` reuses it.
 
     With ``keep=False`` the session is private (other scripts cannot find it)
     and owned by the returned client: kst exits when the client closes or the

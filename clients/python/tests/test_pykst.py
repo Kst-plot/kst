@@ -342,6 +342,10 @@ class TestLifecycle(unittest.TestCase):
             process = k._process.process
             self.assertFalse(k.session_info()["private"])
             k.scalar(value=7, name="seven")
+            with self.assertRaises(errors.StartupFailed) as cm:
+                pykst.start(kst=KST, headless=True, keep=True, name="kept")
+            self.assertIn("already running", str(cm.exception))
+            self.assertEqual(len(pykst.sessions()), 1)
             k.close()
             self.assertIsNone(process.poll())
             self.assertEqual([s.name for s in pykst.sessions()], ["kept"])

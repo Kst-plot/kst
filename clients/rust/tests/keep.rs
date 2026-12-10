@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use kstrs::{json, Client, StartOptions};
+use kstrs::{json, Client, Error, StartOptions};
 
 fn pid_alive(pid: u32) -> bool {
     // A zombie still has /proc/<pid>; it counts as gone.
@@ -40,6 +40,18 @@ fn kept_sessions_and_connect_or_start() {
     assert_eq!(info["private"], json!(false));
     let pid = info["pid"].as_u64().unwrap() as u32;
     k.create("scalar", json!({"value": 7, "name": "seven"})).unwrap();
+    let dup = Client::start(StartOptions {
+        kst: Some(kst.clone()),
+        headless: true,
+        name: Some("kept".into()),
+        ..Default::default()
+    });
+    match dup {
+        Err(Error::StartupFailed { message, .. }) => assert!(message.contains("already running"), "{}", message),
+        Err(e) => panic!("unexpected error {}", e),
+        Ok(_) => panic!("a second kst named \"kept\" started"),
+    }
+    assert_eq!(kstrs::sessions().len(), 1);
     drop(k);
     assert!(pid_alive(pid), "kst exited with its client");
 
