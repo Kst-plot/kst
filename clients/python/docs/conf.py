@@ -29,5 +29,30 @@ napoleon_google_docstring = True
 napoleon_numpy_docstring = False
 
 exclude_patterns = ["_build"]
+
+
+# Napoleon reads the first line of a property's docstring as "type: description",
+# so "Number of values, at least 2. Default: 100." became a type of "Number of
+# values, at least 2. Default" (whose words newer Sphinx tries to cross-reference)
+# and lost the 100.  The types come from the annotations; keep these docstrings
+# as written.
+_UNPARSED = {"property", "attribute", "data"}
+_original_docstrings = {}
+
+
+def _save_docstring(app, what, name, obj, options, lines):
+    if what in _UNPARSED:
+        _original_docstrings[name] = list(lines)
+
+
+def _restore_docstring(app, what, name, obj, options, lines):
+    if what in _UNPARSED and name in _original_docstrings:
+        lines[:] = _original_docstrings.pop(name)
+
+
+def setup(app):
+    # Napoleon's handler runs at the default priority, 500.
+    app.connect("autodoc-process-docstring", _save_docstring, priority=400)
+    app.connect("autodoc-process-docstring", _restore_docstring, priority=600)
 html_theme = "alabaster"
 html_title = f"pykst {release}"
