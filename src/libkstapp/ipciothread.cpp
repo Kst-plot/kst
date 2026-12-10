@@ -331,6 +331,17 @@ void IoServer::handleFrame(Connection *c, const QByteArray &json, const QList<QB
   const QString method = methodValue.toString();
   const QJsonObject params = paramsValue.toObject();
 
+  if (!blobs.isEmpty() && (method == QLatin1String("ping") || method == QLatin1String("hello")
+                           || method == QLatin1String("cancel"))) {
+    // These take no arrays, so the blobs cannot be referred to (section 9.1).
+    if (hasId) {
+      write(c, errorResponse(id, Error{ErrorCode::InvalidParams,
+                                       QStringLiteral("%1 takes no blobs; each blob must be referred to exactly once")
+                                         .arg(method),
+                                       QJsonObject()}));
+    }
+    return;
+  }
   if (method == QLatin1String("ping")) {
     if (hasId) {
       write(c, resultResponse(id, _shared->status(c->id)));

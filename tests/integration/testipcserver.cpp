@@ -636,6 +636,14 @@ private Q_SLOTS:
     QCOMPARE(window()->document()->objectStore()->getObjects<EditableVector>().size(), 0);
   }
 
+  void blobOnIoThreadMethod() {
+    // ping is answered on the I/O thread; a blob sent with it is never referred to.
+    auto c = connectClient();
+    const QJsonObject r = c->callWithBlobs("ping", QJsonObject(), {doubles({1})});
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    QVERIFY(c->isOpen());
+  }
+
   void blobReferencedTwiceInBatch() {
     auto c = connectClient();
     QJsonArray batch;
