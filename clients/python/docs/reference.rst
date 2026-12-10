@@ -18,9 +18,12 @@ Connecting
 The client
 ----------
 
-.. autoclass:: Client
+Use :func:`connect` or :func:`start` to get one.
+
+.. autoclass:: Client()
    :inherited-members:
    :exclude-members: hello
+   :no-show-inheritance:
 
 .. autoclass:: Tab
    :no-members:

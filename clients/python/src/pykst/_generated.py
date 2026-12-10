@@ -25,7 +25,7 @@ class Object(KstObject):
 
     @property
     def type(self) -> str:
-        """The object's type, e.g. "data_vector". Read-only. Default: null."""
+        """The object's type, e.g. "data_vector". Read-only. Default: None."""
         return self._get("type")
 
     @property
@@ -47,7 +47,7 @@ class Relation(Object):
 
     @property
     def ignore_in_auto_scale(self) -> bool:
-        """Leave it out when the plot scales its axes automatically. Default: false."""
+        """Leave it out when the plot scales its axes automatically. Default: False."""
         return self._get("ignore_in_auto_scale")
 
     @ignore_in_auto_scale.setter
@@ -79,8 +79,8 @@ class Curve(Relation):
 
     @property
     def x_error(self) -> Optional["Vector"]:
-        """Error bars in x (symmetric, or the + side if x_minus_error is set); null for none.
-        Default: null.
+        """Error bars in x (symmetric, or the + side if x_minus_error is set); None for no error
+        bars. Default: None.
         """
         return self._get("x_error")
 
@@ -90,8 +90,8 @@ class Curve(Relation):
 
     @property
     def y_error(self) -> Optional["Vector"]:
-        """Error bars in y (symmetric, or the + side if y_minus_error is set); null for none.
-        Default: null.
+        """Error bars in y (symmetric, or the + side if y_minus_error is set); None for no error
+        bars. Default: None.
         """
         return self._get("y_error")
 
@@ -101,7 +101,7 @@ class Curve(Relation):
 
     @property
     def x_minus_error(self) -> Optional["Vector"]:
-        """The - side of asymmetric x error bars; null to use x_error for both. Default: null."""
+        """The - side of asymmetric x error bars; None to use x_error for both. Default: None."""
         return self._get("x_minus_error")
 
     @x_minus_error.setter
@@ -110,7 +110,7 @@ class Curve(Relation):
 
     @property
     def y_minus_error(self) -> Optional["Vector"]:
-        """The - side of asymmetric y error bars; null to use y_error for both. Default: null."""
+        """The - side of asymmetric y error bars; None to use y_error for both. Default: None."""
         return self._get("y_minus_error")
 
     @y_minus_error.setter
@@ -148,7 +148,7 @@ class Curve(Relation):
 
     @property
     def has_lines(self) -> bool:
-        """Draw lines between samples. Default: true."""
+        """Draw lines between samples. Default: True."""
         return self._get("has_lines")
 
     @has_lines.setter
@@ -157,7 +157,7 @@ class Curve(Relation):
 
     @property
     def has_points(self) -> bool:
-        """Draw a symbol at each sample. Default: false."""
+        """Draw a symbol at each sample. Default: False."""
         return self._get("has_points")
 
     @has_points.setter
@@ -195,7 +195,7 @@ class Curve(Relation):
 
     @property
     def has_bars(self) -> bool:
-        """Draw a bar from 0 to each sample (a bar chart). Default: false."""
+        """Draw a bar from 0 to each sample (a bar chart). Default: False."""
         return self._get("has_bars")
 
     @has_bars.setter
@@ -213,7 +213,7 @@ class Curve(Relation):
 
     @property
     def has_head(self) -> bool:
-        """Mark the last sample. Default: false."""
+        """Mark the last sample. Default: False."""
         return self._get("has_head")
 
     @has_head.setter
@@ -239,22 +239,22 @@ class Matrix(Object):
 
     @property
     def width(self) -> int:
-        """Number of columns. Read-only. Default: null."""
+        """Number of columns. Read-only. Default: None."""
         return self._get("width")
 
     @property
     def height(self) -> int:
-        """Number of rows. Read-only. Default: null."""
+        """Number of rows. Read-only. Default: None."""
         return self._get("height")
 
     @property
     def min(self) -> float:
-        """Smallest value. Read-only. Default: null."""
+        """Smallest value. Read-only. Default: None."""
         return self._get("min")
 
     @property
     def max(self) -> float:
-        """Largest value. Read-only. Default: null."""
+        """Largest value. Read-only. Default: None."""
         return self._get("max")
 
 class DataMatrix(Matrix):
@@ -327,7 +327,7 @@ class DataMatrix(Matrix):
 
     @property
     def skip_average(self) -> bool:
-        """With skip, average the skipped elements instead of dropping them. Default: false."""
+        """With skip, average the skipped elements instead of dropping them. Default: False."""
         return self._get("skip_average")
 
     @skip_average.setter
@@ -353,7 +353,7 @@ class DataObject(Object):
 
     @property
     def outputs(self) -> Dict[str, "KstObject"]:
-        """Output name -> handle. Read-only. Default: null."""
+        """Output name -> handle. Read-only. Default: None."""
         return self._get("outputs")
 
 class Scalar(Object):
@@ -374,8 +374,8 @@ class Scalar(Object):
 
     @property
     def editable(self) -> bool:
-        """Whether value can be set: true for scalars and strings created by a client, false for
-        those kst computes or reads. Read-only. Default: null.
+        """Whether value can be set: True for scalars and strings created by a client, False for
+        those kst computes or reads. Read-only. Default: None.
         """
         return self._get("editable")
 
@@ -416,33 +416,33 @@ class DataSource(Object):
 
     @property
     def source_type(self) -> str:
-        """The data source plugin that reads it. Read-only. Default: null."""
+        """The data source plugin that reads it. Read-only. Default: None."""
         return self._get("source_type")
 
     @property
     def fields(self) -> List[str]:
-        """Vector fields. Read-only. Default: null."""
+        """Vector fields. Read-only. Default: None."""
         return self._get("fields")
 
     @property
     def scalars(self) -> List[str]:
-        """Scalar fields. Read-only. Default: null."""
+        """Scalar fields. Read-only. Default: None."""
         return self._get("scalars")
 
     @property
     def strings(self) -> List[str]:
-        """String fields. Read-only. Default: null."""
+        """String fields. Read-only. Default: None."""
         return self._get("strings")
 
     @property
     def matrices(self) -> List[str]:
-        """Matrix fields. Read-only. Default: null."""
+        """Matrix fields. Read-only. Default: None."""
         return self._get("matrices")
 
     @property
     def frame_count(self) -> int:
         """Frames in the source (of its INDEX field, or else its first field). Read-only. Default:
-        null.
+        None.
         """
         return self._get("frame_count")
 
@@ -466,8 +466,8 @@ class String(Object):
 
     @property
     def editable(self) -> bool:
-        """Whether value can be set: true for scalars and strings created by a client, false for
-        those kst computes or reads. Read-only. Default: null.
+        """Whether value can be set: True for scalars and strings created by a client, False for
+        those kst computes or reads. Read-only. Default: None.
         """
         return self._get("editable")
 
@@ -505,23 +505,23 @@ class Vector(Object):
     @property
     def length(self) -> int:
         """Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read
-        or computed it; wait_for_data waits for that. Read-only. Default: null.
+        or computed it; wait_for_data waits for that. Read-only. Default: None.
         """
         return self._get("length")
 
     @property
     def min(self) -> float:
-        """Smallest value (NaN samples are ignored). Read-only. Default: null."""
+        """Smallest value (NaN samples are ignored). Read-only. Default: None."""
         return self._get("min")
 
     @property
     def max(self) -> float:
-        """Largest value (NaN samples are ignored). Read-only. Default: null."""
+        """Largest value (NaN samples are ignored). Read-only. Default: None."""
         return self._get("max")
 
     @property
     def mean(self) -> float:
-        """Mean of the values (NaN samples are ignored). Read-only. Default: null."""
+        """Mean of the values (NaN samples are ignored). Read-only. Default: None."""
         return self._get("mean")
 
 class DataVector(Vector):
@@ -567,7 +567,7 @@ class DataVector(Vector):
 
     @property
     def count_from_end(self) -> bool:
-        """Read the last num_frames frames (num_frames must not be -1). Default: false."""
+        """Read the last num_frames frames (num_frames must not be -1). Default: False."""
         return self._get("count_from_end")
 
     @count_from_end.setter
@@ -585,7 +585,7 @@ class DataVector(Vector):
 
     @property
     def skip_average(self) -> bool:
-        """With skip, average the skipped frames instead of dropping them. Default: false."""
+        """With skip, average the skipped frames instead of dropping them. Default: False."""
         return self._get("skip_average")
 
     @skip_average.setter
@@ -595,7 +595,7 @@ class DataVector(Vector):
     @property
     def samples_per_frame(self) -> int:
         """Samples per frame of the field; each frame read adds this many samples. Read-only.
-        Default: null.
+        Default: None.
         """
         return self._get("samples_per_frame")
 
@@ -628,7 +628,7 @@ class Equation(DataObject):
 
     @property
     def interpolate(self) -> bool:
-        """Interpolate vectors of other lengths to x's length. Default: true."""
+        """Interpolate vectors of other lengths to x's length. Default: True."""
         return self._get("interpolate")
 
     @interpolate.setter
@@ -637,12 +637,12 @@ class Equation(DataObject):
 
     @property
     def x_out(self) -> "Vector":
-        """Output: the x values (a copy of x, or x interpolated). Read-only. Default: null."""
+        """Output: the x values (a copy of x, or x interpolated). Read-only. Default: None."""
         return self._get("x_out")
 
     @property
     def y_out(self) -> "Vector":
-        """Output: the equation's values. Read-only. Default: null."""
+        """Output: the equation's values. Read-only. Default: None."""
         return self._get("y_out")
 
 class GeneratedVector(Vector):
@@ -711,7 +711,7 @@ class Histogram(DataObject):
 
     @property
     def auto_range(self) -> bool:
-        """Recompute bins and range whenever the vector changes. Default: false."""
+        """Recompute bins and range whenever the vector changes. Default: False."""
         return self._get("auto_range")
 
     @auto_range.setter
@@ -731,12 +731,12 @@ class Histogram(DataObject):
 
     @property
     def bins(self) -> "Vector":
-        """Output: the bin centres. Read-only. Default: null."""
+        """Output: the bin centres. Read-only. Default: None."""
         return self._get("bins")
 
     @property
     def counts(self) -> "Vector":
-        """Output: the (normalized) counts. Read-only. Default: null."""
+        """Output: the (normalized) counts. Read-only. Default: None."""
         return self._get("counts")
 
 class ViewItem(Object):
@@ -804,7 +804,7 @@ class Plot(ViewItem):
 
     @property
     def x_log(self) -> bool:
-        """Logarithmic x axis. Default: false."""
+        """Logarithmic x axis. Default: False."""
         return self._get("x_log")
 
     @x_log.setter
@@ -813,7 +813,7 @@ class Plot(ViewItem):
 
     @property
     def y_log(self) -> bool:
-        """Logarithmic y axis. Default: false."""
+        """Logarithmic y axis. Default: False."""
         return self._get("y_log")
 
     @y_log.setter
@@ -862,7 +862,7 @@ class Plot(ViewItem):
 
     @property
     def show_legend(self) -> bool:
-        """Show a legend of the plot's curves. Default: false."""
+        """Show a legend of the plot's curves. Default: False."""
         return self._get("show_legend")
 
     @show_legend.setter
@@ -871,7 +871,7 @@ class Plot(ViewItem):
 
     @property
     def relations(self) -> List["Relation"]:
-        """The curves and images it shows. Read-only. Default: null."""
+        """The curves and images it shows. Read-only. Default: None."""
         return self._get("relations")
 
     def add(self, *, object: "Relation") -> None:
@@ -911,7 +911,7 @@ class Spectrum(DataObject):
 
     @property
     def average(self) -> bool:
-        """Interleaved average of FFTs of length 2^fft_length_exponent. Default: true."""
+        """Interleaved average of FFTs of length 2^fft_length_exponent. Default: True."""
         return self._get("average")
 
     @average.setter
@@ -929,7 +929,7 @@ class Spectrum(DataObject):
 
     @property
     def apodize(self) -> bool:
-        """Apply the apodize_function window before the FFT. Default: true."""
+        """Apply the apodize_function window before the FFT. Default: True."""
         return self._get("apodize")
 
     @apodize.setter
@@ -956,7 +956,7 @@ class Spectrum(DataObject):
 
     @property
     def remove_mean(self) -> bool:
-        """Subtract the mean before the FFT. Default: true."""
+        """Subtract the mean before the FFT. Default: True."""
         return self._get("remove_mean")
 
     @remove_mean.setter
@@ -994,12 +994,12 @@ class Spectrum(DataObject):
 
     @property
     def frequency(self) -> "Vector":
-        """Output: the frequencies. Read-only. Default: null."""
+        """Output: the frequencies. Read-only. Default: None."""
         return self._get("frequency")
 
     @property
     def spectrum(self) -> "Vector":
-        """Output: the spectrum. Read-only. Default: null."""
+        """Output: the spectrum. Read-only. Default: None."""
         return self._get("spectrum")
 
 class VectorScalar(Scalar):
@@ -1049,29 +1049,29 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             ignore_in_auto_scale: Leave it out when the plot scales its axes automatically.
-                Default: false.
-            x_error: Error bars in x (symmetric, or the + side if x_minus_error is set); null
-                for none. Default: null.
-            y_error: Error bars in y (symmetric, or the + side if y_minus_error is set); null
-                for none. Default: null.
-            x_minus_error: The - side of asymmetric x error bars; null to use x_error for both.
-                Default: null.
-            y_minus_error: The - side of asymmetric y error bars; null to use y_error for both.
-                Default: null.
+                Default: False.
+            x_error: Error bars in x (symmetric, or the + side if x_minus_error is set); None
+                for no error bars. Default: None.
+            y_error: Error bars in y (symmetric, or the + side if y_minus_error is set); None
+                for no error bars. Default: None.
+            x_minus_error: The - side of asymmetric x error bars; None to use x_error for both.
+                Default: None.
+            y_minus_error: The - side of asymmetric y error bars; None to use y_error for both.
+                Default: None.
             color: Colour of lines and points: a name ("red") or "#rrggbb". Default: the next
                 colour of kst's sequence.
             line_width: Line width, in points. Default: 1.
             line_style: Line style. Default: "solid".
-            has_lines: Draw lines between samples. Default: true.
-            has_points: Draw a symbol at each sample. Default: false.
+            has_lines: Draw lines between samples. Default: True.
+            has_points: Draw a symbol at each sample. Default: False.
             point_type: The point symbol: 0 to 13, in the order of the curve dialog's list.
                 Default: 0.
             point_size: Point size, relative to the plot (the curve dialog's units).
             point_density: With lines and points: 0 draws a point at every sample; 1 to 4 draw
                 progressively fewer. Default: 0.
-            has_bars: Draw a bar from 0 to each sample (a bar chart). Default: false.
+            has_bars: Draw a bar from 0 to each sample (a bar chart). Default: False.
             bar_fill_color: Fill colour of the bars.
-            has_head: Mark the last sample. Default: false.
+            has_head: Mark the last sample. Default: False.
             head_color: Colour of the head mark.
         """
         return self.create("curve", **{"x": x, "y": y, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "x_error": x_error, "y_error": y_error, "x_minus_error": x_minus_error, "y_minus_error": y_minus_error, "color": color, "line_width": line_width, "line_style": line_style, "has_lines": has_lines, "has_points": has_points, "point_type": point_type, "point_size": point_size, "point_density": point_density, "has_bars": has_bars, "bar_fill_color": bar_fill_color, "has_head": has_head, "head_color": head_color})  # type: ignore[return-value]
@@ -1090,7 +1090,7 @@ class Client(_client.Client):
             y_count: Rows; -1 reads to the end. Default: -1.
             skip: Read one element in every skip; 0 reads every element. Default: 0.
             skip_average: With skip, average the skipped elements instead of dropping them.
-                Default: false.
+                Default: False.
             frame: For image streams: the frame; -1 is the last. Default: -1.
         """
         return self.create("data_matrix", **{"data_source": data_source, "field": field, "name": name, "x_start": x_start, "y_start": y_start, "x_count": x_count, "y_count": y_count, "skip": skip, "skip_average": skip_average, "frame": frame})  # type: ignore[return-value]
@@ -1162,10 +1162,10 @@ class Client(_client.Client):
             start: First frame. Ignored if count_from_end. Default: 0.
             num_frames: Number of frames; -1 reads to the end. Default: -1.
             count_from_end: Read the last num_frames frames (num_frames must not be -1).
-                Default: false.
+                Default: False.
             skip: Read one frame in every skip; 0 reads every frame. Default: 0.
             skip_average: With skip, average the skipped frames instead of dropping them.
-                Default: false.
+                Default: False.
         """
         return self.create("data_vector", **{"data_source": data_source, "field": field, "name": name, "start": start, "num_frames": num_frames, "count_from_end": count_from_end, "skip": skip, "skip_average": skip_average})  # type: ignore[return-value]
 
@@ -1179,7 +1179,7 @@ class Client(_client.Client):
             x: Required. The vector the equation is evaluated at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            interpolate: Interpolate vectors of other lengths to x's length. Default: true.
+            interpolate: Interpolate vectors of other lengths to x's length. Default: True.
         """
         return self.create("equation", **{"equation": equation, "x": x, "name": name, "interpolate": interpolate})  # type: ignore[return-value]
 
@@ -1204,7 +1204,7 @@ class Client(_client.Client):
                 back on.
             num_bins: Default: chosen from the vector.
             range: Default: the vector's range.
-            auto_range: Recompute bins and range whenever the vector changes. Default: false.
+            auto_range: Recompute bins and range whenever the vector changes. Default: False.
             normalization: How counts are scaled: number (the count in each bin), percent,
                 fraction, or peak_one (the largest bin is 1). Default: "number".
         """
@@ -1223,8 +1223,8 @@ class Client(_client.Client):
             title: "" = automatic. Default: "".
             x_label: "" = automatic. Default: "".
             y_label: "" = automatic. Default: "".
-            x_log: Logarithmic x axis. Default: false.
-            y_log: Logarithmic y axis. Default: false.
+            x_log: Logarithmic x axis. Default: False.
+            y_log: Logarithmic y axis. Default: False.
             x_range: Setting it makes the x axis fixed.
             y_range: Setting it makes the y axis fixed.
             x_zoom_mode: How the x axis follows the data: auto, auto_border (auto with a
@@ -1233,7 +1233,7 @@ class Client(_client.Client):
             y_zoom_mode: How the y axis follows the data: auto, auto_border (auto with a
                 margin), fixed (y_range), spike_insensitive, or mean_centered (fixed width,
                 centred on the mean).
-            show_legend: Show a legend of the plot's curves. Default: false.
+            show_legend: Show a legend of the plot's curves. Default: False.
         """
         return self.create("plot", **{"name": name, "tab": tab, "pos": pos, "size": size, "title": title, "x_label": x_label, "y_label": y_label, "x_log": x_log, "y_log": y_log, "x_range": x_range, "y_range": y_range, "x_zoom_mode": x_zoom_mode, "y_zoom_mode": y_zoom_mode, "show_legend": show_legend})  # type: ignore[return-value]
 
@@ -1246,13 +1246,13 @@ class Client(_client.Client):
                 back on.
             sample_rate: Samples per unit of rate_units (e.g. samples per second, for Hz).
                 Default: 100.
-            average: Interleaved average of FFTs of length 2^fft_length_exponent. Default: true.
+            average: Interleaved average of FFTs of length 2^fft_length_exponent. Default: True.
             fft_length_exponent: The FFT length is 2 to this power. Default: 12.
-            apodize: Apply the apodize_function window before the FFT. Default: true.
+            apodize: Apply the apodize_function window before the FFT. Default: True.
             apodize_function: The window function, if apodize. Default: "original".
             gaussian_sigma: Width of the gaussian window, if apodize_function is gaussian.
                 Default: 1.
-            remove_mean: Subtract the mean before the FFT. Default: true.
+            remove_mean: Subtract the mean before the FFT. Default: True.
             output: What the spectrum output holds: amplitude or power, as a spectral density or
                 a spectrum. Default: "power_spectral_density".
             vector_units: Units of the vector, e.g. "V"; used in the spectrum's units. Default:

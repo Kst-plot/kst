@@ -261,7 +261,7 @@
     "x_error": {
      "access": "rw",
      "default": null,
-     "doc": "Error bars in x (symmetric, or the + side if x_minus_error is set); null for none.",
+     "doc": "Error bars in x (symmetric, or the + side if x_minus_error is set); null for no error bars.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -290,7 +290,7 @@
     "y_error": {
      "access": "rw",
      "default": null,
-     "doc": "Error bars in y (symmetric, or the + side if y_minus_error is set); null for none.",
+     "doc": "Error bars in y (symmetric, or the + side if y_minus_error is set); null for no error bars.",
      "type": {
       "kind": "handle",
       "nullable": true,

@@ -16,6 +16,7 @@ import difflib
 import json
 import keyword
 import os
+import re
 import sys
 import textwrap
 
@@ -100,7 +101,7 @@ def docstring(text: str, indent: str) -> str:
 
 def factory_docstring(name: str, t: dict, props: dict, required: list, optional: list, indent: str) -> str:
     width = 96 - len(indent)
-    lines = textwrap.wrap(t.get("doc", "") or f"Creates a {name}.", width)
+    lines = textwrap.wrap(python_words(t.get("doc", "")) or f"Creates a {name}.", width)
     if required or optional:
         lines += ["", "Args:"]
         for p in required + optional:
@@ -116,15 +117,23 @@ def factory_docstring(name: str, t: dict, props: dict, required: list, optional:
     return "\n".join(out) + "\n" + indent + '"""\n'
 
 
+# kst's docs describe JSON values; in Python they are None, True and False.
+_JSON_WORDS = re.compile(r"\b(null|true|false)\b")
+
+
+def python_words(text: str) -> str:
+    return _JSON_WORDS.sub(lambda m: {"null": "None", "true": "True", "false": "False"}[m.group(1)], text)
+
+
 def prop_doc(p: dict) -> str:
-    doc = p.get("doc", "")
+    doc = python_words(p.get("doc", ""))
     notes = []
     if p.get("access") == "ro":
         notes.append("Read-only.")
     elif p.get("create_only"):
         notes.append("Set at creation only.")
     if "default" in p:
-        notes.append(f"Default: {json.dumps(p['default'])}.")
+        notes.append(f"Default: {pylit(p['default'])}.")
     return " ".join([doc] + notes if doc else notes)
 
 
@@ -171,7 +180,7 @@ def generate(schema: dict) -> str:
         doc = t.get("doc", "")
         if t.get("abstract"):
             doc = (doc + "\n\n" if doc else "") + "Abstract: objects of its subtypes have it."
-        w(docstring(doc, "    "))
+        w(docstring(python_words(doc), "    "))
         w(f"    _type = {json.dumps(name)}\n")
         order = t.get("property_order") or sorted(t["properties"])
         own = [p for p in order if p not in parent_props or t["properties"][p] != types[parent]["properties"].get(p)]
@@ -205,7 +214,7 @@ def generate(schema: dict) -> str:
             sig += [f"{py_name(a)}: {hint(args[a]['type'])} = UNSET" for a in optional]
             returns = "Any" if md.get("returns") else "None"
             w(f"\n    def {py_name(m)}({', '.join(sig)}) -> {returns}:\n")
-            w(docstring(md.get("doc", ""), "        "))
+            w(docstring(python_words(md.get("doc", "")), "        "))
             call_args = ", ".join(f"{json.dumps(a)}: {py_name(a)}" for a in required + optional)
             ret = "return " if md.get("returns") else ""
             w(f"        {ret}self._call_method({json.dumps(m)}, {{{call_args}}})\n")
