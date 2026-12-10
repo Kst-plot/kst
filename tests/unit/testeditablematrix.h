@@ -22,6 +22,7 @@ class TestEditableMatrix : public QObject
 
     void testEditableMatrix();
     void testSaveAndLoad();
+    void testSetValues();
 };
 
 #endif
