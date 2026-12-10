@@ -76,6 +76,7 @@ static DataObjectPluginList _pluginList;
 static QList<QObject *> _pluginObjects;
 void DataObject::cleanupForExit() {
   _pluginList.clear(); //FIXME?
+  _pluginObjects.clear();
 }
 
 

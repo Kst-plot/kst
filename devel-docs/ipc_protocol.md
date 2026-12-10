@@ -4,7 +4,7 @@ Status: phase 1 **reviewed 2026-12-05** (protocol version `0.1`); phase 2
 additions (binary attachments, array values, editable vectors and matrices,
 images, export; protocol version `0.2`) **reviewed 2026-12-10**; phase 1b
 additions (data-object plugins, spectrograms; protocol version `0.3`)
-**draft 2026-12-10, not yet reviewed** (section 8.2).
+**reviewed 2026-12-10** (section 8.2).
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -441,10 +441,11 @@ contents the doc describes), `enum` (+ `values`), `handle` (+ `of`: a type
 name; any subtype matches), `list` (+ `items`: a descriptor), `array`
 (+ `ndim`: 1 or 2; section 9; *since 0.2*). Any descriptor may have
 `"nullable": true`. A `handle` descriptor whose `of` is `scalar` or `string`
-may have `"or_value": true` (*since 0.3*): a number (for `scalar`) or a
-string (for `string`) may be given instead of a handle, and kst makes an
-editable scalar or string holding it (section 8.2.2). Reading the property
-always gives a handle.
+may have `"or_value": true` (*since 0.3*): a value may be given instead
+of a handle, and kst makes a scalar or string holding it (section 8.2.2).
+For `scalar` the value is a number, or `{"value": <number>}`; for `string`
+it is `{"value": <string>}` (a bare JSON string is always a handle).
+Reading the property always gives a handle.
 
 **Property descriptors:** `type`; `access` (`"rw"` or `"ro"`); `required`
 (must be given to `object.create`; default false); `create_only` (true if it
@@ -838,9 +839,10 @@ Images are added to plots with `plot.add`, like curves.
 ### 8.2 Phase-1b additions: plugins and spectrograms *(since 0.3)*
 
 kst's data-object plugins (fits, filters and the "generic" plugins of the
-*Plugins* menu; 54 in a full build) appear as **one IPC type per plugin**,
+*Plugins* menu; 55 in a full build) appear as **one IPC type per plugin**,
 built at start-up from the plugins kst has loaded and the plugins' own lists
-of inputs and outputs. Nothing about them is hand-written in the clients:
+of inputs and outputs. (kst's built-in *Event Monitor* is left for phase 3,
+where alerts are designed.) Nothing about them is hand-written in the clients:
 `describe` lists them like every other type, so pykst's generated layer gets
 a factory and a class per plugin (`k.gaussian_fit(x=t, y=v)`) and kstrs
 creates them with its generic calls. A kst built without GSL has fewer
@@ -880,6 +882,8 @@ spectrogram (prefix G, inherits data_object)
   other objects that use them follow.
 - `object.delete` of a plugin deletes its outputs too (they are part of
   it); if something uses an output, that is `in_use` unless `cascade`.
+  `deleted` also lists the scalars kst made for values (8.2.2) that went
+  with it.
 - The type of an existing plugin cannot change (an unweighted fit does not
   turn into a weighted one): delete it and create the other type.
 
@@ -888,18 +892,20 @@ spectrogram (prefix G, inherits data_object)
 - **Vector inputs:** `handle` of `vector`. Any vector: data, generated,
   editable, or the output of another data object.
 - **Scalar inputs:** `handle` of `scalar` with `or_value` (section 5.4): a
-  handle, or a number. Given a number, kst makes an editable scalar holding
-  it (as typing a number into the dialog's scalar box does) and the input
-  uses that; if the input already uses an editable scalar that nothing else
-  uses, that scalar's value is changed instead, so a script that sets
-  `order` again and again does not pile up scalars. A scalar given by
-  handle is used as it is (its changes then drive the plugin).
+  handle, or a number. Given a number, kst makes a hidden scalar holding it
+  (as typing a number into the dialog's scalar box does) and the input
+  uses that. If the input already uses such a scalar and nothing else uses
+  it, its value is changed instead, so a script that sets `order` again and
+  again does not pile up scalars. kst removes these scalars once nothing
+  uses them (the plugin was deleted, or the input was given a handle). A
+  scalar given by handle is used as it is (its changes then drive the
+  plugin). Defaults (table 8.2.7) are applied the same way.
 - **String inputs** (only the generic filter's numerator and denominator):
-  the same with strings and editable strings.
+  the same with strings, given as `{"value": "1;0.1"}`; a bare JSON string
+  is a handle. (pykst sends a Python `str` as a value.)
 - **Settings** that are not inputs (a gaussian fit's `force_offset`, a flag
   filter's `mask`, ...) are ordinary typed properties (`bool`, `int`,
-  `float`). Only six plugins have any; they need a small addition to kst's
-  plugin interface (below).
+  `float`). Only six plugins have any.
 
 #### 8.2.3 Outputs
 
@@ -913,8 +919,12 @@ spectrogram (prefix G, inherits data_object)
   `"C"` for a gaussian; a polynomial fit has `order + 1` of them).
 - `fit.parameter_names` lists the fitted parameters in the order of the
   `parameters` vector, with kst's names (`["A", "\\sigma", "x_o", "C"]`).
+  It is empty until the fit has been computed (the number of parameters
+  can depend on the inputs).
 - `covariance` (fits) is the covariance matrix flattened row by row into a
-  vector of length n², n = number of parameters.
+  vector of length n², n = number of parameters; except for linear fits,
+  where it is (c00, c01, c11), and gradient fits, where the first element is
+  the variance of the gradient.
 - `fit` is the fitted curve evaluated at the samples of `x` (so a curve of
   `x` against `fit` overlays the data); `residuals` is `y - fit`.
 
@@ -1019,24 +1029,26 @@ sibling plus the input `weights`.
 | `chop` | Chop | `vector` | `odd`, `even`, `difference`, `index` |
 | `phase` | Phase | `time`, `data`, `period`#, `zero_phase`# | `phase`, `data_out` |
 | `activity_level` | Activity Level | `vector`, `sampling`#, `window_width`#, `threshold`# | `activity`, `reversals`, `standard_deviation`, `denoised` |
-| `lock_in` | Lock-In | `vector`, `reference` | `normalized_reference`, `result` (+ any others it has) |
+| `lock_in` | Lock-In | `vector`, `reference` | `normalized_reference`, `result` |
 | `noise_addition` | Noise Addition | `vector`, `sigma`# | `output` |
 | `generic_filter` | Generic Filter | `vector`, `sample_time`#, `numerator`$, `denominator`$ | `output` |
 
-(The table is the intended naming, for review; where kst's plugin turns out
-to have inputs or outputs not listed, they get names in the same style.)
+`describe` is authoritative for defaults and docs; the table gives the
+names. Fits also have their parameter scalars in `outputs` (8.2.3).
 
 #### 8.2.8 Changes inside kst
 
-- A small, optional addition to the plugin interface for typed settings:
-  a plugin lists its settings (name, type, default, doc) and reads and
-  writes them; kst's existing `setProperty(key, value)` and
-  `saveProperties()` keep the `.kst` format unchanged. Implemented in the
-  six plugins that have settings (gaussian fit and its weighted variant,
-  the two boxcar filters, the flag filter, the moving average). Plugins
-  built against the old interface keep working (no settings listed).
-- `BasicPlugin`: `error` is cleared when a computation succeeds (today the
-  last message stays); `parameterName()` becomes public.
+- No change to the plugin interface. A plugin's inputs and outputs are
+  listed by its objects, not by its factory, so when the registry is built
+  kst makes one object of each plugin in a scratch store (without outputs)
+  and asks it; the short-name counters are put back, so this costs the
+  session no handles.
+- Settings are described in the name table (type, default, doc) and go
+  through the plugins' existing `setProperty(key, value)` and
+  `saveProperties()`, so the `.kst` format is unchanged. The two gaussian
+  fits gain the `setProperty` they lacked.
+- `BasicPlugin`: `errorMessage()` is that of the last computation (it was
+  never cleared); `parameterNames()` lists the fitted parameters.
 - Plugins are loaded before the IPC registry is built, so their types are
   in it from the first `describe`.
 

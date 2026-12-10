@@ -18,6 +18,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <cmath>
 #include <functional>
 #include <memory>
 
@@ -29,6 +30,7 @@
 #include "matrix.h"
 #include "interactive.h"
 #include "ipcprotocol.h"
+#include "ipcregistry.h"
 #include "ipcserver.h"
 #include "mainwindow.h"
 #include "objectstore.h"
@@ -451,6 +453,11 @@ private Q_SLOTS:
       create("plot", QJsonObject()),
       create("editable_vector", obj({{"values", QJsonArray{1, 2, 3}}})),
       create("editable_matrix", obj({{"values", QJsonArray{QJsonArray{1, 2}, QJsonArray{3, 4}}}})),
+      create("spectrogram", obj({{"vector", v}})),
+      create("gaussian_fit", obj({{"x", v}, {"y", v}})),
+      create("flag_filter", obj({{"vector", v}, {"flag", v}})),
+      create("generic_filter", obj({{"vector", v}, {"numerator", obj({{"value", "1"}})},
+                                    {"denominator", obj({{"value", "1;1"}})}})),
     };
     QSet<QString> types;
     for (const QString &h : handles) {
@@ -603,6 +610,238 @@ private Q_SLOTS:
     const QVector<double> back = blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
     QCOMPARE(back.size(), 3);
     QVERIFY(std::isnan(back[1]));
+  }
+
+  // ---- Plugins (section 8.2)
+
+  // Creates editable vectors x and y = a gaussian on an offset; returns their handles.
+  QPair<QString, QString> gaussianData(Client &c) {
+    QVector<double> x, y;
+    for (int i = 0; i <= 200; ++i) {
+      const double xi = -5 + 0.05 * i;
+      x << xi;
+      y << 3 * std::exp(-0.5 * (xi - 0.7) * (xi - 0.7) / (1.2 * 1.2)) + 0.5;
+    }
+    auto make = [&](const QVector<double> &v) {
+      const QJsonObject r = c.callWithBlobs("object.create",
+        obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {v.size()})}})}}), {doubles(v)});
+      return result(r).value("handle").toString();
+    };
+    return {make(x), make(y)};
+  }
+
+  void pluginTypesInDescribe() {
+    auto c = connectClient();
+    const QJsonObject types = result(c->call("describe")).value("types").toObject();
+    QVERIFY(Ipc::uncuratedPluginNames().isEmpty());
+    for (const QString &t : types.keys()) {
+      QVERIFY2(!t.startsWith("plugin_"), qPrintable(t + " has no curated name"));
+    }
+    const QJsonObject g = types.value("gaussian_fit").toObject();
+    QCOMPARE(g.value("plugin").toString(), QStringLiteral("Gaussian Fit"));
+    QCOMPARE(g.value("inherits").toString(), QStringLiteral("fit"));
+    QCOMPARE(g.value("handle_prefix").toString(), QStringLiteral("U"));
+    const QJsonObject props = g.value("properties").toObject();
+    QCOMPARE(props.value("x").toObject().value("kst_name").toString(), QStringLiteral("X Vector"));
+    QCOMPARE(props.value("x").toObject().value("required").toBool(), true);
+    const QJsonObject offset = props.value("offset").toObject();
+    QCOMPARE(offset.value("type").toObject().value("or_value").toBool(), true);
+    QCOMPARE(offset.value("default").toDouble(), 0.0);
+    QVERIFY(!offset.contains("required"));
+    QCOMPARE(props.value("force_offset").toObject().value("type").toObject().value("kind").toString(),
+             QStringLiteral("bool"));
+    QCOMPARE(props.value("reduced_chi2").toObject().value("access").toString(), QStringLiteral("ro"));
+    QCOMPARE(types.value("fit").toObject().value("abstract").toBool(), true);
+    QCOMPARE(types.value("low_pass_filter").toObject().value("inherits").toString(), QStringLiteral("filter"));
+    QCOMPARE(types.value("cross_spectrum").toObject().value("inherits").toString(), QStringLiteral("plugin"));
+    QCOMPARE(types.value("spectrogram").toObject().value("handle_prefix").toString(), QStringLiteral("G"));
+    // Read-only properties have no default.
+    QVERIFY(!types.value("object").toObject().value("properties").toObject().value("handle").toObject().contains("default"));
+  }
+
+  void gaussianFit() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    QJsonObject r = c->call("object.create", obj({{"type", "gaussian_fit"}, {"props", obj({{"x", x}, {"y", y}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString fit = result(r).value("handle").toString();
+    QCOMPARE(fit, QStringLiteral("U1"));   // probing the plugins cost no handles
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("gaussian_fit"));
+    QVERIFY(c->call("session.wait_for_data").contains("result"));
+
+    QJsonObject props = result(c->call("object.get", obj({{"handle", fit}}))).value("props").toObject();
+    QCOMPARE(props.value("plugin").toString(), QStringLiteral("Gaussian Fit"));
+    QCOMPARE(props.value("error").toString(), QString());
+    QCOMPARE(props.value("x").toString(), x);
+    QCOMPARE(props.value("parameter_names").toArray(), (QJsonArray{"A", "\\sigma", "x_o", "C"}));
+    QCOMPARE(props.value("inputs").toObject().value("Y Vector").toString(), y);
+    const QJsonObject outputs = props.value("outputs").toObject();
+    QCOMPARE(outputs.value("Fit").toString(), props.value("fit").toString());
+    QVERIFY(outputs.contains("x_o"));
+
+    r = c->call("object.get", obj({{"handle", props.value("parameters").toString()}, {"props", QJsonArray{"values"}}}));
+    const QVector<double> p = blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
+    QCOMPARE(p.size(), 4);
+    QVERIFY(std::fabs(p[0] - 3) < 1e-3 && std::fabs(p[1] - 1.2) < 1e-3 && std::fabs(p[2] - 0.7) < 1e-3
+            && std::fabs(p[3] - 0.5) < 1e-3);
+    r = c->call("object.get", obj({{"handle", outputs.value("x_o").toString()}, {"props", QJsonArray{"value"}}}));
+    QVERIFY(std::fabs(result(r).value("props").toObject().value("value").toDouble() - 0.7) < 1e-3);
+    r = c->call("object.get", obj({{"handle", props.value("fit").toString()}, {"props", QJsonArray{"length"}}}));
+    QCOMPARE(result(r).value("props").toObject().value("length").toInt(), 201);
+
+    // Outputs work like any vector: a curve of the fit.
+    r = c->call("object.create", obj({{"type", "curve"}, {"props", obj({{"x", x}, {"y", props.value("fit")}})}}));
+    QVERIFY(r.contains("result"));
+
+    // A setting, and its round trip through the plugin's own properties.
+    QVERIFY(c->call("object.set", obj({{"handle", fit}, {"props", obj({{"force_offset", true}, {"offset", 0.5}})}}))
+              .contains("result"));
+    props = result(c->call("object.get", obj({{"handle", fit}, {"props", QJsonArray{"force_offset"}}})))
+              .value("props").toObject();
+    QCOMPARE(props.value("force_offset").toBool(), true);
+
+    // Fit outputs cannot be deleted on their own; the curve uses one.
+    r = c->call("object.delete", obj({{"handle", fit}}));
+    QCOMPARE(errorName(r), QStringLiteral("in_use"));
+    r = c->call("object.delete", obj({{"handle", fit}, {"cascade", true}}));
+    QVERIFY(r.contains("result"));
+    QCOMPARE(result(c->call("object.list", obj({{"type", "plugin"}}))).value("objects").toArray().size(), 0);
+  }
+
+  void pluginLiteralInputs() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    auto scalars = [&]() { return result(c->call("object.list", obj({{"type", "scalar"}}))).value("objects").toArray().size(); };
+    const int before = scalars();
+    QJsonObject r = c->call("object.create", obj({{"type", "polynomial_fit"},
+                                                  {"props", obj({{"x", x}, {"y", y}, {"order", 3}})}}));
+    const QString fit = result(r).value("handle").toString();
+    c->call("session.wait_for_data");
+    auto get = [&](const QString &h, const QString &p) {
+      return result(c->call("object.get", obj({{"handle", h}, {"props", QJsonArray{p}}}))).value("props").toObject().value(p);
+    };
+    const QString order = get(fit, "order").toString();
+    QVERIFY(order.startsWith('X'));
+    QCOMPARE(get(order, "value").toDouble(), 3.0);
+    QCOMPARE(get(fit, "parameter_names").toArray().size(), 4);
+    // A new value changes the same scalar.
+    c->call("object.set", obj({{"handle", fit}, {"props", obj({{"order", obj({{"value", 5}})}})}}));
+    c->call("session.wait_for_data");
+    QCOMPARE(get(fit, "order").toString(), order);
+    QCOMPARE(get(order, "value").toDouble(), 5.0);
+    QCOMPARE(get(fit, "parameter_names").toArray().size(), 6);
+    // A scalar by handle replaces it, and the hidden one goes.
+    const QString mine = result(c->call("object.create", obj({{"type", "scalar"}, {"props", obj({{"value", 1}})}})))
+                           .value("handle").toString();
+    r = c->call("object.set", obj({{"handle", fit}, {"props", obj({{"order", mine}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    QCOMPARE(get(fit, "order").toString(), mine);
+    QCOMPARE(errorName(c->call("object.get", obj({{"handle", order}}))), QStringLiteral("no_such_object"));
+    // Giving a number now makes a new hidden scalar; the script's own one is untouched.
+    c->call("object.set", obj({{"handle", fit}, {"props", obj({{"order", 2}})}}));
+    QVERIFY(get(fit, "order").toString() != mine);
+    QCOMPARE(get(mine, "value").toDouble(), 1.0);
+    // Deleting the fit takes its hidden scalar with it.
+    r = c->call("object.delete", obj({{"handle", fit}}));
+    QVERIFY(r.contains("result"));
+    QCOMPARE(scalars(), before + 1);   // + mine
+
+    // Bad values.
+    r = c->call("object.create", obj({{"type", "polynomial_fit"}, {"props", obj({{"x", x}, {"y", y}, {"order", "two"}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("no_such_object"));
+    r = c->call("object.create", obj({{"type", "polynomial_fit"}, {"props", obj({{"x", x}, {"y", y}, {"order", true}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    r = c->call("object.create", obj({{"type", "polynomial_fit"}, {"props", obj({{"x", x}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+
+    // Strings.
+    r = c->call("object.create", obj({{"type", "generic_filter"},
+      {"props", obj({{"vector", y}, {"numerator", obj({{"value", "1"}})}, {"denominator", obj({{"value", "1;0.1"}})}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString num = get(result(r).value("handle").toString(), "numerator").toString();
+    QCOMPARE(get(num, "value").toString(), QStringLiteral("1"));
+  }
+
+  void filtersAndErrors() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    QJsonObject r = c->call("object.create", obj({{"type", "low_pass_filter"}, {"props", obj({{"vector", y}})}}));
+    const QString lp = result(r).value("handle").toString();
+    c->call("session.wait_for_data");
+    QJsonObject props = result(c->call("object.get", obj({{"handle", lp}}))).value("props").toObject();
+    QCOMPARE(props.value("vector").toString(), y);   // the abstract filter's input
+    QVERIFY(props.value("output").toString().startsWith('V'));
+    r = c->call("object.get", obj({{"handle", props.value("cutoff").toString()}, {"props", QJsonArray{"value"}}}));
+    QCOMPARE(result(r).value("props").toObject().value("value").toDouble(), 0.1);   // the dialog's default
+
+    // A flag filter's settings.
+    r = c->call("object.create", obj({{"type", "flag_filter"},
+                                      {"props", obj({{"vector", y}, {"flag", x}, {"mask", 0xf0}, {"valid_is_zero", false}})}}));
+    const QString ff = result(r).value("handle").toString();
+    props = result(c->call("object.get", obj({{"handle", ff}, {"props", QJsonArray{"mask", "valid_is_zero"}}})))
+              .value("props").toObject();
+    QCOMPARE(props.value("mask").toInt(), 0xf0);
+    QCOMPARE(props.value("valid_is_zero").toBool(), false);
+
+    // An error from the computation is reported, not thrown at create.
+    const QString shortX = result(c->call("object.create", obj({{"type", "editable_vector"},
+                                                                {"props", obj({{"values", QJsonArray{1, 2, 3}}})}})))
+                             .value("handle").toString();
+    r = c->call("object.create", obj({{"type", "knee_frequency_fit"},
+      {"props", obj({{"x", shortX}, {"y", y}, {"max_red_noise_frequency", 1}, {"min_white_noise_frequency", 2},
+                     {"white_noise_c", 1}})}}));
+    QVERIFY(r.contains("result"));
+    c->call("session.wait_for_data");
+    r = c->call("object.get", obj({{"handle", result(r).value("handle").toString()}, {"props", QJsonArray{"error"}}}));
+    QVERIFY(!result(r).value("props").toObject().value("error").toString().isEmpty());
+  }
+
+  void spectrogram() {
+    auto c = connectClient();
+    QVector<double> v;
+    for (int i = 0; i < 4096; ++i) {
+      v << std::sin(0.3 * i);
+    }
+    QJsonObject r = c->callWithBlobs("object.create",
+      obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {v.size()})}})}}), {doubles(v)});
+    const QString vec = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "spectrogram"},
+                                      {"props", obj({{"vector", vec}, {"window_size", 512}, {"fft_length_exponent", 8}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString g = result(r).value("handle").toString();
+    QVERIFY(g.startsWith('G'));
+    c->call("session.wait_for_data");
+    const QJsonObject props = result(c->call("object.get", obj({{"handle", g}}))).value("props").toObject();
+    QCOMPARE(props.value("window_size").toInt(), 512);
+    r = c->call("object.get", obj({{"handle", props.value("matrix").toString()}, {"props", QJsonArray{"width", "height"}}}));
+    QVERIFY(result(r).value("props").toObject().value("width").toInt() >= 7);   // one column per window
+    QVERIFY(result(r).value("props").toObject().value("height").toInt() > 1);
+    r = c->call("object.create", obj({{"type", "image"}, {"props", obj({{"matrix", props.value("matrix")}})}}));
+    QVERIFY(r.contains("result"));
+  }
+
+  void pluginsSurviveSaveAndOpen() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    QJsonObject r = c->call("object.create", obj({{"type", "gaussian_fit"},
+                                                  {"props", obj({{"x", x}, {"y", y}, {"force_offset", true}, {"offset", 0.5}})}}));
+    const QString fit = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "moving_average"},
+                                      {"props", obj({{"vector", y}, {"samples", 7}, {"weighted", true}})}}));
+    const QString ma = result(r).value("handle").toString();
+    const QString file = _dir.filePath("plugins.kst");
+    QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
+    QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
+    c->call("session.wait_for_data");
+    r = c->call("object.get", obj({{"handle", fit}, {"props", QJsonArray{"type", "force_offset", "offset", "error"}}}));
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("gaussian_fit"));
+    QCOMPARE(result(r).value("props").toObject().value("force_offset").toBool(), true);
+    const QString offset = result(r).value("props").toObject().value("offset").toString();
+    r = c->call("object.get", obj({{"handle", offset}, {"props", QJsonArray{"value"}}}));
+    QCOMPARE(result(r).value("props").toObject().value("value").toDouble(), 0.5);
+    r = c->call("object.get", obj({{"handle", ma}, {"props", QJsonArray{"type", "weighted"}}}));
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("moving_average"));
+    QCOMPARE(result(r).value("props").toObject().value("weighted").toBool(), true);
   }
 
   void blobErrors_data() {

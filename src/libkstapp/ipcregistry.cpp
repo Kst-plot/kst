@@ -602,7 +602,7 @@ Value convert(Context &ctx, const TypeDesc &type, const QJsonValue &json,
     case TypeDesc::Handle: {
       if (type.orValue) {
         const bool scalar = (type.of == QLatin1String("scalar"));
-        QJsonValue literal;
+        QJsonValue literal(QJsonValue::Undefined);
         if (json.isObject() && json.toObject().contains(QStringLiteral("value"))) {
           literal = json.toObject().value(QStringLiteral("value"));
         } else if (scalar && !json.isString()) {

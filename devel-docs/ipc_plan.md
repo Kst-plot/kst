@@ -1,7 +1,8 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
 Status (2026-12-10): **phases 0, 1 and 2 are merged into master**; phase 1b
-(plugins) is being specified (`ipc_protocol.md` section 8.2, protocol `0.3`);
+(plugins) is being built (`ipc_protocol.md` section 8.2, protocol `0.3`,
+spec reviewed 2026-12-10);
 phases 3–6 are not started. Order decided 2026-12-10: phase 1b, then the kst
 3.3.0 release (packaging settled first), then phase 3. Master is version 3.2.90 (development
 towards 3.3.0, the first release with the new IPC) and speaks protocol `0.2`.
@@ -746,7 +747,7 @@ Principles:
 |---|---|---|---|
 | **0** | `devel-docs/demodal_plan.md`: non-interactive mode, unprompted dialogs removed, easy nested loops removed | headless / CLI export safe | done, merged 2026-12-05 |
 | **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots | done, merged 2026-12-10 |
-| **1b Plugins** | generic plugins (inputs/outputs/params via `describe`), spectrograms; protocol `0.3`. A separate sub-phase so phase 1 can be tested internally first | — | spec drafted 2026-12-10 |
+| **1b Plugins** | generic plugins (inputs/outputs/params via `describe`), spectrograms; protocol `0.3`. A separate sub-phase so phase 1 can be tested internally first | — | spec reviewed 2026-12-10; in progress |
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | |
