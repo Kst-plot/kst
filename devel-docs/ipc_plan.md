@@ -1,7 +1,11 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
-Status: **planning**. Nothing implemented yet. Decisions below were agreed in
-a design discussion on 2026-12-04; items under "Open questions" are not decided.
+Status (2026-12-10): **phases 0, 1 and 2 are merged into master**; phase 1b
+(plugins) and phases 3–6 are not started. Master is version 3.2.90 (development
+towards 3.3.0, the first release with the new IPC) and speaks protocol `0.2`.
+The protocol itself is specified in `devel-docs/ipc_protocol.md`. Decisions
+below were agreed in a design discussion on 2026-12-04 and refined since;
+items under "Open questions" are not decided.
 
 ## Motivation & Current State
 
@@ -736,16 +740,36 @@ Principles:
   Hand-written convenience wrappers (e.g. a matplotlib-like `pykst.pyplot`)
   are built on top of it later, if wanted.
 
-| Phase | Contents | Completes use case |
-|---|---|---|
-| **0** | `devel-docs/demodal_plan.md`: non-interactive mode, unprompted dialogs removed, easy nested loops removed | headless / CLI export safe |
-| **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots |
-| **1b Plugins** | generic plugins (inputs/outputs/params via `describe`). A separate sub-phase so phase 1 can be tested internally first | — |
-| **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export |
-| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) |
-| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation |
-| **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully |
-| **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — |
+| Phase | Contents | Completes use case | State |
+|---|---|---|---|
+| **0** | `devel-docs/demodal_plan.md`: non-interactive mode, unprompted dialogs removed, easy nested loops removed | headless / CLI export safe | done, merged 2026-12-05 |
+| **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots | done, merged 2026-12-10 |
+| **1b Plugins** | generic plugins (inputs/outputs/params via `describe`). A separate sub-phase so phase 1 can be tested internally first | — | not started |
+| **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
+| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | |
+| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | |
+| **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully | |
+| **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
+
+**Phase 2 as built (2026-12-10).** Decisions taken while specifying and
+building it, beyond the plan above:
+- Protocol bumped to `0.2`; during 0.x each minor version is incompatible with
+  the others, so the clients from the same kst must be used.
+- Matrix values travel as shape `[height, width]` with row 0 at the matrix's
+  `y_min` (the bottom of a plot); kst stores them x-major internally.
+- NumPy is a required pykst dependency; kstrs takes and returns slices of any
+  numeric type.
+- `session.export` renders tabs or a single view item (`item`), to a file or
+  to bytes, in memory (never through a printer); a pdf of several tabs has one
+  page per tab.
+- Master was bumped to 3.2.90 so development builds are not mistaken for the
+  3.2.1 release; clients treat any kst >= 3.2.90 as scriptable. `start()` checks
+  `kst --version` once no socket has appeared after ~2 s.
+- Hand-testing found and fixed the edit dialog of editable vectors (it now edits
+  only the name).
+- Known limit, accepted for now: replacing a 4000×4000 matrix stalls the GUI
+  thread ~0.5 s per frame (conversion and the x-major transpose, then the image
+  redraw); the threading work is the real fix.
 
 Alongside: de-modal steps e (edit dialogs cope with their object changing or
 being deleted) and f ("create new …" dialogs non-modal) before phase 3; steps
@@ -753,5 +777,6 @@ g and h whenever, and before any threading work.
 
 **Releases:** no kst release with the new IPC until phase 2 is done (phase 1
 removes the old interface, so the first release must cover what pykst did).
-After that, release every phase. The protocol stays at **0.x** ("may still
+After that, release every phase. Phase 2 is now done, so 3.3.0 can be released;
+the PyPI / crates.io / deb packaging is still to do (deferred, see above). The protocol stays at **0.x** ("may still
 change") until it is declared final.
