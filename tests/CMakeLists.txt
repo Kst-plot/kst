@@ -3,7 +3,7 @@
 # Labels select a tier:  ctest -L unit          (fast, no plugins or external files)
 #                        ctest -L integration   (datasource plugins reading fixture files)
 #                        ctest -L ssdb          (needs the SSDB Rust binaries)
-#                        ctest -L clients       (pykst and kstrs against a headless kst)
+#                        ctest -L clients       (pykst and kstrs against a headless kst; pykst docs)
 # Layout: unit/, integration/, ssdb/ (one per label); common/ shared headers; data/ fixtures.
 # Manual data generators live in tools/, not here. See devel-docs/test_plan.md.
 
@@ -62,6 +62,11 @@ if(Python3_Interpreter_FOUND AND TARGET kst)
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/clients/python)
   set_tests_properties(pykst pykst_generated_current PROPERTIES
     LABELS clients TIMEOUT 300 ENVIRONMENT "KST_BINARY=$<TARGET_FILE:kst>")
+  # pykst's manual builds without warnings (skipped without Sphinx).
+  add_test(NAME pykst_docs
+    COMMAND ${Python3_EXECUTABLE} tools/build_docs.py ${CMAKE_BINARY_DIR}/clients-python-docs
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/clients/python)
+  set_tests_properties(pykst_docs PROPERTIES LABELS clients TIMEOUT 300 SKIP_RETURN_CODE 77)
 endif()
 
 find_program(KST_CARGO cargo)

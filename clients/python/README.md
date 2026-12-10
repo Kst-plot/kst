@@ -47,6 +47,17 @@ print(y.length, y.mean)
   `InvalidParams`, `InUse`, ...); connection problems raise `NotRunning`,
   `ConnectionClosed`, `Timeout`, `KstUnresponsive`, `StartupFailed`.
 
+## Documentation
+
+The manual is in `docs/` (Sphinx): a guide to sessions, objects, live data,
+batches and errors, the examples, notes for users of the old pykst, and the
+reference. Build it with
+
+    pip install sphinx
+    tools/build_docs.py            # -> docs/_build/html/index.html
+
+Runnable examples are in `examples/`; kst's tests run them.
+
 ## Development
 
 The typed classes in `src/pykst/_generated.py` are generated from kst's
