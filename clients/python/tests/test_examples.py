@@ -70,9 +70,16 @@ class TestExamples(unittest.TestCase):
             self.assertGreater(os.path.getsize(os.path.join(self.dir, name)), 1000)
         self.assertIn("bytes of png", out)
 
+    def test_fit_gaussian(self):
+        out = self.run_example("fit_gaussian.py")
+        values = dict(line.split(" = ") for line in out.splitlines() if " = " in line)
+        self.assertAlmostEqual(float(values["x_o".rjust(8)]), 0.7, delta=0.05)
+        self.assertAlmostEqual(float(values["A".rjust(8)]), 3.0, delta=0.1)
+        self.assertIn("reduced chi^2", out)
+
     def test_every_example_is_tested(self):
         tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py", "image_viewer.py",
-                  "batch_export.py"}
+                  "batch_export.py", "fit_gaussian.py"}
         present = {f for f in os.listdir(EXAMPLES) if f.endswith(".py")}
         self.assertEqual(present, tested)
 

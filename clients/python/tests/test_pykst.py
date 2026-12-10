@@ -348,6 +348,88 @@ class TestPykst(unittest.TestCase):
         self.assertEqual((a.length, b.length), (3, 4))
         self.assertEqual(c.y, a)
 
+    # ---- plugins (phase 1b)
+
+    def gaussian(self):
+        x = np.linspace(-5, 5, 201)
+        y = 3 * np.exp(-0.5 * ((x - 0.7) / 1.2) ** 2) + 0.5
+        return self.k.editable_vector(values=x), self.k.editable_vector(values=y)
+
+    def test_fit(self):
+        k = self.k
+        x, y = self.gaussian()
+        fit = k.gaussian_fit(x=x, y=y, name="peak")
+        self.assertIsInstance(fit, pykst.GaussianFit)
+        self.assertIsInstance(fit, pykst.Fit)
+        self.assertIsInstance(fit, pykst.Plugin)
+        k.wait_for_data()
+        self.assertEqual(fit.plugin, "Gaussian Fit")
+        self.assertEqual(fit.error, "")
+        self.assertEqual((fit.x, fit.y), (x, y))
+        self.assertEqual(fit.parameter_names, ["A", "\\sigma", "x_o", "C"])
+        np.testing.assert_allclose(fit.parameters.values, [3, 1.2, 0.7, 0.5], atol=1e-4)
+        self.assertEqual(fit.fit.length, 201)
+        np.testing.assert_allclose(fit.residuals.values, 0, atol=1e-4)
+        self.assertEqual(fit.covariance.length, 16)
+        self.assertIsInstance(fit.reduced_chi2, pykst.Scalar)
+        self.assertAlmostEqual(fit.outputs["x_o"].value, 0.7, places=4)
+        self.assertEqual(fit.inputs["X Vector"], x)
+        # a fit's outputs go into plots like any vector
+        c = k.curve(x=x, y=fit.fit)
+        k.plot().add(object=c)
+        # settings and scalar inputs
+        fit.force_offset = True
+        fit.offset = 0.5
+        self.assertTrue(fit.force_offset)
+        self.assertEqual(fit.offset.value, 0.5)
+        k.wait_for_data()
+        np.testing.assert_allclose(fit.parameters.values[:3], [3, 1.2, 0.7], atol=1e-4)
+
+    def test_fit_order_and_scalar_inputs(self):
+        k = self.k
+        x, y = self.gaussian()
+        fit = k.polynomial_fit(x=x, y=y, order=3)
+        k.wait_for_data()
+        self.assertEqual(len(fit.parameter_names), 4)
+        order = fit.order
+        fit.order = 5
+        k.wait_for_data()
+        self.assertEqual(fit.order, order)   # the same hidden scalar, changed
+        self.assertEqual(order.value, 5)
+        self.assertEqual(len(fit.parameters.values), 6)
+        mine = k.scalar(value=2)
+        fit.order = mine
+        self.assertEqual(fit.order, mine)
+
+    def test_filters_and_other_plugins(self):
+        k = self.k
+        x, y = self.gaussian()
+        lp = k.low_pass_filter(vector=y, cutoff=0.05)
+        self.assertIsInstance(lp, pykst.Filter)
+        ff = k.flag_filter(vector=y, flag=x, mask=0x0f, valid_is_zero=False)
+        gf = k.generic_filter(vector=y, numerator="1", denominator="1;0.1")
+        st = k.statistics(vector=y)
+        cs = k.cross_spectrum(vector_one=y, vector_two=y, fft_length_exponent=6)
+        k.wait_for_data()
+        self.assertEqual(lp.output.length, 201)
+        self.assertEqual(lp.cutoff.value, 0.05)
+        self.assertEqual((ff.mask, ff.valid_is_zero), (0x0f, False))
+        self.assertEqual(gf.numerator.value, "1")
+        self.assertEqual(gf.error, "")
+        self.assertAlmostEqual(st.maximum.value, y.max, places=6)
+        self.assertGreater(cs.frequency.length, 1)
+        self.assertEqual({p.type for p in k.objects("filter")}, {"low_pass_filter", "flag_filter"})
+        lp.delete()
+        self.assertNotIn(lp, k.objects("plugin"))
+
+    def test_spectrogram(self):
+        k = self.k
+        v = k.editable_vector(values=np.sin(0.3 * np.arange(4096)))
+        g = k.spectrogram(vector=v, window_size=512, fft_length_exponent=8)
+        k.wait_for_data()
+        self.assertGreater(g.matrix.width, 1)
+        k.image(matrix=g.matrix)
+
     # ---- export (phase 2)
 
     def test_export(self):
