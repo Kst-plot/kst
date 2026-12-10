@@ -23,6 +23,7 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 #include <functional>
 #include <memory>
@@ -45,11 +46,12 @@ namespace Ipc {
 
 // A type descriptor, {"kind": ...} in describe.
 struct KSTAPP_EXPORT TypeDesc {
-  enum Kind { Bool, Int, Float, String, Color, Path, Range, Point, Size, Object, Enum, Handle, List };
+  enum Kind { Bool, Int, Float, String, Color, Path, Range, Point, Size, Object, Enum, Handle, List, Array };
   Kind kind = String;
   QStringList values;                 // Enum
   QString of;                         // Handle: an IPC type name
   std::shared_ptr<TypeDesc> items;    // List
+  int ndim = 1;                       // Array: 1 or 2
   bool nullable = false;
 
   QJsonObject toJson() const;
@@ -59,6 +61,7 @@ struct KSTAPP_EXPORT TypeDesc {
   static TypeDesc handle(const QString &of, bool nullable = false) {
     TypeDesc t; t.kind = Handle; t.of = of; t.nullable = nullable; return t;
   }
+  static TypeDesc array(int ndim) { TypeDesc t; t.kind = Array; t.ndim = ndim; return t; }
   static TypeDesc listOf(const TypeDesc &items) {
     TypeDesc t; t.kind = List; t.items = std::make_shared<TypeDesc>(items); return t;
   }
@@ -88,6 +91,8 @@ struct KSTAPP_EXPORT Value {
   Target target;         // Handle
   double x = 0.0, y = 0.0;   // Range (min, max), Point, Size
   QList<Value> list;
+  QVector<double> array;   // Array: the elements, C order
+  QList<qint64> shape;     // Array
 };
 
 // What a handler can use.
@@ -95,10 +100,15 @@ struct KSTAPP_EXPORT Context {
   ObjectStore *store = nullptr;
   quint64 connection = 0;
   QJsonObject createExtra;   // extra members of an object.create result
+  // Binary attachments (section 9): the request frame's, and the reply's.
+  const QList<QByteArray> *blobsIn = nullptr;
+  QList<QByteArray> *blobsOut = nullptr;
 };
 
 using Getter = std::function<QJsonValue(const Target &)>;
 using Setter = std::function<void(Context &, const Target &, const Value &)>;
+// A getter that may attach blobs to the reply.
+using BulkGetter = std::function<QJsonValue(Context &, const Target &)>;
 
 struct KSTAPP_EXPORT PropInfo {
   QString name;
@@ -109,6 +119,9 @@ struct KSTAPP_EXPORT PropInfo {
   QString doc;
   Getter get;
   Setter set;
+  // Large values (section 5.4): returned only when named; read with getBulk.
+  bool bulk = false;
+  BulkGetter getBulk;
 };
 
 struct KSTAPP_EXPORT ArgInfo {
@@ -188,6 +201,14 @@ namespace Objects {
   // parameter in error messages.
   KSTAPP_EXPORT Value convert(Context &ctx, const TypeDesc &type, const QJsonValue &json,
                               const QString &method, const QString &param);
+  // Attaches bytes to the reply as a blob and returns the reference to it
+  // (section 9.2).  Fails with operation_failed if the reply would be too
+  // large for one frame.
+  KSTAPP_EXPORT QJsonValue attach(Context &ctx, const QByteArray &bytes, const QString &dtype,
+                                  const QList<qint64> &shape);
+  // Counts the blob references in a message; false if one is malformed
+  // enough that it cannot be counted (its index is not an integer).
+  KSTAPP_EXPORT void countBlobRefs(const QJsonValue &message, QHash<qint64, int> *counts);
 
   KSTAPP_EXPORT QJsonObject create(Context &ctx, const QJsonObject &params);
   KSTAPP_EXPORT QJsonObject get(Context &ctx, const QJsonObject &params);

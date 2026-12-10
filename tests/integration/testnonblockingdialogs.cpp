@@ -41,6 +41,13 @@
 #include "pictureitem.h"
 #include "datamanager.h"
 #include "viewprimitivedialog.h"
+#include "vectordialog.h"
+#include "editablevector.h"
+#include "objectstore.h"
+#include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QGroupBox>
+#include <QLineEdit>
 
 using namespace Kst;
 
@@ -103,6 +110,45 @@ private Q_SLOTS:
   void cleanup() {
     closeAllDialogs();
     setInteractive(true);
+  }
+
+  // ---- The edit dialog of an editable vector (made by scripts) edits only its name.
+
+  void editableVectorDialog() {
+    ObjectStore *store = window()->document()->objectStore();
+    EditableVectorPtr v = store->createObject<EditableVector>();
+    const double values[3] = {1, 2, 3};
+    v->writeLock();
+    v->setValues(values, 3);
+    v->setDescriptiveName("before");
+    v->registerChange();
+    v->unlock();
+
+    QPointer<VectorDialog> dialog = new VectorDialog(ObjectPtr(v), window());
+    dialog->show();
+    QVERIFY(QTest::qWaitForWindowExposed(dialog));
+    for (const char *group : {"_generatedVectorGroup", "_dataVectorGroup", "_dataRange"}) {
+      QWidget *w = dialog->findChild<QWidget *>(group);
+      QVERIFY2(w, group);
+      QVERIFY2(!w->isVisibleTo(dialog), group);
+    }
+    dialog->findChild<QCheckBox *>("_tagStringAuto")->setChecked(false);
+    QLineEdit *name = nullptr;
+    for (QLineEdit *e : dialog->findChildren<QLineEdit *>()) {
+      if (e->text() == QLatin1String("before")) {
+        name = e;
+      }
+    }
+    QVERIFY(name);
+    name->setText("after");
+    QPushButton *ok = dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+    QVERIFY(ok->isEnabled());
+    ok->click();
+    QTRY_VERIFY(!dialog || !dialog->isVisible());
+    QCOMPARE(v->descriptiveName(), QStringLiteral("after"));
+    QCOMPARE(v->length(), 3);  // the values are untouched
+    QCOMPARE(v->value(2), 3.0);
+    store->removeObject(v);
   }
 
   // ---- Table A: unprompted dialogs

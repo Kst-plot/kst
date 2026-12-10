@@ -49,6 +49,7 @@ static QString kindName(TypeDesc::Kind k) {
     case TypeDesc::Enum: return QStringLiteral("enum");
     case TypeDesc::Handle: return QStringLiteral("handle");
     case TypeDesc::List: return QStringLiteral("list");
+    case TypeDesc::Array: return QStringLiteral("array");
   }
   return QString();
 }
@@ -64,6 +65,9 @@ QJsonObject TypeDesc::toJson() const {
   }
   if (kind == List && items) {
     o.insert(QStringLiteral("items"), items->toJson());
+  }
+  if (kind == Array) {
+    o.insert(QStringLiteral("ndim"), ndim);
   }
   if (nullable) {
     o.insert(QStringLiteral("nullable"), true);
@@ -213,6 +217,9 @@ static QJsonObject propJson(const PropInfo &p) {
   }
   if (!p.def.isUndefined()) {
     o.insert(QStringLiteral("default"), p.def);
+  }
+  if (p.bulk) {
+    o.insert(QStringLiteral("bulk"), true);
   }
   if (!p.doc.isEmpty()) {
     o.insert(QStringLiteral("doc"), p.doc);
@@ -395,6 +402,147 @@ static bool toPair(const QJsonValue &json, double *a, double *b) {
   return json.isArray() && arr.size() == 2 && decodeFloat(arr[0], a) && decodeFloat(arr[1], b);
 }
 
+static QString shapeText(const QList<qint64> &shape) {
+  QStringList parts;
+  for (qint64 n : shape) {
+    parts << QString::number(n);
+  }
+  return QStringLiteral("(%1%2)").arg(parts.join(QStringLiteral(", ")), shape.size() == 1 ? QStringLiteral(",") : QString());
+}
+
+static bool isBlobRef(const QJsonValue &v) {
+  return v.isObject() && v.toObject().contains(QStringLiteral("$blob"));
+}
+
+// An array value (section 9): a blob reference or nested JSON lists.
+static void convertArray(Context &ctx, int ndim, const QJsonValue &json, const QString &method,
+                         const QString &param, Value *v) {
+  auto bad = [&](const QString &why) {
+    fail(ErrorCode::InvalidParams, QStringLiteral("%1: '%2' %3").arg(method, param, why), errData(method, param));
+  };
+  if (isBlobRef(json)) {
+    const QJsonObject ref = json.toObject();
+    const QJsonValue index = ref.value(QStringLiteral("$blob"));
+    const double di = index.toDouble(-1);
+    const int nIn = ctx.blobsIn ? ctx.blobsIn->size() : 0;
+    if (!index.isDouble() || di != std::floor(di) || di < 0 || di >= nIn) {
+      bad(QStringLiteral("refers to blob %1, but the frame has %2 blob(s)")
+            .arg(index.isDouble() ? QString::number(di) : jsonTypeName(index)).arg(nIn));
+    }
+    const QString dtype = ref.value(QStringLiteral("dtype")).toString();
+    const int size = dtypeSize(dtype);
+    if (size == 0) {
+      bad(QStringLiteral("has an unknown dtype \"%1\" (use f8, f4, i8, i4, i2, i1, u8, u4, u2 or u1)").arg(dtype));
+    }
+    const QJsonValue shapeJson = ref.value(QStringLiteral("shape"));
+    qint64 count = 1;
+    for (const QJsonValue &d : shapeJson.toArray()) {
+      const double dd = d.toDouble(-1);
+      if (!d.isDouble() || dd != std::floor(dd) || dd < 0 || dd > 9.007199254740992e15) {
+        bad(QStringLiteral("has a bad shape: dimensions must be non-negative integers"));
+      }
+      v->shape << qint64(dd);
+      count *= qint64(dd);
+    }
+    if (!shapeJson.isArray() || v->shape.isEmpty()) {
+      bad(QStringLiteral("needs a shape, e.g. [n]"));
+    }
+    if (v->shape.size() != ndim) {
+      bad(QStringLiteral("must be %1-D, got shape %2").arg(ndim).arg(shapeText(v->shape)));
+    }
+    const QByteArray &bytes = ctx.blobsIn->at(int(di));
+    if (qint64(bytes.size()) != count * size) {
+      bad(QStringLiteral("shape %1 of %2 needs %3 bytes, but blob %4 has %5")
+            .arg(shapeText(v->shape), dtype).arg(count * size).arg(int(di)).arg(bytes.size()));
+    }
+    v->array = decodeArray(bytes, dtype);
+    return;
+  }
+  // Plain JSON: [x, ...] or [[x, ...], ...].
+  if (!json.isArray()) {
+    bad(QStringLiteral("must be an array (a blob reference or a list of numbers), got %1").arg(jsonTypeName(json)));
+  }
+  const QJsonArray outer = json.toArray();
+  if (ndim == 1) {
+    v->array.reserve(outer.size());
+    for (const QJsonValue &e : outer) {
+      double d;
+      if (e.isArray()) {
+        bad(QStringLiteral("must be 1-D, got a list of lists"));
+      }
+      if (!decodeFloat(e, &d)) {
+        bad(QStringLiteral("must be a list of numbers, got %1 in it").arg(jsonTypeName(e)));
+      }
+      v->array << d;
+    }
+    v->shape << outer.size();
+    return;
+  }
+  qint64 width = -1;
+  for (const QJsonValue &row : outer) {
+    if (!row.isArray()) {
+      bad(QStringLiteral("must be 2-D: a list of equal-length lists of numbers"));
+    }
+    const QJsonArray r = row.toArray();
+    if (width >= 0 && r.size() != width) {
+      bad(QStringLiteral("must be 2-D: its rows have different lengths"));
+    }
+    width = r.size();
+    for (const QJsonValue &e : r) {
+      double d;
+      if (!decodeFloat(e, &d)) {
+        bad(QStringLiteral("must hold numbers, got %1 in it").arg(jsonTypeName(e)));
+      }
+      v->array << d;
+    }
+  }
+  v->shape << outer.size() << qMax<qint64>(width, 0);
+}
+
+QJsonValue attach(Context &ctx, const QByteArray &bytes, const QString &dtype, const QList<qint64> &shape) {
+  if (!ctx.blobsOut) {
+    fail(ErrorCode::Internal, QStringLiteral("no reply to attach a blob to"));
+  }
+  const qint64 total = blobAreaSize(*ctx.blobsOut) + 8 + bytes.size() + 8;
+  if (total > MaxFrameLength - MaxJsonLength || ctx.blobsOut->size() >= MaxBlobs) {
+    QJsonObject d;
+    d.insert(QStringLiteral("detail"), QStringLiteral("reply too large"));
+    fail(ErrorCode::OperationFailed,
+         QStringLiteral("the reply would be too large for one frame (%1 bytes of data)").arg(total), d);
+  }
+  QJsonObject ref;
+  ref.insert(QStringLiteral("$blob"), ctx.blobsOut->size());
+  ref.insert(QStringLiteral("dtype"), dtype);
+  QJsonArray s;
+  for (qint64 n : shape) {
+    s.append(double(n));
+  }
+  ref.insert(QStringLiteral("shape"), s);
+  ctx.blobsOut->append(bytes);
+  return ref;
+}
+
+void countBlobRefs(const QJsonValue &message, QHash<qint64, int> *counts) {
+  if (message.isArray()) {
+    for (const QJsonValue &e : message.toArray()) {
+      countBlobRefs(e, counts);
+    }
+  } else if (message.isObject()) {
+    const QJsonObject o = message.toObject();
+    if (o.contains(QStringLiteral("$blob"))) {
+      const QJsonValue i = o.value(QStringLiteral("$blob"));
+      const double d = i.toDouble(-1);
+      if (i.isDouble() && d == std::floor(d) && d >= 0) {
+        (*counts)[qint64(d)] += 1;
+      }
+      return;
+    }
+    for (auto it = o.constBegin(); it != o.constEnd(); ++it) {
+      countBlobRefs(it.value(), counts);
+    }
+  }
+}
+
 Value convert(Context &ctx, const TypeDesc &type, const QJsonValue &json,
               const QString &method, const QString &param) {
   Value v;
@@ -471,6 +619,9 @@ Value convert(Context &ctx, const TypeDesc &type, const QJsonValue &json,
       break;
     case TypeDesc::Object:
       if (!json.isObject()) bad(QStringLiteral("an object"));
+      break;
+    case TypeDesc::Array:
+      convertArray(ctx, type.ndim, json, method, param, &v);
       break;
     case TypeDesc::List: {
       if (!json.isArray()) bad(QStringLiteral("a list"));
@@ -670,7 +821,11 @@ QJsonObject get(Context &ctx, const QJsonObject &params) {
   QList<const PropInfo *> props;
   const QJsonValue wanted = params.value(QStringLiteral("props"));
   if (wanted.isUndefined()) {
-    props = Registry::self().properties(type);
+    for (const PropInfo *p : Registry::self().properties(type)) {
+      if (!p->bulk) {
+        props << p;
+      }
+    }
   } else {
     if (!wanted.isArray()) {
       fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'props' must be a list of names").arg(method),
@@ -688,7 +843,9 @@ QJsonObject get(Context &ctx, const QJsonObject &params) {
   }
   QJsonObject values;
   for (const PropInfo *p : props) {
-    if (p->get) {
+    if (p->getBulk) {
+      values.insert(p->name, p->getBulk(ctx, t));
+    } else if (p->get) {
       values.insert(p->name, p->get(t));
     }
   }

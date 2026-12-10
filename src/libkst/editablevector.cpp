@@ -22,6 +22,8 @@
 #include <QFile>
 #include <QDataStream>
 
+#include <cstring>
+
 #include "debug.h"
 namespace Kst {
 
@@ -96,6 +98,15 @@ void EditableVector::loadFromTmpFile(QFile &fp) {
     resize(n_read/sizeof(double));
   }
   internalUpdate(); // not sure if we need this here.
+}
+
+
+void EditableVector::setValues(const double *values, int n) {
+  if (n < 1 || !resize(n, false)) {
+    return;
+  }
+  memcpy(_v_raw, values, size_t(n) * sizeof(double));
+  internalUpdate();
 }
 
 

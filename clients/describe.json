@@ -69,6 +69,10 @@
    "doc": "Clears the session (File > New Session).",
    "writes": true
   },
+  "session.export": {
+   "doc": "Renders tabs or one view item to a graphics file, or returns the file's bytes: {file?, format?, tabs?, item?, size?} -> {files} or {data}, and {format}.",
+   "writes": false
+  },
   "session.get": {
    "doc": "Reads session properties: {props?} -> {props}.",
    "writes": false
@@ -110,7 +114,7 @@
    "writes": true
   }
  },
- "protocol_version": "0.1",
+ "protocol_version": "0.2",
  "types": {
   "curve": {
    "abstract": false,
@@ -428,6 +432,16 @@
       "kind": "string"
      }
     },
+    "values": {
+     "access": "ro",
+     "bulk": true,
+     "default": null,
+     "doc": "All the values as float64, shape [height, width]: values[j][i] is at x index i, y index j; row 0 is at y_min (the bottom).",
+     "type": {
+      "kind": "array",
+      "ndim": 2
+     }
+    },
     "width": {
      "access": "ro",
      "default": null,
@@ -444,12 +458,26 @@
       "kind": "int"
      }
     },
+    "x_min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
     "x_start": {
      "access": "rw",
      "default": 0,
      "doc": "First column; -1 counts from the end.",
      "type": {
       "kind": "int"
+     }
+    },
+    "x_step": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
      }
     },
     "y_count": {
@@ -460,12 +488,26 @@
       "kind": "int"
      }
     },
+    "y_min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
     "y_start": {
      "access": "rw",
      "default": 0,
      "doc": "First row; -1 counts from the end.",
      "type": {
       "kind": "int"
+     }
+    },
+    "y_step": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
      }
     }
    },
@@ -477,6 +519,11 @@
     "height",
     "min",
     "max",
+    "x_min",
+    "y_min",
+    "x_step",
+    "y_step",
+    "values",
     "data_source",
     "field",
     "x_start",
@@ -936,6 +983,16 @@
      "type": {
       "kind": "string"
      }
+    },
+    "values": {
+     "access": "ro",
+     "bulk": true,
+     "default": null,
+     "doc": "All the values, as plotted (after skip or averaging), as float64. NaN marks a missing sample.",
+     "type": {
+      "kind": "array",
+      "ndim": 1
+     }
     }
    },
    "property_order": [
@@ -946,6 +1003,7 @@
     "min",
     "max",
     "mean",
+    "values",
     "data_source",
     "field",
     "start",
@@ -954,6 +1012,210 @@
     "skip",
     "skip_average",
     "samples_per_frame"
+   ]
+  },
+  "editable_matrix": {
+   "abstract": false,
+   "doc": "A matrix whose values the client sets. Setting values replaces them, size included; images using the matrix follow.",
+   "handle_prefix": "M",
+   "inherits": "matrix",
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "height": {
+     "access": "ro",
+     "default": null,
+     "doc": "Number of rows.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "max": {
+     "access": "ro",
+     "default": null,
+     "doc": "Largest value.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "min": {
+     "access": "ro",
+     "default": null,
+     "doc": "Smallest value.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "values": {
+     "access": "rw",
+     "bulk": true,
+     "doc": "The values (2-D, [height, width]; row 0 at y_min). Any dtype is converted to float64; the size may change.",
+     "required": true,
+     "type": {
+      "kind": "array",
+      "ndim": 2
+     }
+    },
+    "width": {
+     "access": "ro",
+     "default": null,
+     "doc": "Number of columns.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "x_min": {
+     "access": "rw",
+     "default": 0,
+     "doc": "x of the left edge of column 0.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "x_step": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Width of a pixel in x.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "y_min": {
+     "access": "rw",
+     "default": 0,
+     "doc": "y of the bottom edge of row 0.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "y_step": {
+     "access": "rw",
+     "default": 1,
+     "doc": "Height of a pixel in y.",
+     "type": {
+      "kind": "float"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "width",
+    "height",
+    "min",
+    "max",
+    "values",
+    "x_min",
+    "y_min",
+    "x_step",
+    "y_step"
+   ]
+  },
+  "editable_vector": {
+   "abstract": false,
+   "doc": "A vector whose values the client sets. Setting values replaces them, length included; curves using the vector follow.",
+   "handle_prefix": "V",
+   "inherits": "vector",
+   "methods": {},
+   "properties": {
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "length": {
+     "access": "ro",
+     "default": null,
+     "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "max": {
+     "access": "ro",
+     "default": null,
+     "doc": "Largest value (NaN samples are ignored).",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "mean": {
+     "access": "ro",
+     "default": null,
+     "doc": "Mean of the values (NaN samples are ignored).",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "min": {
+     "access": "ro",
+     "default": null,
+     "doc": "Smallest value (NaN samples are ignored).",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "values": {
+     "access": "rw",
+     "bulk": true,
+     "doc": "The values (1-D). Any dtype is converted to float64; the length may change.",
+     "required": true,
+     "type": {
+      "kind": "array",
+      "ndim": 1
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "length",
+    "min",
+    "max",
+    "mean",
+    "values"
    ]
   },
   "equation": {
@@ -1135,6 +1397,16 @@
      "type": {
       "kind": "string"
      }
+    },
+    "values": {
+     "access": "ro",
+     "bulk": true,
+     "default": null,
+     "doc": "All the values, as plotted (after skip or averaging), as float64. NaN marks a missing sample.",
+     "type": {
+      "kind": "array",
+      "ndim": 1
+     }
     }
    },
    "property_order": [
@@ -1145,6 +1417,7 @@
     "min",
     "max",
     "mean",
+    "values",
     "from",
     "to",
     "num_samples"
@@ -1266,6 +1539,158 @@
     "counts"
    ]
   },
+  "image": {
+   "abstract": false,
+   "doc": "A matrix shown as a colour map, contours, or both. Add it to a plot with plot.add.",
+   "handle_prefix": "I",
+   "inherits": "relation",
+   "methods": {
+    "z_range_spike_insensitive": {
+     "args": {
+      "fraction": {
+       "default": 0.005,
+       "doc": "Fraction of the pixels ignored at each end, 0 to 0.5.",
+       "type": {
+        "kind": "float"
+       }
+      }
+     },
+     "doc": "Sets z_range once from the data, ignoring the given fraction of outliers at each end (the dialog's Smart button). Turns z_auto off.",
+     "returns": null,
+     "writes": true
+    }
+   },
+   "properties": {
+    "contour_color": {
+     "access": "rw",
+     "default": "#ff0000",
+     "doc": "Colour of the contour lines.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "contour_width": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Width of the contour lines; -1 makes it vary with the level.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "default": null,
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "has_color_map": {
+     "access": "rw",
+     "default": true,
+     "doc": "Show the values as colours (with palette).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "has_contours": {
+     "access": "rw",
+     "default": false,
+     "doc": "Draw contour lines.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "ignore_in_auto_scale": {
+     "access": "rw",
+     "default": false,
+     "doc": "Leave it out when the plot scales its axes automatically.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "matrix": {
+     "access": "rw",
+     "doc": "The matrix shown.",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "matrix"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "num_contours": {
+     "access": "rw",
+     "default": 10,
+     "doc": "Number of contour levels, evenly spaced.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "palette": {
+     "access": "rw",
+     "default": "grayscale",
+     "doc": "The colour palette.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "grayscale",
+       "red_temperature",
+       "spectrum",
+       "eos_a",
+       "eos_b",
+       "kst_colors",
+       "spectrum_cyclical",
+       "hot_cold"
+      ]
+     }
+    },
+    "type": {
+     "access": "ro",
+     "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "z_auto": {
+     "access": "rw",
+     "default": true,
+     "doc": "The colour scale follows the data's minimum and maximum at every update.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "z_range": {
+     "access": "rw",
+     "doc": "Values mapped to the ends of the palette. Setting it turns z_auto off.",
+     "type": {
+      "kind": "range"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "ignore_in_auto_scale",
+    "matrix",
+    "has_color_map",
+    "palette",
+    "z_range",
+    "z_auto",
+    "has_contours",
+    "num_contours",
+    "contour_color",
+    "contour_width"
+   ]
+  },
   "matrix": {
    "abstract": true,
    "doc": "Any matrix.",
@@ -1320,12 +1745,50 @@
       "kind": "string"
      }
     },
+    "values": {
+     "access": "ro",
+     "bulk": true,
+     "default": null,
+     "doc": "All the values as float64, shape [height, width]: values[j][i] is at x index i, y index j; row 0 is at y_min (the bottom).",
+     "type": {
+      "kind": "array",
+      "ndim": 2
+     }
+    },
     "width": {
      "access": "ro",
      "default": null,
      "doc": "Number of columns.",
      "type": {
       "kind": "int"
+     }
+    },
+    "x_min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "x_step": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "y_min": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
+     }
+    },
+    "y_step": {
+     "access": "ro",
+     "default": null,
+     "type": {
+      "kind": "float"
      }
     }
    },
@@ -1336,7 +1799,12 @@
     "width",
     "height",
     "min",
-    "max"
+    "max",
+    "x_min",
+    "y_min",
+    "x_step",
+    "y_step",
+    "values"
    ]
   },
   "object": {
@@ -2041,6 +2509,16 @@
      "type": {
       "kind": "string"
      }
+    },
+    "values": {
+     "access": "ro",
+     "bulk": true,
+     "default": null,
+     "doc": "All the values, as plotted (after skip or averaging), as float64. NaN marks a missing sample.",
+     "type": {
+      "kind": "array",
+      "ndim": 1
+     }
     }
    },
    "property_order": [
@@ -2050,7 +2528,8 @@
     "length",
     "min",
     "max",
-    "mean"
+    "mean",
+    "values"
    ]
   },
   "vector_scalar": {

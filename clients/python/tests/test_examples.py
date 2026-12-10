@@ -58,8 +58,21 @@ class TestExamples(unittest.TestCase):
         out = self.run_example("batch_save.py", "damped.kst")
         self.assertTrue(os.path.getsize(os.path.join(self.dir, "damped.kst")) > 0, out)
 
+    def test_image_viewer(self):
+        # The test's private kst, not a kept window named "imgview" left behind.
+        out = self.run_example("image_viewer.py", "5", self.k.socket)
+        self.assertIn("showed 5 images of 500x400; view (10.0, 40.0) by (0.0, 30.0)", out)
+
+    def test_batch_export(self):
+        out = self.run_example("batch_export.py", self.dir)
+        self.assertIn("report.pdf, report_Thermal.png, report_Power.png", out)
+        for name in ("report.pdf", "report_Thermal.png", "report_Power.png"):
+            self.assertGreater(os.path.getsize(os.path.join(self.dir, name)), 1000)
+        self.assertIn("bytes of png", out)
+
     def test_every_example_is_tested(self):
-        tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py"}
+        tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py", "image_viewer.py",
+                  "batch_export.py"}
         present = {f for f in os.listdir(EXAMPLES) if f.endswith(".py")}
         self.assertEqual(present, tested)
 

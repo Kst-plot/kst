@@ -12,7 +12,10 @@
 
 #include "ipcprotocol.h"
 
+#include <QHash>
 #include <QtEndian>
+
+#include <cstring>
 
 #include <cmath>
 #include <limits>
@@ -58,7 +61,7 @@ static bool isValidUtf8(const QByteArray &bytes) {
   return true;
 }
 
-const char ProtocolVersion[] = "0.1";
+const char ProtocolVersion[] = "0.2";
 
 QString errorName(ErrorCode code) {
   switch (code) {
@@ -115,15 +118,69 @@ QJsonObject eventMessage(const QString &method, const QJsonObject &params) {
   return o;
 }
 
-QByteArray encodeFrame(const QByteArray &json) {
-  QByteArray frame(8, Qt::Uninitialized);
-  qToLittleEndian<quint32>(quint32(json.size() + 4), frame.data());
+static qint64 padded(qint64 n) {
+  return (n + 7) & ~qint64(7);
+}
+
+qint64 blobAreaSize(const QList<QByteArray> &blobs) {
+  qint64 n = 0;
+  for (const QByteArray &b : blobs) {
+    n += 8 + padded(b.size());
+  }
+  return n;
+}
+
+QByteArray encodeFrame(const QByteArray &json, const QList<QByteArray> &blobs) {
+  const qint64 area = blobAreaSize(blobs);
+  QByteArray frame;
+  frame.reserve(8 + json.size() + area);
+  frame.resize(8);
+  qToLittleEndian<quint32>(quint32(json.size() + 4 + area), frame.data());
   qToLittleEndian<quint32>(quint32(json.size()), frame.data() + 4);
   frame.append(json);
+  for (const QByteArray &b : blobs) {
+    char n[8];
+    qToLittleEndian<quint64>(quint64(b.size()), n);
+    frame.append(n, 8);
+    frame.append(b);
+    frame.append(QByteArray(padded(b.size()) - b.size(), '\0'));
+  }
   return frame;
 }
 
-FrameReader::Status FrameReader::next(QByteArray *json, QString *error) {
+bool decodeBlobs(const QByteArray &area, QList<QByteArray> *blobs, QString *error) {
+  blobs->clear();
+  const qint64 size = area.size();
+  qint64 pos = 0;
+  while (pos < size) {
+    if (blobs->size() >= MaxBlobs) {
+      *error = QStringLiteral("more than %1 blobs in a frame").arg(MaxBlobs);
+      return false;
+    }
+    if (size - pos < 8) {
+      *error = QStringLiteral("trailing bytes after the last blob");
+      return false;
+    }
+    const quint64 n = qFromLittleEndian<quint64>(area.constData() + pos);
+    pos += 8;
+    if (n > quint64(size - pos) || padded(qint64(n)) > size - pos) {
+      *error = QStringLiteral("blob %1 runs past the end of the frame").arg(blobs->size());
+      return false;
+    }
+    const qint64 len = qint64(n);
+    for (qint64 k = pos + len; k < pos + padded(len); ++k) {
+      if (area.at(k) != '\0') {
+        *error = QStringLiteral("blob %1 has non-zero padding").arg(blobs->size());
+        return false;
+      }
+    }
+    blobs->append(area.mid(pos, len));
+    pos += padded(len);
+  }
+  return true;
+}
+
+FrameReader::Status FrameReader::next(QByteArray *json, QList<QByteArray> *blobs, QString *error) {
   if (_buffer.size() < 8) {
     // The length alone can already be too large.
     if (_buffer.size() >= 4 && qFromLittleEndian<quint32>(_buffer.constData()) > _maxFrame) {
@@ -146,21 +203,102 @@ FrameReader::Status FrameReader::next(QByteArray *json, QString *error) {
     *error = QStringLiteral("json_length exceeds max_json_length");
     return Bad;
   }
-  if (jsonLength != length - 4) {
-    *error = QStringLiteral("binary attachments are not supported in protocol 0.1");
-    return Bad;
-  }
   if (_buffer.size() < 4 + length) {
     return NeedMore;
   }
   *json = _buffer.mid(8, jsonLength);
+  QList<QByteArray> decoded;
+  bool blobsOk = true;
+  if (length - 4 - jsonLength > 0) {
+    blobsOk = decodeBlobs(_buffer.mid(8 + jsonLength, length - 4 - jsonLength), &decoded, error);
+  }
   _buffer.remove(0, 4 + length);
+  if (!blobsOk) {
+    return Bad;
+  }
+  if (blobs) {
+    *blobs = decoded;
+  }
 
   if (!isValidUtf8(*json)) {
     *error = QStringLiteral("frame is not valid UTF-8");
     return Bad;
   }
   return Frame;
+}
+
+int dtypeSize(const QString &dtype) {
+  static const QHash<QString, int> sizes{
+    {QStringLiteral("f8"), 8}, {QStringLiteral("f4"), 4},
+    {QStringLiteral("i8"), 8}, {QStringLiteral("i4"), 4}, {QStringLiteral("i2"), 2}, {QStringLiteral("i1"), 1},
+    {QStringLiteral("u8"), 8}, {QStringLiteral("u4"), 4}, {QStringLiteral("u2"), 2}, {QStringLiteral("u1"), 1}};
+  return sizes.value(dtype, 0);
+}
+
+template <typename T>
+static void convertElements(const char *p, qint64 n, double *out) {
+  for (qint64 i = 0; i < n; ++i) {
+    out[i] = double(qFromLittleEndian<T>(p + i * qint64(sizeof(T))));
+  }
+}
+
+QVector<double> decodeArray(const QByteArray &bytes, const QString &dtype) {
+  const int size = dtypeSize(dtype);
+  if (size == 0) {
+    return QVector<double>();
+  }
+  const qint64 n = bytes.size() / size;
+  QVector<double> out(n);
+  const char *p = bytes.constData();
+  double *o = out.data();
+  if (dtype == QLatin1String("f8")) {
+#if Q_BYTE_ORDER == Q_LITTLE_ENDIAN
+    memcpy(o, p, size_t(n) * 8);
+#else
+    for (qint64 i = 0; i < n; ++i) {
+      const quint64 bits = qFromLittleEndian<quint64>(p + 8 * i);
+      memcpy(o + i, &bits, 8);
+    }
+#endif
+  } else if (dtype == QLatin1String("f4")) {
+    for (qint64 i = 0; i < n; ++i) {
+      const quint32 bits = qFromLittleEndian<quint32>(p + 4 * i);
+      float f;
+      memcpy(&f, &bits, 4);
+      o[i] = f;
+    }
+  } else if (dtype == QLatin1String("i8")) {
+    convertElements<qint64>(p, n, o);
+  } else if (dtype == QLatin1String("i4")) {
+    convertElements<qint32>(p, n, o);
+  } else if (dtype == QLatin1String("i2")) {
+    convertElements<qint16>(p, n, o);
+  } else if (dtype == QLatin1String("i1")) {
+    convertElements<qint8>(p, n, o);
+  } else if (dtype == QLatin1String("u8")) {
+    convertElements<quint64>(p, n, o);
+  } else if (dtype == QLatin1String("u4")) {
+    convertElements<quint32>(p, n, o);
+  } else if (dtype == QLatin1String("u2")) {
+    convertElements<quint16>(p, n, o);
+  } else if (dtype == QLatin1String("u1")) {
+    convertElements<quint8>(p, n, o);
+  }
+  return out;
+}
+
+QByteArray encodeDoubles(const double *values, qint64 n) {
+  QByteArray out(n * 8, Qt::Uninitialized);
+#if Q_BYTE_ORDER == Q_LITTLE_ENDIAN
+  memcpy(out.data(), values, size_t(n) * 8);
+#else
+  for (qint64 i = 0; i < n; ++i) {
+    quint64 bits;
+    memcpy(&bits, values + i, 8);
+    qToLittleEndian<quint64>(bits, out.data() + 8 * i);
+  }
+#endif
+  return out;
 }
 
 QJsonValue encodeFloat(double value) {

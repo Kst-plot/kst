@@ -50,6 +50,7 @@ Vectors
 .. autoclass:: Vector
 .. autoclass:: DataVector
 .. autoclass:: GeneratedVector
+.. autoclass:: EditableVector
 
 Scalars and strings
 ~~~~~~~~~~~~~~~~~~~
@@ -65,6 +66,7 @@ Matrices
 
 .. autoclass:: Matrix
 .. autoclass:: DataMatrix
+.. autoclass:: EditableMatrix
 
 Data objects
 ~~~~~~~~~~~~
@@ -79,6 +81,7 @@ Curves and plots
 
 .. autoclass:: Relation
 .. autoclass:: Curve
+.. autoclass:: Image
 .. autoclass:: ViewItem
 .. autoclass:: Plot
 
@@ -100,5 +103,6 @@ Errors
 .. autoexception:: NotRunning
 .. autoexception:: ConnectionClosed
 .. autoexception:: StartupFailed
+.. autoexception:: KstTooOld
 .. autoexception:: Timeout
 .. autoexception:: KstUnresponsive

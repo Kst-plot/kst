@@ -79,7 +79,7 @@ class KSTAPP_EXPORT Server : public QObject {
     Gate gate() const;
     bool jobWrites(const Job &job) const;
     bool requestWrites(const QJsonObject &request) const;
-    QByteArray execute(const Job &job);
+    QByteArray execute(const Job &job, QList<QByteArray> *blobs);
     QJsonObject runRequest(Context &ctx, const QJsonObject &request, QHash<QString, QJsonValue> *batchResults,
                            const Gate &gate, bool *wrote, bool *changedSession);
     QJsonValue dispatch(Context &ctx, const QString &method, const QJsonObject &params, bool *changedSession);
@@ -89,6 +89,7 @@ class KSTAPP_EXPORT Server : public QObject {
     QJsonObject sessionGet(const QJsonObject &params) const;
     QJsonObject sessionSet(Context &ctx, const QJsonObject &params);
     QJsonObject describe(const QJsonObject &params) const;
+    QJsonObject sessionExport(Context &ctx, const QJsonObject &params);
 
     ObjectStore *store() const;
 

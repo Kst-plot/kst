@@ -7,7 +7,7 @@ written for the old one need to be rewritten.
 What changed
 ------------
 
-* Python 3 only, with no dependencies (the old pykst needed NumPy and
+* Python 3 only; NumPy is its one dependency (the old pykst also needed
   SciPy).
 * It talks to kst over kst's scripting protocol, a documented protocol
   that other languages can use too (there is a Rust client, kstrs).
@@ -19,6 +19,12 @@ What changed
   :doc:`sessions`).
 * Several changes can be sent at once (:doc:`batches`), and errors are
   exceptions that say what went wrong.
+* NumPy arrays: ``EditableVector`` and ``EditableMatrix`` take ``values=``
+  (the old ``setValue``/``load`` methods) and every vector and matrix has
+  ``.values`` (the old ``get_numpy_array``). Matrices are ``(height,
+  width)`` arrays with row 0 at the bottom (see :doc:`arrays`).
+* Export: :meth:`Client.export <pykst.Client.export>` writes PNG, SVG,
+  PDF, ... or returns the bytes (see :doc:`export`).
 
 Not there yet
 -------------
@@ -26,11 +32,7 @@ Not there yet
 These parts of the old pykst have no replacement in this version; they are
 planned for later ones:
 
-* vectors and matrices from NumPy arrays (editable vectors), and reading a
-  vector's values into Python;
-* exporting plots to image files from a script. Meanwhile, save a session
-  and render it with ``kst --headless FILE.kst --png FILE.png``;
-* images (matrices shown as images), cross spectra, filters and fits;
+* cross spectra, filters and fits;
 * labels, legends, boxes, lines, arrows, pictures and the other view items
   besides plots;
 * options for data source plugins (see :doc:`objects`).

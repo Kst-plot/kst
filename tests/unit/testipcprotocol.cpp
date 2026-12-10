@@ -20,6 +20,12 @@ QByteArray u32(quint32 v) {
   return b;
 }
 
+QByteArray u64(quint64 v) {
+  QByteArray b(8, '\0');
+  qToLittleEndian(v, b.data());
+  return b;
+}
+
 QByteArray frame(const QByteArray &json, const QByteArray &blobs = QByteArray()) {
   return u32(quint32(4 + json.size() + blobs.size())) + u32(quint32(json.size())) + json + blobs;
 }
@@ -40,11 +46,11 @@ private Q_SLOTS:
     QByteArray json;
     QString error;
     r.append(frame(R"({"a":1})") + frame("[]"));
-    QCOMPARE(r.next(&json, &error), FrameReader::Frame);
+    QCOMPARE(r.next(&json, nullptr, &error), FrameReader::Frame);
     QCOMPARE(json, QByteArray(R"({"a":1})"));
-    QCOMPARE(r.next(&json, &error), FrameReader::Frame);
+    QCOMPARE(r.next(&json, nullptr, &error), FrameReader::Frame);
     QCOMPARE(json, QByteArray("[]"));
-    QCOMPARE(r.next(&json, &error), FrameReader::NeedMore);
+    QCOMPARE(r.next(&json, nullptr, &error), FrameReader::NeedMore);
     QCOMPARE(r.buffered(), 0);
   }
 
@@ -55,10 +61,10 @@ private Q_SLOTS:
     QString error;
     for (int i = 0; i < bytes.size() - 1; ++i) {
       r.append(bytes.mid(i, 1));
-      QCOMPARE(r.next(&json, &error), FrameReader::NeedMore);
+      QCOMPARE(r.next(&json, nullptr, &error), FrameReader::NeedMore);
     }
     r.append(bytes.right(1));
-    QCOMPARE(r.next(&json, &error), FrameReader::Frame);
+    QCOMPARE(r.next(&json, nullptr, &error), FrameReader::Frame);
     QCOMPARE(json, QByteArray(R"({"method":"ping"})"));
   }
 
@@ -66,7 +72,11 @@ private Q_SLOTS:
     QTest::addColumn<QByteArray>("bytes");
     QTest::newRow("length below 4") << (u32(3) + u32(0));
     QTest::newRow("json_length beyond the frame") << (u32(6) + u32(5) + QByteArray("{}"));
-    QTest::newRow("blobs (not in 0.1)") << frame("{}", "xx");
+    QTest::newRow("blob area too short") << frame("{}", "xx");
+    QTest::newRow("blob runs past the end") << frame("{}", u64(9) + QByteArray(8, 'a'));
+    QTest::newRow("blob without its padding") << frame("{}", u64(3) + "abc");
+    QTest::newRow("non-zero padding") << frame("{}", u64(3) + "abcdefgh");
+    QTest::newRow("trailing bytes") << frame("{}", u64(0) + "x");
     QTest::newRow("invalid UTF-8") << frame("{\"a\":\"\xff\"}");
     QTest::newRow("frame too long") << (u32(1025) + u32(4));
     QTest::newRow("json too long") << (u32(1000) + u32(996));
@@ -77,8 +87,52 @@ private Q_SLOTS:
     r.append(bytes);
     QByteArray json;
     QString error;
-    QCOMPARE(r.next(&json, &error), FrameReader::Bad);
+    QCOMPARE(r.next(&json, nullptr, &error), FrameReader::Bad);
     QVERIFY(!error.isEmpty());
+  }
+
+  void blobsRoundTrip() {
+    const QList<QByteArray> blobs{QByteArray("abc"), QByteArray(), QByteArray(16, 'z')};
+    const QByteArray bytes = encodeFrame("{}", blobs);
+    QCOMPARE(bytes, frame("{}", u64(3) + QByteArray("abc\0\0\0\0\0", 8) + u64(0) + u64(16) + QByteArray(16, 'z')));
+    QCOMPARE(blobAreaSize(blobs), qint64(8 + 8 + 8 + 8 + 16));
+    FrameReader r;
+    QByteArray json;
+    QList<QByteArray> got;
+    QString error;
+    r.append(bytes);
+    QCOMPARE(r.next(&json, &got, &error), FrameReader::Frame);
+    QCOMPARE(json, QByteArray("{}"));
+    QCOMPARE(got, blobs);
+  }
+
+  void dtypes() {
+    QCOMPARE(dtypeSize("f8"), 8);
+    QCOMPARE(dtypeSize("u1"), 1);
+    QCOMPARE(dtypeSize("f2"), 0);
+    QCOMPARE(dtypeSize(">f8"), 0);
+    const double d[] = {1.5, -2.0, std::numeric_limits<double>::quiet_NaN()};
+    const QVector<double> back = decodeArray(encodeDoubles(d, 3), "f8");
+    QCOMPARE(back.size(), 3);
+    QCOMPARE(back[0], 1.5);
+    QCOMPARE(back[1], -2.0);
+    QVERIFY(std::isnan(back[2]));
+    QByteArray u2(4, '\0');
+    qToLittleEndian<quint16>(65535, u2.data());
+    qToLittleEndian<quint16>(7, u2.data() + 2);
+    QCOMPARE(decodeArray(u2, "u2"), (QVector<double>{65535, 7}));
+    QByteArray i2(2, '\0');
+    qToLittleEndian<qint16>(-3, i2.data());
+    QCOMPARE(decodeArray(i2, "i2"), (QVector<double>{-3}));
+    QByteArray i1(1, char(0xff));
+    QCOMPARE(decodeArray(i1, "i1"), (QVector<double>{-1}));
+    QCOMPARE(decodeArray(i1, "u1"), (QVector<double>{255}));
+    QByteArray f4(4, '\0');
+    float f = 0.25f;
+    quint32 bits;
+    memcpy(&bits, &f, 4);
+    qToLittleEndian<quint32>(bits, f4.data());
+    QCOMPARE(decodeArray(f4, "f4"), (QVector<double>{0.25}));
   }
 
   void rejectsOversizedFrameFromItsHeader() {
@@ -87,7 +141,7 @@ private Q_SLOTS:
     r.append(u32(2000));
     QByteArray json;
     QString error;
-    QCOMPARE(r.next(&json, &error), FrameReader::Bad);
+    QCOMPARE(r.next(&json, nullptr, &error), FrameReader::Bad);
   }
 
   void floats() {
@@ -122,11 +176,12 @@ private Q_SLOTS:
   }
 
   void versions() {
-    QCOMPARE(QString::fromLatin1(ProtocolVersion), QStringLiteral("0.1"));
-    QCOMPARE(negotiateVersion({QStringLiteral("0.1")}), QStringLiteral("0.1"));
-    QCOMPARE(negotiateVersion({QStringLiteral("1.0"), QStringLiteral("0.1")}), QStringLiteral("0.1"));
+    QCOMPARE(QString::fromLatin1(ProtocolVersion), QStringLiteral("0.2"));
+    QCOMPARE(negotiateVersion({QStringLiteral("0.2")}), QStringLiteral("0.2"));
+    QCOMPARE(negotiateVersion({QStringLiteral("1.0"), QStringLiteral("0.2")}), QStringLiteral("0.2"));
     // In 0.x the minor version must match exactly.
-    QVERIFY(negotiateVersion({QStringLiteral("0.2")}).isEmpty());
+    QVERIFY(negotiateVersion({QStringLiteral("0.1")}).isEmpty());
+    QVERIFY(negotiateVersion({QStringLiteral("0.3")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("0.0")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("1.0")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("garbage")}).isEmpty());

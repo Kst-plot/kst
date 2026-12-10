@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +15,41 @@ from . import errors
 from ._transport import Connection
 
 STARTUP_TIMEOUT = 30.0
+
+# kst 3.2.90 (development towards 3.3.0) is the first with this scripting interface.
+FIRST_SCRIPTABLE = (3, 2, 90)
+FIRST_RELEASE = "3.3.0"
+# start() asks an old-looking kst for its version once no socket has appeared for this long.
+VERSION_CHECK_AFTER = 2.0
+OLD_KST_NOTE = f"(windows of kst older than {FIRST_RELEASE} cannot be scripted)"
+
+
+def kst_version(binary: str, timeout: float = 10.0) -> Optional[str]:
+    """What ``<binary> --version`` says (e.g. ``"3.2.1"``), or None if it says nothing useful.
+
+    Every kst of the last 10+ years prints ``Kst <version>``.
+    """
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    try:
+        out = subprocess.run([binary, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, env=env, timeout=timeout).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(rb"\bkst\s+v?(\d+(?:\.\d+){1,3})", out, re.IGNORECASE)
+    return m.group(1).decode() if m else None
+
+
+def _version_tuple(version: str) -> tuple:
+    return tuple(int(p) for p in version.split("."))[:3]
+
+
+def too_old(binary: str, stderr: str = "") -> Optional[errors.KstTooOld]:
+    """A KstTooOld error if ``binary`` is a kst without the scripting interface, else None."""
+    version = kst_version(binary)
+    if version is None or _version_tuple(version) >= FIRST_SCRIPTABLE:
+        return None
+    return errors.KstTooOld(f"kst {version} at {binary} has no scripting interface; "
+                            f"pykst needs kst {FIRST_RELEASE} or newer", stderr, version=version, binary=binary)
 
 
 def runtime_directory() -> str:
@@ -100,7 +136,7 @@ def resolve(name: Optional[str] = None, *, path: Optional[str] = None,
     if name:
         matches = [s for s in sessions() if s.name == name]
         if not matches:
-            raise errors.NotRunning(f"no kst session named {name!r}")
+            raise errors.NotRunning(f"no kst session named {name!r} {OLD_KST_NOTE}")
         if len(matches) > 1 and not most_recent:
             raise errors.NotRunning(f"{len(matches)} kst sessions are named {name!r}: "
                                     + ", ".join(str(s) for s in matches))
@@ -110,7 +146,7 @@ def resolve(name: Optional[str] = None, *, path: Optional[str] = None,
         return env
     found = sessions()
     if not found:
-        raise errors.NotRunning("no kst session is running")
+        raise errors.NotRunning(f"no kst session is running {OLD_KST_NOTE}")
     if len(found) > 1 and not most_recent:
         raise errors.NotRunning("several kst sessions are running; name one, or pass most_recent=True: "
                                 + ", ".join(str(s) for s in found))
@@ -201,12 +237,27 @@ def start_process(*, headless: bool = False, kst: Optional[str] = None, name: Op
     if keep:
         path = os.path.join(runtime_directory(), f"{process.pid}.sock")
     started = StartedProcess(process, directory, path, keep)
-    deadline = time.monotonic() + timeout
+    began = time.monotonic()
+    deadline = began + timeout
+    version_checked = False
     while True:
         if process.poll() is not None:
             text = started.stderr_text()
             started.finish()
+            old = too_old(binary, text)
+            if old is not None:
+                raise old
             raise errors.StartupFailed(f"kst exited with status {process.returncode} while starting", text)
+        if not version_checked and time.monotonic() - began > VERSION_CHECK_AFTER and not os.path.exists(path):
+            # No socket yet: a kst too old to have one would never make it.
+            version_checked = True
+            old = too_old(binary)
+            if old is not None:
+                process.kill()
+                started.keep = False
+                old.stderr = started.stderr_text()
+                started.finish()
+                raise old
         if os.path.exists(path):
             try:
                 connection = Connection(path, client_name, client_version)
@@ -222,5 +273,8 @@ def start_process(*, headless: bool = False, kst: Optional[str] = None, name: Op
             process.kill()
             started.keep = False
             started.finish()
+            old = None if version_checked else too_old(binary, text)
+            if old is not None:
+                raise old
             raise errors.StartupFailed(f"kst did not accept a connection within {timeout:.0f} s", text)
         time.sleep(0.05)

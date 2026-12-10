@@ -19,6 +19,7 @@
 
 #include "datavector.h"
 #include "generatedvector.h"
+#include "editablevector.h"
 
 #include "datacollection.h"
 #include "document.h"
@@ -247,6 +248,14 @@ void VectorTab::hideDataOptions() {
 }
 
 
+// An editable vector's values come from scripts; the dialog edits only its name.
+void VectorTab::hideAllOptions() {
+  _generatedVectorGroup->setVisible(false);
+  _dataVectorGroup->setVisible(false);
+  _dataRange->setVisible(false);
+}
+
+
 void VectorTab::clearTabValues() {
   _numberOfSamples->clear();
   _from->clear();
@@ -372,6 +381,10 @@ void VectorDialog::updateButtons() {
 
   valid &= _vectorTab->dataRange()->rangeIsValid();
 
+  if (editMode() != New && kst_cast<EditableVector>(dataObject())) {
+    valid = true; // only the name can be edited
+  }
+
   _buttonBox->button(QDialogButtonBox::Ok)->setEnabled(valid);
   _buttonBox->button(QDialogButtonBox::Apply)->setEnabled(valid);
 }
@@ -421,6 +434,15 @@ void VectorDialog::configureTab(ObjectPtr vector) {
       DataVectorList objects = _document->objectStore()->getObjects<DataVector>();
       _editMultipleWidget->clearObjects();
       foreach(DataVectorPtr object, objects) {
+        _editMultipleWidget->addObject(object->Name(), object->descriptionTip());
+      }
+    }
+  } else if (kst_cast<EditableVector>(vector)) {
+    _vectorTab->hideAllOptions();
+    if (_editMultipleWidget) {
+      EditableVectorList objects = _document->objectStore()->getObjects<EditableVector>();
+      _editMultipleWidget->clearObjects();
+      foreach(EditableVectorPtr object, objects) {
         _editMultipleWidget->addObject(object->Name(), object->descriptionTip());
       }
     }
@@ -661,6 +683,18 @@ ObjectPtr VectorDialog::editExistingDataObject() const {
 
       setDataVectorDefaults(dataVector);
       _vectorTab->dataRange()->setWidgetDefaults();
+    }
+  } else if (EditableVectorPtr editableVector = kst_cast<EditableVector>(dataObject())) {
+    // Only the name is editable, and it is not edited for several at once.
+    if (editMode() != EditMultiple) {
+      editableVector->writeLock();
+      if (DataDialog::tagStringAuto()) {
+        editableVector->setDescriptiveName(QString());
+      } else {
+        editableVector->setDescriptiveName(DataDialog::tagString());
+      }
+      editableVector->registerChange();
+      editableVector->unlock();
     }
   } else if (GeneratedVectorPtr generatedVector = kst_cast<GeneratedVector>(dataObject())) {
     if (editMode() == EditMultiple) {

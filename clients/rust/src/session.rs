@@ -12,6 +12,69 @@ use serde_json::json;
 
 use crate::{Client, Error, Result};
 
+/// kst 3.2.90 (development towards 3.3.0) is the first with the scripting interface.
+const FIRST_SCRIPTABLE: (u32, u32, u32) = (3, 2, 90);
+pub(crate) const FIRST_RELEASE: &str = "3.3.0";
+/// With no socket after this long, [`Client::start`] asks kst for its version.
+const VERSION_CHECK_AFTER: Duration = Duration::from_secs(2);
+const OLD_KST_NOTE: &str = "(windows of kst older than 3.3.0 cannot be scripted)";
+
+/// What `<binary> --version` says (e.g. `"3.2.1"`), or `None` if it says nothing
+/// useful within 10 s. Every kst of the last 10+ years prints `Kst <version>`.
+pub fn kst_version(binary: &Path) -> Option<String> {
+    let mut child = Command::new(binary)
+        .arg("--version")
+        .env("QT_QPA_PLATFORM", "offscreen")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut out = String::new();
+    use std::io::Read;
+    child.stdout.take()?.read_to_string(&mut out).ok()?;
+    parse_version(&out)
+}
+
+fn parse_version(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        while let Some(w) = words.next() {
+            if w.eq_ignore_ascii_case("kst") {
+                let v = words.next()?.trim_start_matches('v');
+                let parts: Vec<&str> = v.split('.').collect();
+                if parts.len() >= 2 && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) {
+                    return Some(v.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn version_tuple(v: &str) -> (u32, u32, u32) {
+    let mut n = v.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    (n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0))
+}
+
+/// [`Error::KstTooOld`] if `binary` is a kst without the scripting interface.
+fn too_old(binary: &Path) -> Option<Error> {
+    let version = kst_version(binary)?;
+    (version_tuple(&version) < FIRST_SCRIPTABLE).then(|| Error::KstTooOld { version, binary: binary.to_path_buf() })
+}
+
 /// Where listed kst sessions put their sockets: `$XDG_RUNTIME_DIR/kst`, else
 /// `/tmp/kst-<uid>`.
 pub fn runtime_directory() -> PathBuf {
@@ -97,7 +160,7 @@ pub(crate) fn resolve(name: Option<&str>) -> Result<PathBuf> {
         }
         let matches: Vec<SessionInfo> = sessions().into_iter().filter(|s| s.name == name).collect();
         return match matches.len() {
-            0 => Err(Error::NotRunning(format!("no kst session named {:?}", name))),
+            0 => Err(Error::NotRunning(format!("no kst session named {:?} {}", name, OLD_KST_NOTE))),
             1 => Ok(matches[0].socket.clone()),
             n => Err(Error::NotRunning(format!(
                 "{} kst sessions are named {:?}: {}",
@@ -114,7 +177,7 @@ pub(crate) fn resolve(name: Option<&str>) -> Result<PathBuf> {
     }
     let found = sessions();
     match found.len() {
-        0 => Err(Error::NotRunning("no kst session is running".into())),
+        0 => Err(Error::NotRunning(format!("no kst session is running {}", OLD_KST_NOTE))),
         1 => Ok(found[0].socket.clone()),
         _ => Err(Error::NotRunning(format!(
             "several kst sessions are running; name one: {}",
@@ -262,12 +325,27 @@ pub(crate) fn start(options: StartOptions) -> Result<Client> {
         socket = runtime_directory().join(format!("{}.sock", child.id()));
     }
     let mut started = Started { child, directory, keep: options.keep };
-    let deadline = Instant::now() + options.timeout;
+    let began = Instant::now();
+    let deadline = began + options.timeout;
+    let mut version_checked = false;
     loop {
         if let Ok(Some(status)) = started.child.try_wait() {
             let output = started.output();
             started.finish();
+            if let Some(old) = too_old(&binary) {
+                return Err(old);
+            }
             return Err(Error::StartupFailed { message: format!("kst exited ({}) while starting", status), output });
+        }
+        if !version_checked && began.elapsed() > VERSION_CHECK_AFTER && !socket.exists() {
+            // No socket yet: a kst too old to have one would never make it.
+            version_checked = true;
+            if let Some(old) = too_old(&binary) {
+                let _ = started.child.kill();
+                started.keep = false;
+                started.finish();
+                return Err(old);
+            }
         }
         if socket.exists() {
             match Client::connect_path(&socket) {
@@ -293,11 +371,30 @@ pub(crate) fn start(options: StartOptions) -> Result<Client> {
             let _ = started.child.kill();
             started.keep = false;
             started.finish();
+            if let Some(old) = (!version_checked).then(|| too_old(&binary)).flatten() {
+                return Err(old);
+            }
             return Err(Error::StartupFailed {
                 message: format!("kst did not accept a connection within {:?}", options.timeout),
                 output,
             });
         }
         std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions() {
+        assert_eq!(parse_version("Kst 3.2.0\n").as_deref(), Some("3.2.0"));
+        assert_eq!(parse_version("noise\nkst v2.0.8 (Qt 5)").as_deref(), Some("2.0.8"));
+        assert_eq!(parse_version("Kst\n"), None);
+        assert_eq!(parse_version("hello"), None);
+        assert!(version_tuple("3.2.1") < FIRST_SCRIPTABLE);
+        assert!(version_tuple("3.2.90") >= FIRST_SCRIPTABLE);
+        assert!(version_tuple("3.3") >= FIRST_SCRIPTABLE);
     }
 }

@@ -12,7 +12,10 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
+
+import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
@@ -50,7 +53,7 @@ class TestPykst(unittest.TestCase):
     # ---- connection
 
     def test_hello(self):
-        self.assertEqual(self.k.protocol_version, "0.1")
+        self.assertEqual(self.k.protocol_version, "0.2")
         self.assertTrue(self.k.kst_version)
         info = self.k.session_info()
         self.assertTrue(info["private"])
@@ -244,7 +247,7 @@ class TestPykst(unittest.TestCase):
 
     def test_describe(self):
         d = self.k.describe()
-        self.assertEqual(d["protocol_version"], "0.1")
+        self.assertEqual(d["protocol_version"], "0.2")
         for name in pykst.Client._classes:
             self.assertIn(name, d["types"])
 
@@ -267,6 +270,173 @@ class TestPykst(unittest.TestCase):
             self.assertEqual(len(set(results)), 60)
         finally:
             other.close()
+
+    # ---- arrays (phase 2)
+
+    def test_editable_vector(self):
+        v = self.k.editable_vector(values=np.arange(5, dtype=np.uint16))
+        self.assertIsInstance(v, pykst.EditableVector)
+        values = v.values
+        self.assertIsInstance(values, np.ndarray)
+        self.assertEqual(values.dtype, np.float64)
+        np.testing.assert_array_equal(values, [0, 1, 2, 3, 4])
+        # Bulk: not in a plain get.
+        self.assertNotIn("values", v.get())
+        v.values = [1.5, math.nan, 3.0]            # lists work, the length changes
+        values = v.values
+        self.assertEqual(len(values), 3)
+        self.assertTrue(math.isnan(values[1]))
+        self.assertEqual(v.length, 3)
+        big = np.linspace(0, 1, 1_000_000)
+        v.values = big
+        np.testing.assert_array_equal(v.values, big)
+        for dtype in (np.float32, np.int8, np.int64, np.uint32, ">f8", bool):
+            a = np.array([1, 0, 1], dtype=dtype)
+            v.values = a
+            np.testing.assert_array_equal(v.values, a.astype(np.float64))
+        values = v.values
+        values[0] = 7.0                            # arrays handed out are the caller's
+        with self.assertRaises(errors.InvalidParams):
+            v.values = np.zeros((2, 2))
+        with self.assertRaises(errors.InvalidParams):
+            v.values = []
+        with self.assertRaises(errors.PykstError):
+            self.k.editable_vector(values=np.array(["a"]))
+
+    def test_vector_values(self):
+        ds = self.k.data_source(file=self.data)
+        y = self.k.data_vector(data_source=ds, field="Column 2")
+        self.k.wait_for_data()
+        np.testing.assert_array_equal(y.values, np.arange(1, 101) ** 2)
+        g = self.k.generated_vector(from_=0, to=1, num_samples=11)
+        np.testing.assert_allclose(g.values, np.linspace(0, 1, 11))
+
+    def test_editable_matrix_and_image(self):
+        img = np.arange(12, dtype=np.int32).reshape(3, 4)     # 3 rows (y) by 4 columns (x)
+        m = self.k.editable_matrix(values=img, x_min=-1, y_step=0.5)
+        self.assertEqual((m.width, m.height), (4, 3))
+        np.testing.assert_array_equal(m.values, img)
+        self.assertEqual((m.x_min, m.y_min, m.x_step, m.y_step), (-1, 0, 1, 0.5))
+        im = self.k.image(matrix=m, palette="hot_cold", z_range=(0, 5))
+        self.assertFalse(im.z_auto)
+        self.assertEqual(im.z_range, (0, 5))
+        self.assertEqual(im.palette, "hot_cold")
+        self.assertEqual(im.matrix, m)
+        p = self.k.plot()
+        p.add(object=im)
+        p.x_range = (0, 1)
+        m.values = np.random.default_rng(1).random((30, 40))  # bigger: the image and zoom stay
+        self.k.wait_for_data()
+        self.assertEqual((m.width, m.height), (40, 30))
+        self.assertEqual(p.x_range, (0, 1))
+        self.assertIn(im, p.relations)
+        im.has_contours = True
+        im.num_contours = 3
+        self.assertTrue(im.has_color_map and im.has_contours)
+        with self.assertRaises(errors.InvalidParams):
+            im.set(has_color_map=False, has_contours=False)
+        im.z_range_spike_insensitive(fraction=0.01)
+        self.assertFalse(im.z_auto)
+        with self.assertRaises(errors.InvalidParams):
+            m.values = np.zeros(3)
+
+    def test_arrays_in_a_batch(self):
+        with self.k.batch():
+            a = self.k.editable_vector(values=np.arange(3.0))
+            b = self.k.editable_vector(values=np.arange(4, dtype=np.int16))
+            c = self.k.curve(x=a, y=a)
+        self.assertEqual((a.length, b.length), (3, 4))
+        self.assertEqual(c.y, a)
+
+    # ---- export (phase 2)
+
+    def test_export(self):
+        x = self.k.editable_vector(values=np.linspace(0, 1, 50))
+        p = self.k.plot(title="export")
+        p.add(object=self.k.curve(x=x, y=x))
+        self.k.add_tab("Second")
+        self.k.wait_for_data()
+        self.assertIn("pdf", self.k.session_info()["export_formats"])
+
+        png = self.k.export(tabs=0, size=(200, 100))
+        self.assertIsInstance(png, bytes)
+        self.assertTrue(png.startswith(b"\x89PNG"))
+        self.assertEqual(png[16:24], (200).to_bytes(4, "big") + (100).to_bytes(4, "big"))
+        pages = self.k.export(format="svg", tabs="all", size=(200, 100))
+        self.assertEqual(len(pages), 2)
+        self.assertIn(b"<svg", pages[1])
+        pdf = self.k.export(format="pdf", tabs=["Second", 0], size=(200, 100))
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        plot_png = self.k.export(item=p, size=(300, 0))
+        self.assertEqual(int.from_bytes(plot_png[16:20], "big"), 300)
+
+        files = self.k.export(os.path.join(self.dir, "out.png"), tabs="all", size=(64, 48))
+        self.assertEqual(len(files), 2)
+        self.assertEqual(os.path.basename(files[1]), "out_Second.png")
+        for f in files:
+            self.assertTrue(os.path.getsize(f) > 0)
+        rel = os.path.join(os.path.relpath(self.dir), "rel.pdf")
+        self.assertEqual(self.k.export(rel, tabs="all"), [os.path.abspath(rel)])
+
+        with self.assertRaises(errors.InvalidParams):
+            self.k.export(format="doc")
+        with self.assertRaises(errors.InvalidParams):
+            self.k.export(tabs=9)
+        with self.assertRaises(errors.PykstError):
+            self.k.export(tabs="No such tab")
+        with self.assertRaises(errors.OperationFailed):
+            self.k.export("/nonexistent/dir/x.png")
+
+
+def fake_kst(directory: str, name: str, version: str, exits: bool) -> str:
+    """A program that answers --version like kst ``version`` and otherwise runs on (or exits)."""
+    path = os.path.join(directory, name)
+    with open(path, "w") as f:
+        f.write("#!/bin/sh\n"
+                f'if [ "$1" = "--version" ]; then echo "Kst {version}"; exit 0; fi\n'
+                + ("exit 1\n" if exits else "exec sleep 60\n"))
+    os.chmod(path, 0o755)
+    return path
+
+
+class TestOldKst(unittest.TestCase):
+    """Section 7.1: a kst without the scripting interface gives KstTooOld."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="pykst-old-")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_old_kst_that_runs_on(self):
+        old = fake_kst(self.dir, "kst-old", "3.2.1", exits=False)
+        began = time.monotonic()
+        with self.assertRaises(errors.KstTooOld) as cm:
+            pykst.start(kst=old, headless=True, keep=False)
+        self.assertLess(time.monotonic() - began, 15)   # not the 30 s startup timeout
+        self.assertEqual(cm.exception.version, "3.2.1")
+        self.assertIn("kst 3.2.1 at", str(cm.exception))
+        self.assertIn("needs kst 3.3.0 or newer", str(cm.exception))
+        self.assertIsInstance(cm.exception, errors.StartupFailed)
+
+    def test_old_kst_that_exits(self):
+        old = fake_kst(self.dir, "kst-older", "2.0.8", exits=True)
+        with self.assertRaises(errors.KstTooOld) as cm:
+            pykst.start(kst=old, headless=True, keep=True, name="pykst-old-test")
+        self.assertEqual(cm.exception.version, "2.0.8")
+
+    def test_new_kst_that_fails_is_not_too_old(self):
+        new = fake_kst(self.dir, "kst-new", "3.2.90", exits=True)
+        with self.assertRaises(errors.StartupFailed) as cm:
+            pykst.start(kst=new, headless=True, keep=False)
+        self.assertNotIsInstance(cm.exception, errors.KstTooOld)
+
+    def test_not_running_mentions_old_kst(self):
+        with self.assertRaises(errors.NotRunning) as cm:
+            pykst.connect("no-such-session-name-here")
+        self.assertIn("older than 3.3.0", str(cm.exception))
 
 
 @unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")

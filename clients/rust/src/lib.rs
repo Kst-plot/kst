@@ -19,7 +19,13 @@
 //! k.set(&p, json!({"y_log": true}))?;
 //! # Ok::<(), kstrs::Error>(())
 //! ```
+//!
+//! Numbers travel as binary attachments ([`Array`]): editable vectors and
+//! matrices take `&[T]` for any [`Element`] type, and [`Client::values`] reads
+//! any vector's or matrix's values. [`Client::export`] renders tabs or a plot
+//! to a file or to bytes.
 
+mod array;
 mod error;
 mod session;
 
@@ -31,11 +37,12 @@ use std::time::{Duration, Instant};
 
 pub use serde_json::{json, Map, Value};
 
+pub use array::{Array, Attachments, Element, Reply};
 pub use error::{CloseReason, Error, ErrorKind, KstError, Result};
-pub use session::{runtime_directory, sessions, SessionInfo, StartOptions};
+pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOptions};
 
 /// Protocol versions this client speaks, best first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["0.1"];
+pub const PROTOCOL_VERSIONS: &[&str] = &["0.2"];
 
 const FIRST_PING_AFTER: Duration = Duration::from_secs(2);
 const PING_INTERVAL: Duration = Duration::from_secs(3);
@@ -172,17 +179,27 @@ impl Client {
     /// Like [`Client::request`], giving up (and cancelling the request if it has not
     /// started) after `timeout`.
     pub fn request_with_timeout(&mut self, method: &str, params: Value, timeout: Option<Duration>) -> Result<Value> {
+        self.exchange(method, params, &[], timeout).map(|r| r.result)
+    }
+
+    /// Sends a request with arrays attached (their references are in `params`, see
+    /// [`Attachments`]); returns the result with the reply's arrays.
+    pub fn request_attached(&mut self, method: &str, params: Value, attachments: Attachments) -> Result<Reply> {
+        self.exchange(method, params, &attachments.arrays, None)
+    }
+
+    fn exchange(&mut self, method: &str, params: Value, arrays: &[Array], timeout: Option<Duration>) -> Result<Reply> {
         let id = self.new_id();
         let mut message = json!({"jsonrpc": "2.0", "id": id, "method": method});
         if params.as_object().is_some_and(|o| !o.is_empty()) {
             message["params"] = params;
         }
-        self.send(&message)?;
-        let response = self.wait_for(&[json!(id)], timeout)?;
+        self.send_with(&message, arrays)?;
+        let (response, blobs) = self.wait_for(&[json!(id)], timeout)?;
         if let Some(error) = response.get("error") {
             return Err(Error::Kst(KstError::from_json(error)));
         }
-        Ok(response.get("result").cloned().unwrap_or(Value::Null))
+        Ok(Reply::new(response.get("result").cloned().unwrap_or(Value::Null), blobs))
     }
 
     /// Sends a request without id: kst does not answer it.
@@ -192,7 +209,7 @@ impl Client {
 
     /// Starts a batch: requests that run together, in one round trip (see [`Batch`]).
     pub fn batch(&mut self) -> Batch {
-        Batch { prefix: format!("b{}.", self.new_id()), requests: Vec::new() }
+        Batch { prefix: format!("b{}.", self.new_id()), requests: Vec::new(), attachments: Attachments::new() }
     }
 
     /// Sends a batch; returns one result per request, in order.
@@ -201,8 +218,8 @@ impl Client {
             return Ok(Vec::new());
         }
         let ids: Vec<Value> = batch.requests.iter().map(|r| r["id"].clone()).collect();
-        self.send(&Value::Array(batch.requests))?;
-        let response = self.wait_for(&ids, None)?;
+        self.send_with(&Value::Array(batch.requests), &batch.attachments.arrays)?;
+        let (response, _) = self.wait_for(&ids, None)?;
         let responses = match response {
             Value::Array(a) => a,
             other => {
@@ -306,6 +323,77 @@ impl Client {
             .unwrap_or_default())
     }
 
+    // ---- arrays (section 9) ---------------------------------------------------
+
+    /// Creates an editable vector holding these values; returns its handle.
+    pub fn editable_vector<T: Element>(&mut self, values: &[T]) -> Result<String> {
+        self.create_with_values("editable_vector", Array::from_slice(values))
+    }
+
+    /// Creates an editable matrix of `height` rows of `width` values (row 0 at the
+    /// bottom); returns its handle. Set `x_min`, `y_min`, `x_step` and `y_step` with
+    /// [`Client::set`].
+    pub fn editable_matrix<T: Element>(&mut self, values: &[T], height: usize, width: usize) -> Result<String> {
+        self.create_with_values("editable_matrix", Array::from_rows(values, height, width)?)
+    }
+
+    /// Replaces an editable vector's values (its length may change).
+    pub fn set_values<T: Element>(&mut self, handle: &str, values: &[T]) -> Result<()> {
+        self.set_array(handle, Array::from_slice(values))
+    }
+
+    /// Replaces an editable matrix's values (its size may change).
+    pub fn set_matrix_values<T: Element>(&mut self, handle: &str, values: &[T], height: usize, width: usize) -> Result<()> {
+        self.set_array(handle, Array::from_rows(values, height, width)?)
+    }
+
+    /// A vector's values (shape `[length]`) or a matrix's (shape `[height, width]`,
+    /// row 0 at the bottom), as kst holds them (f64). [`Array::to_f64`] gives the
+    /// numbers.
+    pub fn values(&mut self, handle: &str) -> Result<Array> {
+        let reply = self.request_attached("object.get", json!({"handle": handle, "props": ["values"]}), Attachments::new())?;
+        reply
+            .array(&reply.result["props"]["values"])
+            .ok_or_else(|| Error::Protocol("object.get: no array in the reply".into()))
+    }
+
+    fn create_with_values(&mut self, type_name: &str, values: Array) -> Result<String> {
+        let mut att = Attachments::new();
+        let v = att.add(values);
+        let r = self.request_attached("object.create", json!({"type": type_name, "props": {"values": v}}), att)?;
+        Ok(r.result["handle"].as_str().unwrap_or("").to_string())
+    }
+
+    fn set_array(&mut self, handle: &str, values: Array) -> Result<()> {
+        let mut att = Attachments::new();
+        let v = att.add(values);
+        self.request_attached("object.set", json!({"handle": handle, "props": {"values": v}}), att).map(|_| ())
+    }
+
+    // ---- export (section 5.12) ----------------------------------------------
+
+    /// Renders tabs (or one view item) and returns the files' bytes: one per tab, or a
+    /// single multi-page file for pdf.
+    pub fn export(&mut self, options: &ExportOptions) -> Result<Vec<Vec<u8>>> {
+        let reply = self.request_attached("session.export", options.params(None), Attachments::new())?;
+        let data = reply.result["data"].as_array().cloned().unwrap_or_default();
+        data.iter()
+            .map(|r| {
+                reply.array(r).map(Array::into_bytes).ok_or_else(|| Error::Protocol("session.export: no data".into()))
+            })
+            .collect()
+    }
+
+    /// Renders tabs (or one view item) to a file on kst's machine; returns the files
+    /// written (one per tab, `<base>_<tab name>.<ext>`, unless the format is pdf).
+    pub fn export_to_file(&mut self, file: impl AsRef<Path>, options: &ExportOptions) -> Result<Vec<String>> {
+        let r = self.request("session.export", options.params(Some(file.as_ref())))?;
+        Ok(r["files"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            .unwrap_or_default())
+    }
+
     // ---- session -------------------------------------------------------------
 
     /// Facts about the session: name, pid, file, cwd, times, clients, ...
@@ -374,14 +462,24 @@ impl Client {
     }
 
     fn send(&mut self, message: &Value) -> Result<()> {
+        self.send_with(message, &[])
+    }
+
+    fn send_with(&mut self, message: &Value, arrays: &[Array]) -> Result<()> {
         if self.closed {
             return Err(self.closed_error(false));
         }
         let json = serde_json::to_vec(message).map_err(|e| Error::Protocol(e.to_string()))?;
-        let mut frame = Vec::with_capacity(json.len() + 8);
-        frame.extend_from_slice(&(json.len() as u32 + 4).to_le_bytes());
+        let area = array::blob_area_size(arrays);
+        let length = 4 + json.len() + area;
+        if length > MAX_FRAME as usize {
+            return Err(Error::InvalidArgument(format!("message too large for one frame ({} bytes)", length)));
+        }
+        let mut frame = Vec::with_capacity(4 + length);
+        frame.extend_from_slice(&(length as u32).to_le_bytes());
         frame.extend_from_slice(&(json.len() as u32).to_le_bytes());
         frame.extend_from_slice(&json);
+        array::encode_blobs(arrays, &mut frame);
         if self.stream.write_all(&frame).is_err() {
             // Take in what kst sent before it went away (session.closing says it quit).
             while let Ok(Some(_)) = self.read_message(Some(Instant::now() + Duration::from_millis(500))) {}
@@ -391,8 +489,8 @@ impl Client {
         Ok(())
     }
 
-    /// Reads one message, handling events. `None` if `deadline` passed first.
-    fn read_message(&mut self, deadline: Option<Instant>) -> Result<Option<Value>> {
+    /// Reads one message and its blobs, handling events. `None` if `deadline` passed first.
+    fn read_message(&mut self, deadline: Option<Instant>) -> Result<Option<(Value, Vec<Vec<u8>>)>> {
         loop {
             if self.buffer.len() >= 8 {
                 let length = u32::from_le_bytes(self.buffer[0..4].try_into().unwrap());
@@ -403,11 +501,13 @@ impl Client {
                 }
                 let total = 4 + length as usize;
                 if self.buffer.len() >= total {
-                    let payload: Vec<u8> = self.buffer[8..8 + json_length as usize].to_vec();
+                    let json_end = 8 + json_length as usize;
+                    let message: Option<Value> = serde_json::from_slice(&self.buffer[8..json_end]).ok();
+                    let blobs = array::decode_blobs(&self.buffer[json_end..total]);
                     self.buffer.drain(..total);
-                    let message: Value = match serde_json::from_slice(&payload) {
-                        Ok(m) => m,
-                        Err(_) => continue,
+                    let (message, blobs) = match (message, blobs) {
+                        (Some(m), Some(b)) => (m, b),
+                        _ => continue,
                     };
                     if message.is_object() && message.get("id").is_none() {
                         let method = message["method"].as_str().unwrap_or("").to_string();
@@ -418,7 +518,7 @@ impl Client {
                         self.events.push_back(Event { method, params });
                         continue;
                     }
-                    return Ok(Some(message));
+                    return Ok(Some((message, blobs)));
                 }
             }
             if self.closed {
@@ -454,7 +554,7 @@ impl Client {
 
     /// Waits for the response to the requests with these ids, pinging kst while it
     /// takes long (section 7 of the spec).
-    fn wait_for(&mut self, ids: &[Value], timeout: Option<Duration>) -> Result<Value> {
+    fn wait_for(&mut self, ids: &[Value], timeout: Option<Duration>) -> Result<(Value, Vec<Vec<u8>>)> {
         let start = Instant::now();
         let deadline = timeout.map(|t| start + t);
         let mut next_ping = start + FIRST_PING_AFTER;
@@ -468,15 +568,15 @@ impl Client {
                 wake = wake.min(d);
             }
             match self.read_message(Some(wake))? {
-                Some(Value::Array(responses)) => {
+                Some((Value::Array(responses), blobs)) => {
                     if responses.iter().any(|r| ids.contains(&r["id"])) {
-                        return Ok(Value::Array(responses));
+                        return Ok((Value::Array(responses), blobs));
                     }
                 }
-                Some(response) => {
+                Some((response, blobs)) => {
                     let id = &response["id"];
                     if id.is_null() || ids.contains(id) {
-                        return Ok(response);
+                        return Ok((response, blobs));
                     }
                     if let Some((ping_id, _)) = ping {
                         if id == &json!(ping_id) {
@@ -522,6 +622,7 @@ impl Drop for Client {
 pub struct Batch {
     prefix: String,
     requests: Vec<Value>,
+    attachments: Attachments,
 }
 
 /// A request in a batch.
@@ -557,12 +658,54 @@ impl Batch {
         self.request("object.create", json!({"type": type_name, "props": props}))
     }
 
+    /// Attaches an array to the batch; returns its reference, to put in a request's params.
+    pub fn attach(&mut self, array: Array) -> Value {
+        self.attachments.add(array)
+    }
+
     pub fn len(&self) -> usize {
         self.requests.len()
     }
 
     pub fn is_empty(&self) -> bool {
         self.requests.is_empty()
+    }
+}
+
+/// What [`Client::export`] and [`Client::export_to_file`] render, and how.
+#[derive(Debug, Clone, Default)]
+pub struct ExportOptions {
+    /// `"png"`, `"jpg"`, `"svg"`, `"pdf"`, ... (`session_info()["export_formats"]`).
+    /// Default: the file's suffix, else png.
+    pub format: Option<String>,
+    /// Tab indexes. Default: the current tab.
+    pub tabs: Option<Vec<i64>>,
+    /// A plot (or other view item) to export on its own, instead of tabs.
+    pub item: Option<String>,
+    /// Width and height: pixels, or points for pdf and svg; either may be 0 to keep
+    /// the aspect ratio. Default: the size on screen (give it for headless kst).
+    pub size: Option<(f64, f64)>,
+}
+
+impl ExportOptions {
+    fn params(&self, file: Option<&Path>) -> Value {
+        let mut p = Map::new();
+        if let Some(f) = file {
+            p.insert("file".into(), path(f));
+        }
+        if let Some(f) = &self.format {
+            p.insert("format".into(), json!(f));
+        }
+        if let Some(t) = &self.tabs {
+            p.insert("tabs".into(), json!(t));
+        }
+        if let Some(i) = &self.item {
+            p.insert("item".into(), json!(i));
+        }
+        if let Some((w, h)) = self.size {
+            p.insert("size".into(), json!([w, h]));
+        }
+        Value::Object(p)
     }
 }
 

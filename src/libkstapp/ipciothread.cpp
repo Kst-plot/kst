@@ -113,8 +113,9 @@ void IoServer::readyRead() {
   c->reader.append(socket->readAll());
   forever {
     QByteArray json;
+    QList<QByteArray> blobs;
     QString error;
-    FrameReader::Status status = c->reader.next(&json, &error);
+    FrameReader::Status status = c->reader.next(&json, &blobs, &error);
     if (status == FrameReader::NeedMore) {
       break;
     }
@@ -122,7 +123,7 @@ void IoServer::readyRead() {
       protocolError(c, error);
       return;
     }
-    handleFrame(c, json);
+    handleFrame(c, json, blobs);
     if (!_connections.contains(c->id)) {
       return;   // closed while handling
     }
@@ -168,8 +169,8 @@ void IoServer::protocolError(Connection *c, const QString &message) {
   }
 }
 
-void IoServer::writeRaw(Connection *c, const QByteArray &json) {
-  c->socket->write(encodeFrame(json));
+void IoServer::writeRaw(Connection *c, const QByteArray &json, const QList<QByteArray> &blobs) {
+  c->socket->write(encodeFrame(json, blobs));
   if (c->socket->bytesToWrite() > MaxOutputBuffer) {
     qWarning() << "kst IPC: dropping client" << c->id << _shared->clientName(c->id)
                << "- it is not reading its replies";
@@ -181,9 +182,9 @@ void IoServer::write(Connection *c, const QJsonObject &message) {
   writeRaw(c, QJsonDocument(message).toJson(QJsonDocument::Compact));
 }
 
-void IoServer::send(quint64 connection, const QByteArray &json) {
+void IoServer::send(quint64 connection, const QByteArray &json, const QList<QByteArray> &blobs) {
   if (Connection *c = _connections.value(connection)) {
-    writeRaw(c, json);
+    writeRaw(c, json, blobs);
   }
 }
 
@@ -239,7 +240,7 @@ static bool validId(const QJsonValue &id) {
   return false;
 }
 
-void IoServer::handleFrame(Connection *c, const QByteArray &json) {
+void IoServer::handleFrame(Connection *c, const QByteArray &json, const QList<QByteArray> &blobs) {
   QJsonParseError parseError;
   QJsonDocument doc = QJsonDocument::fromJson(json, &parseError);
   if (parseError.error != QJsonParseError::NoError) {
@@ -294,6 +295,7 @@ void IoServer::handleFrame(Connection *c, const QByteArray &json) {
       return;
     }
     job.method = QStringLiteral("batch (%1)").arg(job.method);
+    job.blobs = blobs;
     _shared->push(std::move(job));
     emit jobQueued();
     return;
@@ -329,6 +331,17 @@ void IoServer::handleFrame(Connection *c, const QByteArray &json) {
   const QString method = methodValue.toString();
   const QJsonObject params = paramsValue.toObject();
 
+  if (!blobs.isEmpty() && (method == QLatin1String("ping") || method == QLatin1String("hello")
+                           || method == QLatin1String("cancel"))) {
+    // These take no arrays, so the blobs cannot be referred to (section 9.1).
+    if (hasId) {
+      write(c, errorResponse(id, Error{ErrorCode::InvalidParams,
+                                       QStringLiteral("%1 takes no blobs; each blob must be referred to exactly once")
+                                         .arg(method),
+                                       QJsonObject()}));
+    }
+    return;
+  }
   if (method == QLatin1String("ping")) {
     if (hasId) {
       write(c, resultResponse(id, _shared->status(c->id)));
@@ -358,6 +371,7 @@ void IoServer::handleFrame(Connection *c, const QByteArray &json) {
     job.ids.append(id);
   }
   job.method = method;
+  job.blobs = blobs;
   _shared->push(std::move(job));
   emit jobQueued();
 }
@@ -406,6 +420,7 @@ void IoServer::handleHello(Connection *c, const QJsonValue &id, const QJsonObjec
   QJsonObject limits;
   limits.insert(QStringLiteral("max_json_length"), double(MaxJsonLength));
   limits.insert(QStringLiteral("max_frame_length"), double(MaxFrameLength));
+  limits.insert(QStringLiteral("max_blobs"), MaxBlobs);
   result.insert(QStringLiteral("limits"), limits);
   if (!id.isUndefined()) {
     write(c, resultResponse(id, result));

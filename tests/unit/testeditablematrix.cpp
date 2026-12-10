@@ -221,4 +221,29 @@ void TestEditableMatrix::testSaveAndLoad() {
   }
 }
 
+// setValues (used by scripting) replaces all values, x-major, changing the size but keeping
+// the geometry; sizes below 1 are ignored.
+void TestEditableMatrix::testSetValues() {
+  Kst::EditableMatrixPtr m = Kst::kst_cast<Kst::EditableMatrix>(_store.createObject<Kst::EditableMatrix>());
+  QVERIFY(m);
+  m->change(1, 1, -1.0, 2.0, 0.5, 0.25);
+  const double z[6] = {0, 1, 2, 10, 11, 12};   // x = 0: y 0..2; x = 1: y 0..2
+  m->writeLock();
+  m->setValues(z, 2, 3);
+  m->unlock();
+  QCOMPARE(m->xNumSteps(), 2);
+  QCOMPARE(m->yNumSteps(), 3);
+  QCOMPARE(m->minX(), -1.0);
+  QCOMPARE(m->minY(), 2.0);
+  QCOMPARE(m->xStepSize(), 0.5);
+  QCOMPARE(m->yStepSize(), 0.25);
+  QCOMPARE(m->valueRaw(0, 2), 2.0);
+  QCOMPARE(m->valueRaw(1, 0), 10.0);
+  QCOMPARE(m->valueRaw(1, 2), 12.0);
+  m->writeLock();
+  m->setValues(z, 0, 3);
+  m->unlock();
+  QCOMPARE(m->xNumSteps(), 2);
+}
+
 QTEST_MAIN(TestEditableMatrix)

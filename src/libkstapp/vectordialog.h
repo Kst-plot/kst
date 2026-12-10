@@ -72,6 +72,7 @@ class VectorTab : public DataTab, Ui::VectorTab {
 
     void hideGeneratedOptions();
     void hideDataOptions();
+    void hideAllOptions();
     void enableSingleEditOptions(bool enabled);
     void clearTabValues();
 

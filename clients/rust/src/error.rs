@@ -121,6 +121,11 @@ pub enum Error {
     StartupFailed { message: String, output: String },
     /// kst sent something that is not the protocol.
     Protocol(String),
+    /// The kst program is too old to be scripted (`version` is what `kst --version`
+    /// said). A kind of startup failure: [`Error::is_startup_failure`] is true.
+    KstTooOld { version: String, binary: std::path::PathBuf },
+    /// An argument the client could not send (e.g. values that do not fill a matrix).
+    InvalidArgument(String),
 }
 
 impl Error {
@@ -130,6 +135,12 @@ impl Error {
             Error::Kst(e) => Some(e.kind),
             _ => None,
         }
+    }
+
+    /// A kst started by [`crate::Client::start`] did not come up (including
+    /// [`Error::KstTooOld`]).
+    pub fn is_startup_failure(&self) -> bool {
+        matches!(self, Error::StartupFailed { .. } | Error::KstTooOld { .. })
     }
 }
 
@@ -152,6 +163,14 @@ impl fmt::Display for Error {
                 Ok(())
             }
             Error::Protocol(m) => write!(f, "protocol error: {}", m),
+            Error::KstTooOld { version, binary } => write!(
+                f,
+                "kst {} at {} has no scripting interface; kstrs needs kst {} or newer",
+                version,
+                binary.display(),
+                crate::session::FIRST_RELEASE
+            ),
+            Error::InvalidArgument(m) => write!(f, "{}", m),
         }
     }
 }

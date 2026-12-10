@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "ipcserver.h"
+#include "ipcexport.h"
 #include "ipciothread.h"
 #include "ipcprotocol.h"
 #include "ipcqueue.h"
@@ -29,6 +30,7 @@
 #include "updatemanager.h"
 #include "updateserver.h"
 #include "view.h"
+#include "viewitem.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -38,6 +40,7 @@
 #include <QJsonDocument>
 #include <QTabBar>
 
+#include <cmath>
 #include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -229,7 +232,8 @@ Server::Gate Server::gate() const {
 static const QStringList &readMethods() {
   static const QStringList m{QStringLiteral("describe"), QStringLiteral("object.get"),
                              QStringLiteral("object.list"), QStringLiteral("session.info"),
-                             QStringLiteral("session.get"), QStringLiteral("session.tabs")};
+                             QStringLiteral("session.get"), QStringLiteral("session.tabs"),
+                             QStringLiteral("session.export")};
   return m;
 }
 
@@ -305,12 +309,13 @@ void Server::runNext() {
     return;
   }
   _executing = true;
-  const QByteArray reply = execute(*job);
+  QList<QByteArray> blobs;
+  const QByteArray reply = execute(*job, &blobs);
   _executing = false;
   _shared->finished();
   if (!reply.isEmpty() && _io) {
     const quint64 connection = job->connection;
-    QMetaObject::invokeMethod(_io, [io = _io, connection, reply]() { io->send(connection, reply); },
+    QMetaObject::invokeMethod(_io, [io = _io, connection, reply, blobs]() { io->send(connection, reply, blobs); },
                               Qt::QueuedConnection);
   }
   if (_shared->hasQueued()) {
@@ -373,9 +378,41 @@ static QJsonValue resolveRefs(const QJsonValue &v, const QHash<QString, QJsonVal
   return out;
 }
 
-QByteArray Server::execute(const Job &job) {
+// Section 9.2: every blob of a frame is referred to exactly once.  Returns
+// what is wrong, or an empty string.
+static QString blobUseProblem(const Job &job) {
+  QHash<qint64, int> counts;
+  Objects::countBlobRefs(job.message, &counts);
+  for (int i = 0; i < job.blobs.size(); ++i) {
+    const int n = counts.value(i);
+    if (n != 1) {
+      return QStringLiteral("blob %1 is referred to %2 times; each blob must be referred to exactly once")
+               .arg(i).arg(n);
+    }
+  }
+  return QString();
+}
+
+QByteArray Server::execute(const Job &job, QList<QByteArray> *blobs) {
   Context ctx;
   ctx.connection = job.connection;
+  ctx.blobsIn = &job.blobs;
+  ctx.blobsOut = blobs;
+  const QString blobProblem = blobUseProblem(job);
+  if (!blobProblem.isEmpty()) {
+    const Error e{ErrorCode::InvalidParams, blobProblem, QJsonObject()};
+    if (job.message.isArray()) {
+      QJsonArray responses;
+      for (const QJsonValue &id : job.ids) {
+        responses.append(errorResponse(id, e));
+      }
+      return responses.isEmpty() ? QByteArray() : QJsonDocument(responses).toJson(QJsonDocument::Compact);
+    }
+    if (job.ids.isEmpty()) {
+      return QByteArray();
+    }
+    return QJsonDocument(errorResponse(job.ids.first(), e)).toJson(QJsonDocument::Compact);
+  }
   const Gate g = gate();
   bool wrote = false;
   bool changedSession = false;
@@ -433,6 +470,15 @@ QJsonObject Server::runRequest(Context &ctx, const QJsonObject &request, QHash<Q
     const Error e{ErrorCode::InvalidRequest, QStringLiteral("not a valid JSON-RPC 2.0 request"), QJsonObject()};
     return respond(errorResponse(replyId, e), QJsonValue::Null);
   }
+  // A request that fails takes back the blobs it attached.
+  const int blobsBefore = ctx.blobsOut ? int(ctx.blobsOut->size()) : 0;
+  auto dropBlobs = [&]() {
+    if (ctx.blobsOut) {
+      while (ctx.blobsOut->size() > blobsBefore) {
+        ctx.blobsOut->removeLast();
+      }
+    }
+  };
   try {
     QJsonObject p = params.toObject();
     if (batchResults) {
@@ -449,13 +495,18 @@ QJsonObject Server::runRequest(Context &ctx, const QJsonObject &request, QHash<Q
     if (writes) {
       *wrote = true;
     }
+    if (!hasId) {
+      dropBlobs();   // nobody gets the reply
+    }
     return respond(resultResponse(id, result), result);
   } catch (Error &e) {
+    dropBlobs();
     if (!e.data.contains(QStringLiteral("method"))) {
       e.data.insert(QStringLiteral("method"), method.toString());
     }
     return respond(errorResponse(replyId, e), QJsonValue::Null);
   } catch (const std::exception &e) {
+    dropBlobs();
     const Error err{ErrorCode::Internal, QStringLiteral("internal error: %1").arg(QString::fromUtf8(e.what())),
                     QJsonObject()};
     return respond(errorResponse(replyId, err), QJsonValue::Null);
@@ -639,6 +690,7 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
     }
     return QJsonObject();
   }
+  if (method == QLatin1String("session.export")) return sessionExport(ctx, params);
   if (method == QLatin1String("session.wait_for_data")) {
     checkKnown(params, {}, method);
     UpdateManager::self()->doUpdates(true);
@@ -707,6 +759,7 @@ QJsonObject Server::sessionInfo() const {
   r.insert(QStringLiteral("private"), session.value(QStringLiteral("private")));
   r.insert(QStringLiteral("socket"), _socketPath);
   r.insert(QStringLiteral("clients"), _shared->connections.load());
+  r.insert(QStringLiteral("export_formats"), QJsonArray::fromStringList(exportFormats()));
   return r;
 }
 
@@ -864,6 +917,153 @@ struct MethodDoc {
 };
 }
 
+/***************************************************************************/
+/* Export                                                                  */
+/***************************************************************************/
+
+QJsonObject Server::sessionExport(Context &ctx, const QJsonObject &params) {
+  const QString method = QStringLiteral("session.export");
+  checkKnown(params, {QStringLiteral("file"), QStringLiteral("format"), QStringLiteral("tabs"),
+                      QStringLiteral("item"), QStringLiteral("size")}, method);
+  TabWidget *tabWidget = kstApp->mainWindow()->tabWidget();
+
+  const Value fileValue = param(ctx, params, QStringLiteral("file"), TypeDesc::Path, method, false);
+  const QString file = fileValue.isNull ? QString() : QFileInfo(fileValue.s).absoluteFilePath();
+  if (!fileValue.isNull && fileValue.s.isEmpty()) {
+    fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'file' is empty").arg(method),
+         paramData(method, QStringLiteral("file")));
+  }
+
+  // Format: given, else from the file's suffix, else png.
+  const QStringList formats = exportFormats();
+  QString format;
+  const Value formatValue = param(ctx, params, QStringLiteral("format"), TypeDesc::String, method, false);
+  if (!formatValue.isNull) {
+    format = formatValue.s.toLower();
+  } else if (!file.isEmpty()) {
+    format = QFileInfo(file).suffix().toLower();
+    if (format.isEmpty()) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: %2 has no suffix to tell the format from; give 'format'").arg(method, file),
+           paramData(method, QStringLiteral("format")));
+    }
+  } else {
+    format = QStringLiteral("png");
+  }
+  if (format == QLatin1String("jpeg")) {
+    format = QStringLiteral("jpg");
+  }
+  if (!formats.contains(format)) {
+    fail(ErrorCode::InvalidParams,
+         QStringLiteral("%1: kst cannot export '%2'; it can write %3")
+           .arg(method, format, formats.join(QStringLiteral(", "))),
+         paramData(method, QStringLiteral("format")));
+  }
+
+  // What to draw: tabs, or one view item.
+  QList<View *> views;
+  QList<int> tabIndexes;
+  ViewItem *item = nullptr;
+  if (params.contains(QStringLiteral("item"))) {
+    if (params.contains(QStringLiteral("tabs"))) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: give 'tabs' or 'item', not both").arg(method),
+           paramData(method, QStringLiteral("item")));
+    }
+    TypeDesc viewItem = TypeDesc::handle(QStringLiteral("view_item"));
+    const Value v = Objects::convert(ctx, viewItem, params.value(QStringLiteral("item")), method,
+                                     QStringLiteral("item"));
+    item = v.target.item;
+    View *view = item ? item->view() : nullptr;
+    if (!view) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: %2 is not on a tab").arg(method, v.target.handle()),
+           paramData(method, QStringLiteral("item")));
+    }
+    views << view;
+    tabIndexes << tabWidget->indexOf(view);
+  } else if (params.contains(QStringLiteral("tabs"))) {
+    const Value v = Objects::convert(ctx, TypeDesc::listOf(TypeDesc::make(TypeDesc::Int)),
+                                     params.value(QStringLiteral("tabs")), method, QStringLiteral("tabs"));
+    if (v.list.isEmpty()) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'tabs' is empty").arg(method),
+           paramData(method, QStringLiteral("tabs")));
+    }
+    for (const Value &t : v.list) {
+      const int index = checkTab(t, method, QStringLiteral("tabs"));
+      tabIndexes << index;
+      views << tabWidget->views().at(index);
+    }
+  } else {
+    tabIndexes << tabWidget->currentIndex();
+    views << tabWidget->currentView();
+  }
+
+  // Size: given (0 = keep the aspect ratio), else the on-screen size.
+  const QSizeF screen = onScreenSize(views.first(), item);
+  QSize size(qMax(1, int(std::lround(screen.width()))), qMax(1, int(std::lround(screen.height()))));
+  if (params.contains(QStringLiteral("size"))) {
+    const Value v = Objects::convert(ctx, TypeDesc::make(TypeDesc::Point), params.value(QStringLiteral("size")),
+                                     method, QStringLiteral("size"));
+    if (!(v.x >= 0) || !(v.y >= 0) || (v.x == 0 && v.y == 0) || v.x > 100000 || v.y > 100000) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: 'size' must be [width, height], each from 0 to 100000, not both 0").arg(method),
+           paramData(method, QStringLiteral("size")));
+    }
+    const double aspect = screen.height() / qMax(1.0, screen.width());
+    double w = v.x, h = v.y;
+    if (w == 0) {
+      w = h / qMax(1e-9, aspect);
+    } else if (h == 0) {
+      h = w * aspect;
+    }
+    size = QSize(qMax(1, int(std::lround(w))), qMax(1, int(std::lround(h))));
+  }
+
+  QString error;
+  const QList<QByteArray> pages = renderExport(format, views, item, size, &error);
+  if (pages.isEmpty()) {
+    QJsonObject d = paramData(method, QStringLiteral("format"));
+    d.insert(QStringLiteral("detail"), error);
+    fail(ErrorCode::OperationFailed, QStringLiteral("%1: rendering %2 failed: %3").arg(method, format, error), d);
+  }
+
+  QJsonObject r;
+  r.insert(QStringLiteral("format"), format);
+  if (file.isEmpty()) {
+    QJsonArray data;
+    for (const QByteArray &bytes : pages) {
+      data.append(Objects::attach(ctx, bytes, QStringLiteral("u1"), {qint64(bytes.size())}));
+    }
+    r.insert(QStringLiteral("data"), data);
+    return r;
+  }
+
+  // One file, or one per tab named <base>_<tab name>.<ext> like the GUI.
+  QStringList names;
+  if (pages.size() == 1) {
+    names << file;
+  } else {
+    const QFileInfo fi(file);
+    for (int index : tabIndexes) {
+      names << fi.dir().filePath(QStringLiteral("%1_%2.%3")
+                                   .arg(fi.completeBaseName(), tabName(tabWidget->tabText(index)), fi.suffix()));
+    }
+  }
+  QJsonArray files;
+  for (int i = 0; i < pages.size(); ++i) {
+    QFile out(names.at(i));
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(pages.at(i)) != pages.at(i).size()
+        || !out.flush()) {
+      QJsonObject d = paramData(method, QStringLiteral("file"));
+      d.insert(QStringLiteral("detail"), out.errorString());
+      fail(ErrorCode::OperationFailed,
+           QStringLiteral("%1: cannot write %2: %3").arg(method, names.at(i), out.errorString()), d);
+    }
+    files.append(names.at(i));
+  }
+  r.insert(QStringLiteral("files"), files);
+  return r;
+}
+
 QJsonObject Server::describe(const QJsonObject &params) const {
   const QString method = QStringLiteral("describe");
   checkKnown(params, {QStringLiteral("types")}, method);
@@ -926,6 +1126,8 @@ QJsonObject Server::describe(const QJsonObject &params) const {
     {"session.cleanup_layout", true, "Cleans up a tab's layout: {tab?, columns?}."},
     {"session.wait_for_data", true, "Runs an update cycle now and answers when it is done."},
     {"session.quit", true, "Quits kst without asking to save."},
+    {"session.export", false, "Renders tabs or one view item to a graphics file, or returns the file's bytes: "
+                              "{file?, format?, tabs?, item?, size?} -> {files} or {data}, and {format}."},
   };
   QJsonObject methods;
   for (const MethodDoc &m : methodDocs) {
