@@ -25,7 +25,7 @@ class Object(KstObject):
 
     @property
     def type(self) -> str:
-        """Read-only. Default: null."""
+        """The object's type, e.g. "data_vector". Read-only. Default: null."""
         return self._get("type")
 
     @property
@@ -47,7 +47,7 @@ class Relation(Object):
 
     @property
     def ignore_in_auto_scale(self) -> bool:
-        """Default: false."""
+        """Leave it out when the plot scales its axes automatically. Default: false."""
         return self._get("ignore_in_auto_scale")
 
     @ignore_in_auto_scale.setter
@@ -61,6 +61,7 @@ class Curve(Relation):
 
     @property
     def x(self) -> "Vector":
+        """The x vector."""
         return self._get("x")
 
     @x.setter
@@ -69,6 +70,7 @@ class Curve(Relation):
 
     @property
     def y(self) -> "Vector":
+        """The y vector."""
         return self._get("y")
 
     @y.setter
@@ -77,7 +79,9 @@ class Curve(Relation):
 
     @property
     def x_error(self) -> Optional["Vector"]:
-        """Default: null."""
+        """Error bars in x (symmetric, or the + side if x_minus_error is set); null for none.
+        Default: null.
+        """
         return self._get("x_error")
 
     @x_error.setter
@@ -86,7 +90,9 @@ class Curve(Relation):
 
     @property
     def y_error(self) -> Optional["Vector"]:
-        """Default: null."""
+        """Error bars in y (symmetric, or the + side if y_minus_error is set); null for none.
+        Default: null.
+        """
         return self._get("y_error")
 
     @y_error.setter
@@ -95,7 +101,7 @@ class Curve(Relation):
 
     @property
     def x_minus_error(self) -> Optional["Vector"]:
-        """Default: null."""
+        """The - side of asymmetric x error bars; null to use x_error for both. Default: null."""
         return self._get("x_minus_error")
 
     @x_minus_error.setter
@@ -104,7 +110,7 @@ class Curve(Relation):
 
     @property
     def y_minus_error(self) -> Optional["Vector"]:
-        """Default: null."""
+        """The - side of asymmetric y error bars; null to use y_error for both. Default: null."""
         return self._get("y_minus_error")
 
     @y_minus_error.setter
@@ -113,6 +119,9 @@ class Curve(Relation):
 
     @property
     def color(self) -> str:
+        """Colour of lines and points: a name ("red") or "#rrggbb". Default: the next colour of
+        kst's sequence.
+        """
         return self._get("color")
 
     @color.setter
@@ -121,7 +130,7 @@ class Curve(Relation):
 
     @property
     def line_width(self) -> float:
-        """Default: 1."""
+        """Line width, in points. Default: 1."""
         return self._get("line_width")
 
     @line_width.setter
@@ -130,7 +139,7 @@ class Curve(Relation):
 
     @property
     def line_style(self) -> Literal["solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
-        """Default: "solid"."""
+        """Line style. Default: "solid"."""
         return self._get("line_style")
 
     @line_style.setter
@@ -139,7 +148,7 @@ class Curve(Relation):
 
     @property
     def has_lines(self) -> bool:
-        """Default: true."""
+        """Draw lines between samples. Default: true."""
         return self._get("has_lines")
 
     @has_lines.setter
@@ -148,7 +157,7 @@ class Curve(Relation):
 
     @property
     def has_points(self) -> bool:
-        """Default: false."""
+        """Draw a symbol at each sample. Default: false."""
         return self._get("has_points")
 
     @has_points.setter
@@ -157,7 +166,7 @@ class Curve(Relation):
 
     @property
     def point_type(self) -> int:
-        """Default: 0."""
+        """The point symbol: 0 to 13, in the order of the curve dialog's list. Default: 0."""
         return self._get("point_type")
 
     @point_type.setter
@@ -166,6 +175,7 @@ class Curve(Relation):
 
     @property
     def point_size(self) -> float:
+        """Point size, relative to the plot (the curve dialog's units)."""
         return self._get("point_size")
 
     @point_size.setter
@@ -174,7 +184,9 @@ class Curve(Relation):
 
     @property
     def point_density(self) -> int:
-        """Default: 0."""
+        """With lines and points: 0 draws a point at every sample; 1 to 4 draw progressively fewer.
+        Default: 0.
+        """
         return self._get("point_density")
 
     @point_density.setter
@@ -183,7 +195,7 @@ class Curve(Relation):
 
     @property
     def has_bars(self) -> bool:
-        """Default: false."""
+        """Draw a bar from 0 to each sample (a bar chart). Default: false."""
         return self._get("has_bars")
 
     @has_bars.setter
@@ -192,6 +204,7 @@ class Curve(Relation):
 
     @property
     def bar_fill_color(self) -> str:
+        """Fill colour of the bars."""
         return self._get("bar_fill_color")
 
     @bar_fill_color.setter
@@ -200,7 +213,7 @@ class Curve(Relation):
 
     @property
     def has_head(self) -> bool:
-        """Default: false."""
+        """Mark the last sample. Default: false."""
         return self._get("has_head")
 
     @has_head.setter
@@ -209,6 +222,7 @@ class Curve(Relation):
 
     @property
     def head_color(self) -> str:
+        """Colour of the head mark."""
         return self._get("head_color")
 
     @head_color.setter
@@ -225,22 +239,22 @@ class Matrix(Object):
 
     @property
     def width(self) -> int:
-        """Read-only. Default: null."""
+        """Number of columns. Read-only. Default: null."""
         return self._get("width")
 
     @property
     def height(self) -> int:
-        """Read-only. Default: null."""
+        """Number of rows. Read-only. Default: null."""
         return self._get("height")
 
     @property
     def min(self) -> float:
-        """Read-only. Default: null."""
+        """Smallest value. Read-only. Default: null."""
         return self._get("min")
 
     @property
     def max(self) -> float:
-        """Read-only. Default: null."""
+        """Largest value. Read-only. Default: null."""
         return self._get("max")
 
 class DataMatrix(Matrix):
@@ -250,6 +264,7 @@ class DataMatrix(Matrix):
 
     @property
     def data_source(self) -> "DataSource":
+        """The data source it reads from."""
         return self._get("data_source")
 
     @data_source.setter
@@ -258,6 +273,7 @@ class DataMatrix(Matrix):
 
     @property
     def field(self) -> str:
+        """The field of the data source it reads."""
         return self._get("field")
 
     @field.setter
@@ -311,7 +327,7 @@ class DataMatrix(Matrix):
 
     @property
     def skip_average(self) -> bool:
-        """Default: false."""
+        """With skip, average the skipped elements instead of dropping them. Default: false."""
         return self._get("skip_average")
 
     @skip_average.setter
@@ -349,7 +365,7 @@ class Scalar(Object):
 
     @property
     def value(self) -> float:
-        """Default: 0."""
+        """The value. Only editable scalars can be set. Default: 0."""
         return self._get("value")
 
     @value.setter
@@ -358,7 +374,9 @@ class Scalar(Object):
 
     @property
     def editable(self) -> bool:
-        """Read-only. Default: null."""
+        """Whether value can be set: true for scalars and strings created by a client, false for
+        those kst computes or reads. Read-only. Default: null.
+        """
         return self._get("editable")
 
 class DataScalar(Scalar):
@@ -368,6 +386,7 @@ class DataScalar(Scalar):
 
     @property
     def data_source(self) -> "DataSource":
+        """The data source it reads from."""
         return self._get("data_source")
 
     @data_source.setter
@@ -376,6 +395,7 @@ class DataScalar(Scalar):
 
     @property
     def field(self) -> str:
+        """The field of the data source it reads."""
         return self._get("field")
 
     @field.setter
@@ -406,17 +426,17 @@ class DataSource(Object):
 
     @property
     def scalars(self) -> List[str]:
-        """Read-only. Default: null."""
+        """Scalar fields. Read-only. Default: null."""
         return self._get("scalars")
 
     @property
     def strings(self) -> List[str]:
-        """Read-only. Default: null."""
+        """String fields. Read-only. Default: null."""
         return self._get("strings")
 
     @property
     def matrices(self) -> List[str]:
-        """Read-only. Default: null."""
+        """Matrix fields. Read-only. Default: null."""
         return self._get("matrices")
 
     @property
@@ -437,7 +457,7 @@ class String(Object):
 
     @property
     def value(self) -> str:
-        """Default: ""."""
+        """The value. Only editable strings can be set. Default: ""."""
         return self._get("value")
 
     @value.setter
@@ -446,7 +466,9 @@ class String(Object):
 
     @property
     def editable(self) -> bool:
-        """Read-only. Default: null."""
+        """Whether value can be set: true for scalars and strings created by a client, false for
+        those kst computes or reads. Read-only. Default: null.
+        """
         return self._get("editable")
 
 class DataString(String):
@@ -456,6 +478,7 @@ class DataString(String):
 
     @property
     def data_source(self) -> "DataSource":
+        """The data source it reads from."""
         return self._get("data_source")
 
     @data_source.setter
@@ -464,6 +487,7 @@ class DataString(String):
 
     @property
     def field(self) -> str:
+        """The field of the data source it reads."""
         return self._get("field")
 
     @field.setter
@@ -480,22 +504,24 @@ class Vector(Object):
 
     @property
     def length(self) -> int:
-        """Read-only. Default: null."""
+        """Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read
+        or computed it; wait_for_data waits for that. Read-only. Default: null.
+        """
         return self._get("length")
 
     @property
     def min(self) -> float:
-        """Read-only. Default: null."""
+        """Smallest value (NaN samples are ignored). Read-only. Default: null."""
         return self._get("min")
 
     @property
     def max(self) -> float:
-        """Read-only. Default: null."""
+        """Largest value (NaN samples are ignored). Read-only. Default: null."""
         return self._get("max")
 
     @property
     def mean(self) -> float:
-        """Read-only. Default: null."""
+        """Mean of the values (NaN samples are ignored). Read-only. Default: null."""
         return self._get("mean")
 
 class DataVector(Vector):
@@ -505,6 +531,7 @@ class DataVector(Vector):
 
     @property
     def data_source(self) -> "DataSource":
+        """The data source it reads from."""
         return self._get("data_source")
 
     @data_source.setter
@@ -513,6 +540,7 @@ class DataVector(Vector):
 
     @property
     def field(self) -> str:
+        """The field of the data source it reads."""
         return self._get("field")
 
     @field.setter
@@ -566,7 +594,9 @@ class DataVector(Vector):
 
     @property
     def samples_per_frame(self) -> int:
-        """Read-only. Default: null."""
+        """Samples per frame of the field; each frame read adds this many samples. Read-only.
+        Default: null.
+        """
         return self._get("samples_per_frame")
 
 class Equation(DataObject):
@@ -578,6 +608,9 @@ class Equation(DataObject):
 
     @property
     def equation(self) -> str:
+        """The expression, e.g. "sin(x) * [X2]". x is the x vector; other vectors and scalars are
+        referred to by handle or name in brackets.
+        """
         return self._get("equation")
 
     @equation.setter
@@ -586,6 +619,7 @@ class Equation(DataObject):
 
     @property
     def x(self) -> "Vector":
+        """The vector the equation is evaluated at."""
         return self._get("x")
 
     @x.setter
@@ -603,12 +637,12 @@ class Equation(DataObject):
 
     @property
     def x_out(self) -> "Vector":
-        """Read-only. Default: null."""
+        """Output: the x values (a copy of x, or x interpolated). Read-only. Default: null."""
         return self._get("x_out")
 
     @property
     def y_out(self) -> "Vector":
-        """Read-only. Default: null."""
+        """Output: the equation's values. Read-only. Default: null."""
         return self._get("y_out")
 
 class GeneratedVector(Vector):
@@ -618,7 +652,7 @@ class GeneratedVector(Vector):
 
     @property
     def from_(self) -> float:
-        """Default: 0."""
+        """First value. Default: 0."""
         return self._get("from")
 
     @from_.setter
@@ -627,7 +661,7 @@ class GeneratedVector(Vector):
 
     @property
     def to(self) -> float:
-        """Default: 1."""
+        """Last value. Default: 1."""
         return self._get("to")
 
     @to.setter
@@ -636,7 +670,7 @@ class GeneratedVector(Vector):
 
     @property
     def num_samples(self) -> int:
-        """Default: 100."""
+        """Number of values, at least 2. Default: 100."""
         return self._get("num_samples")
 
     @num_samples.setter
@@ -650,6 +684,7 @@ class Histogram(DataObject):
 
     @property
     def vector(self) -> "Vector":
+        """The vector to histogram."""
         return self._get("vector")
 
     @vector.setter
@@ -685,7 +720,9 @@ class Histogram(DataObject):
 
     @property
     def normalization(self) -> Literal["number", "percent", "fraction", "peak_one"]:
-        """Default: "number"."""
+        """How counts are scaled: number (the count in each bin), percent, fraction, or peak_one
+        (the largest bin is 1). Default: "number".
+        """
         return self._get("normalization")
 
     @normalization.setter
@@ -694,12 +731,12 @@ class Histogram(DataObject):
 
     @property
     def bins(self) -> "Vector":
-        """Read-only. Default: null."""
+        """Output: the bin centres. Read-only. Default: null."""
         return self._get("bins")
 
     @property
     def counts(self) -> "Vector":
-        """Read-only. Default: null."""
+        """Output: the (normalized) counts. Read-only. Default: null."""
         return self._get("counts")
 
 class ViewItem(Object):
@@ -767,7 +804,7 @@ class Plot(ViewItem):
 
     @property
     def x_log(self) -> bool:
-        """Default: false."""
+        """Logarithmic x axis. Default: false."""
         return self._get("x_log")
 
     @x_log.setter
@@ -776,7 +813,7 @@ class Plot(ViewItem):
 
     @property
     def y_log(self) -> bool:
-        """Default: false."""
+        """Logarithmic y axis. Default: false."""
         return self._get("y_log")
 
     @y_log.setter
@@ -803,6 +840,9 @@ class Plot(ViewItem):
 
     @property
     def x_zoom_mode(self) -> Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"]:
+        """How the x axis follows the data: auto, auto_border (auto with a margin), fixed
+        (x_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).
+        """
         return self._get("x_zoom_mode")
 
     @x_zoom_mode.setter
@@ -811,6 +851,9 @@ class Plot(ViewItem):
 
     @property
     def y_zoom_mode(self) -> Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"]:
+        """How the y axis follows the data: auto, auto_border (auto with a margin), fixed
+        (y_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).
+        """
         return self._get("y_zoom_mode")
 
     @y_zoom_mode.setter
@@ -819,7 +862,7 @@ class Plot(ViewItem):
 
     @property
     def show_legend(self) -> bool:
-        """Default: false."""
+        """Show a legend of the plot's curves. Default: false."""
         return self._get("show_legend")
 
     @show_legend.setter
@@ -850,6 +893,7 @@ class Spectrum(DataObject):
 
     @property
     def vector(self) -> "Vector":
+        """The vector to take the spectrum of."""
         return self._get("vector")
 
     @vector.setter
@@ -858,7 +902,7 @@ class Spectrum(DataObject):
 
     @property
     def sample_rate(self) -> float:
-        """Default: 100."""
+        """Samples per unit of rate_units (e.g. samples per second, for Hz). Default: 100."""
         return self._get("sample_rate")
 
     @sample_rate.setter
@@ -876,7 +920,7 @@ class Spectrum(DataObject):
 
     @property
     def fft_length_exponent(self) -> int:
-        """Default: 12."""
+        """The FFT length is 2 to this power. Default: 12."""
         return self._get("fft_length_exponent")
 
     @fft_length_exponent.setter
@@ -885,7 +929,7 @@ class Spectrum(DataObject):
 
     @property
     def apodize(self) -> bool:
-        """Default: true."""
+        """Apply the apodize_function window before the FFT. Default: true."""
         return self._get("apodize")
 
     @apodize.setter
@@ -894,7 +938,7 @@ class Spectrum(DataObject):
 
     @property
     def apodize_function(self) -> Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"]:
-        """Default: "original"."""
+        """The window function, if apodize. Default: "original"."""
         return self._get("apodize_function")
 
     @apodize_function.setter
@@ -903,7 +947,7 @@ class Spectrum(DataObject):
 
     @property
     def gaussian_sigma(self) -> float:
-        """Default: 1."""
+        """Width of the gaussian window, if apodize_function is gaussian. Default: 1."""
         return self._get("gaussian_sigma")
 
     @gaussian_sigma.setter
@@ -912,7 +956,7 @@ class Spectrum(DataObject):
 
     @property
     def remove_mean(self) -> bool:
-        """Default: true."""
+        """Subtract the mean before the FFT. Default: true."""
         return self._get("remove_mean")
 
     @remove_mean.setter
@@ -921,7 +965,9 @@ class Spectrum(DataObject):
 
     @property
     def output(self) -> Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"]:
-        """Default: "power_spectral_density"."""
+        """What the spectrum output holds: amplitude or power, as a spectral density or a spectrum.
+        Default: "power_spectral_density".
+        """
         return self._get("output")
 
     @output.setter
@@ -930,7 +976,7 @@ class Spectrum(DataObject):
 
     @property
     def vector_units(self) -> str:
-        """Default: "V"."""
+        """Units of the vector, e.g. "V"; used in the spectrum's units. Default: "V"."""
         return self._get("vector_units")
 
     @vector_units.setter
@@ -939,7 +985,7 @@ class Spectrum(DataObject):
 
     @property
     def rate_units(self) -> str:
-        """Default: "Hz"."""
+        """Units of sample_rate and of the frequency output, e.g. "Hz". Default: "Hz"."""
         return self._get("rate_units")
 
     @rate_units.setter
@@ -948,12 +994,12 @@ class Spectrum(DataObject):
 
     @property
     def frequency(self) -> "Vector":
-        """Read-only. Default: null."""
+        """Output: the frequencies. Read-only. Default: null."""
         return self._get("frequency")
 
     @property
     def spectrum(self) -> "Vector":
-        """Read-only. Default: null."""
+        """Output: the spectrum. Read-only. Default: null."""
         return self._get("spectrum")
 
 class VectorScalar(Scalar):
@@ -963,6 +1009,7 @@ class VectorScalar(Scalar):
 
     @property
     def data_source(self) -> "DataSource":
+        """The data source it reads from."""
         return self._get("data_source")
 
     @data_source.setter
@@ -971,6 +1018,7 @@ class VectorScalar(Scalar):
 
     @property
     def field(self) -> str:
+        """The field of the data source it reads."""
         return self._get("field")
 
     @field.setter
@@ -996,27 +1044,35 @@ class Client(_client.Client):
         """y against x, with optional error bars.
 
         Args:
-            x: Required. Vector.
-            y: Required. Vector.
+            x: Required. The x vector.
+            y: Required. The y vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            ignore_in_auto_scale: Default: false.
-            x_error: Default: null.
-            y_error: Default: null.
-            x_minus_error: Default: null.
-            y_minus_error: Default: null.
-            color: str.
-            line_width: Default: 1.
-            line_style: Default: "solid".
-            has_lines: Default: true.
-            has_points: Default: false.
-            point_type: Default: 0.
-            point_size: float.
-            point_density: Default: 0.
-            has_bars: Default: false.
-            bar_fill_color: str.
-            has_head: Default: false.
-            head_color: str.
+            ignore_in_auto_scale: Leave it out when the plot scales its axes automatically.
+                Default: false.
+            x_error: Error bars in x (symmetric, or the + side if x_minus_error is set); null
+                for none. Default: null.
+            y_error: Error bars in y (symmetric, or the + side if y_minus_error is set); null
+                for none. Default: null.
+            x_minus_error: The - side of asymmetric x error bars; null to use x_error for both.
+                Default: null.
+            y_minus_error: The - side of asymmetric y error bars; null to use y_error for both.
+                Default: null.
+            color: Colour of lines and points: a name ("red") or "#rrggbb". Default: the next
+                colour of kst's sequence.
+            line_width: Line width, in points. Default: 1.
+            line_style: Line style. Default: "solid".
+            has_lines: Draw lines between samples. Default: true.
+            has_points: Draw a symbol at each sample. Default: false.
+            point_type: The point symbol: 0 to 13, in the order of the curve dialog's list.
+                Default: 0.
+            point_size: Point size, relative to the plot (the curve dialog's units).
+            point_density: With lines and points: 0 draws a point at every sample; 1 to 4 draw
+                progressively fewer. Default: 0.
+            has_bars: Draw a bar from 0 to each sample (a bar chart). Default: false.
+            bar_fill_color: Fill colour of the bars.
+            has_head: Mark the last sample. Default: false.
+            head_color: Colour of the head mark.
         """
         return self.create("curve", **{"x": x, "y": y, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "x_error": x_error, "y_error": y_error, "x_minus_error": x_minus_error, "y_minus_error": y_minus_error, "color": color, "line_width": line_width, "line_style": line_style, "has_lines": has_lines, "has_points": has_points, "point_type": point_type, "point_size": point_size, "point_density": point_density, "has_bars": has_bars, "bar_fill_color": bar_fill_color, "has_head": has_head, "head_color": head_color})  # type: ignore[return-value]
 
@@ -1024,8 +1080,8 @@ class Client(_client.Client):
         """A matrix read from a matrix field of a data source.
 
         Args:
-            data_source: Required. DataSource.
-            field: Required. str.
+            data_source: Required. The data source it reads from.
+            field: Required. The field of the data source it reads.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             x_start: First column; -1 counts from the end. Default: 0.
@@ -1033,7 +1089,8 @@ class Client(_client.Client):
             x_count: Columns; -1 reads to the end. Default: -1.
             y_count: Rows; -1 reads to the end. Default: -1.
             skip: Read one element in every skip; 0 reads every element. Default: 0.
-            skip_average: Default: false.
+            skip_average: With skip, average the skipped elements instead of dropping them.
+                Default: false.
             frame: For image streams: the frame; -1 is the last. Default: -1.
         """
         return self.create("data_matrix", **{"data_source": data_source, "field": field, "name": name, "x_start": x_start, "y_start": y_start, "x_count": x_count, "y_count": y_count, "skip": skip, "skip_average": skip_average, "frame": frame})  # type: ignore[return-value]
@@ -1045,7 +1102,7 @@ class Client(_client.Client):
         Args:
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            value: Default: 0.
+            value: The value. Only editable scalars can be set. Default: 0.
         """
         return self.create("scalar", **{"name": name, "value": value})  # type: ignore[return-value]
 
@@ -1053,11 +1110,11 @@ class Client(_client.Client):
         """A scalar field of a data source.
 
         Args:
-            data_source: Required. DataSource.
-            field: Required. str.
+            data_source: Required. The data source it reads from.
+            field: Required. The field of the data source it reads.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            value: Default: 0.
+            value: The value. Only editable scalars can be set. Default: 0.
         """
         return self.create("data_scalar", **{"data_source": data_source, "field": field, "name": name, "value": value})  # type: ignore[return-value]
 
@@ -1078,7 +1135,7 @@ class Client(_client.Client):
         Args:
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            value: Default: "".
+            value: The value. Only editable strings can be set. Default: "".
         """
         return self.create("string", **{"name": name, "value": value})  # type: ignore[return-value]
 
@@ -1086,11 +1143,11 @@ class Client(_client.Client):
         """A string field of a data source.
 
         Args:
-            data_source: Required. DataSource.
-            field: Required. str.
+            data_source: Required. The data source it reads from.
+            field: Required. The field of the data source it reads.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            value: Default: "".
+            value: The value. Only editable strings can be set. Default: "".
         """
         return self.create("data_string", **{"data_source": data_source, "field": field, "name": name, "value": value})  # type: ignore[return-value]
 
@@ -1098,8 +1155,8 @@ class Client(_client.Client):
         """A vector read from a field of a data source.
 
         Args:
-            data_source: Required. DataSource.
-            field: Required. str.
+            data_source: Required. The data source it reads from.
+            field: Required. The field of the data source it reads.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             start: First frame. Ignored if count_from_end. Default: 0.
@@ -1117,8 +1174,9 @@ class Client(_client.Client):
         brackets, e.g. "sin([V1]) * [X2]".
 
         Args:
-            equation: Required. str.
-            x: Required. Vector.
+            equation: Required. The expression, e.g. "sin(x) * [X2]". x is the x vector; other
+                vectors and scalars are referred to by handle or name in brackets.
+            x: Required. The vector the equation is evaluated at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             interpolate: Interpolate vectors of other lengths to x's length. Default: true.
@@ -1131,9 +1189,9 @@ class Client(_client.Client):
         Args:
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            from_: Default: 0.
-            to: Default: 1.
-            num_samples: Default: 100.
+            from_: First value. Default: 0.
+            to: Last value. Default: 1.
+            num_samples: Number of values, at least 2. Default: 100.
         """
         return self.create("generated_vector", **{"name": name, "from": from_, "to": to, "num_samples": num_samples})  # type: ignore[return-value]
 
@@ -1141,13 +1199,14 @@ class Client(_client.Client):
         """A histogram of a vector.
 
         Args:
-            vector: Required. Vector.
+            vector: Required. The vector to histogram.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             num_bins: Default: chosen from the vector.
             range: Default: the vector's range.
             auto_range: Recompute bins and range whenever the vector changes. Default: false.
-            normalization: Default: "number".
+            normalization: How counts are scaled: number (the count in each bin), percent,
+                fraction, or peak_one (the largest bin is 1). Default: "number".
         """
         return self.create("histogram", **{"vector": vector, "name": name, "num_bins": num_bins, "range": range, "auto_range": auto_range, "normalization": normalization})  # type: ignore[return-value]
 
@@ -1164,15 +1223,17 @@ class Client(_client.Client):
             title: "" = automatic. Default: "".
             x_label: "" = automatic. Default: "".
             y_label: "" = automatic. Default: "".
-            x_log: Default: false.
-            y_log: Default: false.
+            x_log: Logarithmic x axis. Default: false.
+            y_log: Logarithmic y axis. Default: false.
             x_range: Setting it makes the x axis fixed.
             y_range: Setting it makes the y axis fixed.
-            x_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive",
-                "mean_centered"].
-            y_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive",
-                "mean_centered"].
-            show_legend: Default: false.
+            x_zoom_mode: How the x axis follows the data: auto, auto_border (auto with a
+                margin), fixed (x_range), spike_insensitive, or mean_centered (fixed width,
+                centred on the mean).
+            y_zoom_mode: How the y axis follows the data: auto, auto_border (auto with a
+                margin), fixed (y_range), spike_insensitive, or mean_centered (fixed width,
+                centred on the mean).
+            show_legend: Show a legend of the plot's curves. Default: false.
         """
         return self.create("plot", **{"name": name, "tab": tab, "pos": pos, "size": size, "title": title, "x_label": x_label, "y_label": y_label, "x_log": x_log, "y_log": y_log, "x_range": x_range, "y_range": y_range, "x_zoom_mode": x_zoom_mode, "y_zoom_mode": y_zoom_mode, "show_legend": show_legend})  # type: ignore[return-value]
 
@@ -1180,19 +1241,24 @@ class Client(_client.Client):
         """The spectrum of a vector.
 
         Args:
-            vector: Required. Vector.
+            vector: Required. The vector to take the spectrum of.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            sample_rate: Default: 100.
+            sample_rate: Samples per unit of rate_units (e.g. samples per second, for Hz).
+                Default: 100.
             average: Interleaved average of FFTs of length 2^fft_length_exponent. Default: true.
-            fft_length_exponent: Default: 12.
-            apodize: Default: true.
-            apodize_function: Default: "original".
-            gaussian_sigma: Default: 1.
-            remove_mean: Default: true.
-            output: Default: "power_spectral_density".
-            vector_units: Default: "V".
-            rate_units: Default: "Hz".
+            fft_length_exponent: The FFT length is 2 to this power. Default: 12.
+            apodize: Apply the apodize_function window before the FFT. Default: true.
+            apodize_function: The window function, if apodize. Default: "original".
+            gaussian_sigma: Width of the gaussian window, if apodize_function is gaussian.
+                Default: 1.
+            remove_mean: Subtract the mean before the FFT. Default: true.
+            output: What the spectrum output holds: amplitude or power, as a spectral density or
+                a spectrum. Default: "power_spectral_density".
+            vector_units: Units of the vector, e.g. "V"; used in the spectrum's units. Default:
+                "V".
+            rate_units: Units of sample_rate and of the frequency output, e.g. "Hz". Default:
+                "Hz".
         """
         return self.create("spectrum", **{"vector": vector, "name": name, "sample_rate": sample_rate, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
 
@@ -1200,11 +1266,11 @@ class Client(_client.Client):
         """One frame of a vector field of a data source.
 
         Args:
-            data_source: Required. DataSource.
-            field: Required. str.
+            data_source: Required. The data source it reads from.
+            field: Required. The field of the data source it reads.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
-            value: Default: 0.
+            value: The value. Only editable scalars can be set. Default: 0.
             frame: The frame; -1 is the last. Default: -1.
         """
         return self.create("vector_scalar", **{"data_source": data_source, "field": field, "name": name, "value": value, "frame": frame})  # type: ignore[return-value]

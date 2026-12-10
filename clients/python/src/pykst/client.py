@@ -392,6 +392,7 @@ class Client:
         self._forget_handles()
 
     def tabs(self) -> List[Tab]:
+        """The tabs, as ``Tab(index, name)`` in order."""
         return [Tab(t["index"], t["name"]) for t in self._read("session.tabs", {})["tabs"]]
 
     def add_tab(self, name: Optional[str] = None) -> int:
@@ -400,12 +401,17 @@ class Client:
         return result["index"] if isinstance(result, dict) else -1
 
     def remove_tab(self, index: int) -> None:
+        """Removes a tab and deletes the plots and other items on it. Removing the last tab
+        leaves one empty tab."""
         self._write("session.remove_tab", {"index": index})
 
     def rename_tab(self, index: int, name: str) -> None:
+        """Renames a tab."""
         self._write("session.rename_tab", {"index": index, "name": name})
 
     def cleanup_layout(self, tab: Optional[int] = None, columns: Optional[int] = None) -> None:
+        """Arranges the plots of a tab (default: the current tab) in a grid, like
+        *Cleanup layout* in kst; ``columns`` sets the number of columns (default: automatic)."""
         params: Dict[str, Any] = {}
         if tab is not None:
             params["tab"] = tab

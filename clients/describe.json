@@ -121,12 +121,14 @@
    "properties": {
     "bar_fill_color": {
      "access": "rw",
+     "doc": "Fill colour of the bars.",
      "type": {
       "kind": "color"
      }
     },
     "color": {
      "access": "rw",
+     "doc": "Colour of lines and points: a name (\"red\") or \"#rrggbb\". Default: the next colour of kst's sequence.",
      "type": {
       "kind": "color"
      }
@@ -142,6 +144,7 @@
     "has_bars": {
      "access": "rw",
      "default": false,
+     "doc": "Draw a bar from 0 to each sample (a bar chart).",
      "type": {
       "kind": "bool"
      }
@@ -149,6 +152,7 @@
     "has_head": {
      "access": "rw",
      "default": false,
+     "doc": "Mark the last sample.",
      "type": {
       "kind": "bool"
      }
@@ -156,6 +160,7 @@
     "has_lines": {
      "access": "rw",
      "default": true,
+     "doc": "Draw lines between samples.",
      "type": {
       "kind": "bool"
      }
@@ -163,12 +168,14 @@
     "has_points": {
      "access": "rw",
      "default": false,
+     "doc": "Draw a symbol at each sample.",
      "type": {
       "kind": "bool"
      }
     },
     "head_color": {
      "access": "rw",
+     "doc": "Colour of the head mark.",
      "type": {
       "kind": "color"
      }
@@ -176,6 +183,7 @@
     "ignore_in_auto_scale": {
      "access": "rw",
      "default": false,
+     "doc": "Leave it out when the plot scales its axes automatically.",
      "type": {
       "kind": "bool"
      }
@@ -183,6 +191,7 @@
     "line_style": {
      "access": "rw",
      "default": "solid",
+     "doc": "Line style.",
      "type": {
       "kind": "enum",
       "values": [
@@ -197,6 +206,7 @@
     "line_width": {
      "access": "rw",
      "default": 1,
+     "doc": "Line width, in points.",
      "type": {
       "kind": "float"
      }
@@ -211,12 +221,14 @@
     "point_density": {
      "access": "rw",
      "default": 0,
+     "doc": "With lines and points: 0 draws a point at every sample; 1 to 4 draw progressively fewer.",
      "type": {
       "kind": "int"
      }
     },
     "point_size": {
      "access": "rw",
+     "doc": "Point size, relative to the plot (the curve dialog's units).",
      "type": {
       "kind": "float"
      }
@@ -224,6 +236,7 @@
     "point_type": {
      "access": "rw",
      "default": 0,
+     "doc": "The point symbol: 0 to 13, in the order of the curve dialog's list.",
      "type": {
       "kind": "int"
      }
@@ -231,12 +244,14 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
     },
     "x": {
      "access": "rw",
+     "doc": "The x vector.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -246,6 +261,7 @@
     "x_error": {
      "access": "rw",
      "default": null,
+     "doc": "Error bars in x (symmetric, or the + side if x_minus_error is set); null for none.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -255,6 +271,7 @@
     "x_minus_error": {
      "access": "rw",
      "default": null,
+     "doc": "The - side of asymmetric x error bars; null to use x_error for both.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -263,6 +280,7 @@
     },
     "y": {
      "access": "rw",
+     "doc": "The y vector.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -272,6 +290,7 @@
     "y_error": {
      "access": "rw",
      "default": null,
+     "doc": "Error bars in y (symmetric, or the + side if y_minus_error is set); null for none.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -281,6 +300,7 @@
     "y_minus_error": {
      "access": "rw",
      "default": null,
+     "doc": "The - side of asymmetric y error bars; null to use y_error for both.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -322,6 +342,7 @@
    "properties": {
     "data_source": {
      "access": "rw",
+     "doc": "The data source it reads from.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -330,6 +351,7 @@
     },
     "field": {
      "access": "rw",
+     "doc": "The field of the data source it reads.",
      "required": true,
      "type": {
       "kind": "string"
@@ -354,6 +376,7 @@
     "height": {
      "access": "ro",
      "default": null,
+     "doc": "Number of rows.",
      "type": {
       "kind": "int"
      }
@@ -361,6 +384,7 @@
     "max": {
      "access": "ro",
      "default": null,
+     "doc": "Largest value.",
      "type": {
       "kind": "float"
      }
@@ -368,6 +392,7 @@
     "min": {
      "access": "ro",
      "default": null,
+     "doc": "Smallest value.",
      "type": {
       "kind": "float"
      }
@@ -390,6 +415,7 @@
     "skip_average": {
      "access": "rw",
      "default": false,
+     "doc": "With skip, average the skipped elements instead of dropping them.",
      "type": {
       "kind": "bool"
      }
@@ -397,6 +423,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -404,6 +431,7 @@
     "width": {
      "access": "ro",
      "default": null,
+     "doc": "Number of columns.",
      "type": {
       "kind": "int"
      }
@@ -492,6 +520,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -513,6 +542,7 @@
    "properties": {
     "data_source": {
      "access": "rw",
+     "doc": "The data source it reads from.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -522,12 +552,14 @@
     "editable": {
      "access": "ro",
      "default": null,
+     "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
      }
     },
     "field": {
      "access": "rw",
+     "doc": "The field of the data source it reads.",
      "required": true,
      "type": {
       "kind": "string"
@@ -551,6 +583,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -558,6 +591,7 @@
     "value": {
      "access": "rw",
      "default": 0,
+     "doc": "The value. Only editable scalars can be set.",
      "type": {
       "kind": "float"
      }
@@ -635,6 +669,7 @@
     "matrices": {
      "access": "ro",
      "default": null,
+     "doc": "Matrix fields.",
      "type": {
       "items": {
        "kind": "string"
@@ -652,6 +687,7 @@
     "scalars": {
      "access": "ro",
      "default": null,
+     "doc": "Scalar fields.",
      "type": {
       "items": {
        "kind": "string"
@@ -670,6 +706,7 @@
     "strings": {
      "access": "ro",
      "default": null,
+     "doc": "String fields.",
      "type": {
       "items": {
        "kind": "string"
@@ -680,6 +717,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -707,6 +745,7 @@
    "properties": {
     "data_source": {
      "access": "rw",
+     "doc": "The data source it reads from.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -716,12 +755,14 @@
     "editable": {
      "access": "ro",
      "default": null,
+     "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
      }
     },
     "field": {
      "access": "rw",
+     "doc": "The field of the data source it reads.",
      "required": true,
      "type": {
       "kind": "string"
@@ -745,6 +786,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -752,6 +794,7 @@
     "value": {
      "access": "rw",
      "default": "",
+     "doc": "The value. Only editable strings can be set.",
      "type": {
       "kind": "string"
      }
@@ -784,6 +827,7 @@
     },
     "data_source": {
      "access": "rw",
+     "doc": "The data source it reads from.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -792,6 +836,7 @@
     },
     "field": {
      "access": "rw",
+     "doc": "The field of the data source it reads.",
      "required": true,
      "type": {
       "kind": "string"
@@ -808,6 +853,7 @@
     "length": {
      "access": "ro",
      "default": null,
+     "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
      "type": {
       "kind": "int"
      }
@@ -815,6 +861,7 @@
     "max": {
      "access": "ro",
      "default": null,
+     "doc": "Largest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -822,6 +869,7 @@
     "mean": {
      "access": "ro",
      "default": null,
+     "doc": "Mean of the values (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -829,6 +877,7 @@
     "min": {
      "access": "ro",
      "default": null,
+     "doc": "Smallest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -851,6 +900,7 @@
     "samples_per_frame": {
      "access": "ro",
      "default": null,
+     "doc": "Samples per frame of the field; each frame read adds this many samples.",
      "type": {
       "kind": "int"
      }
@@ -882,6 +932,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -914,6 +965,7 @@
    "properties": {
     "equation": {
      "access": "rw",
+     "doc": "The expression, e.g. \"sin(x) * [X2]\". x is the x vector; other vectors and scalars are referred to by handle or name in brackets.",
      "required": true,
      "type": {
       "kind": "string"
@@ -953,12 +1005,14 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
     },
     "x": {
      "access": "rw",
+     "doc": "The vector the equation is evaluated at.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -968,6 +1022,7 @@
     "x_out": {
      "access": "ro",
      "default": null,
+     "doc": "Output: the x values (a copy of x, or x interpolated).",
      "type": {
       "kind": "handle",
       "of": "vector"
@@ -976,6 +1031,7 @@
     "y_out": {
      "access": "ro",
      "default": null,
+     "doc": "Output: the equation's values.",
      "type": {
       "kind": "handle",
       "of": "vector"
@@ -1004,6 +1060,7 @@
     "from": {
      "access": "rw",
      "default": 0,
+     "doc": "First value.",
      "type": {
       "kind": "float"
      }
@@ -1019,6 +1076,7 @@
     "length": {
      "access": "ro",
      "default": null,
+     "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
      "type": {
       "kind": "int"
      }
@@ -1026,6 +1084,7 @@
     "max": {
      "access": "ro",
      "default": null,
+     "doc": "Largest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -1033,6 +1092,7 @@
     "mean": {
      "access": "ro",
      "default": null,
+     "doc": "Mean of the values (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -1040,6 +1100,7 @@
     "min": {
      "access": "ro",
      "default": null,
+     "doc": "Smallest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -1054,6 +1115,7 @@
     "num_samples": {
      "access": "rw",
      "default": 100,
+     "doc": "Number of values, at least 2.",
      "type": {
       "kind": "int"
      }
@@ -1061,6 +1123,7 @@
     "to": {
      "access": "rw",
      "default": 1,
+     "doc": "Last value.",
      "type": {
       "kind": "float"
      }
@@ -1068,6 +1131,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1104,6 +1168,7 @@
     "bins": {
      "access": "ro",
      "default": null,
+     "doc": "Output: the bin centres.",
      "type": {
       "kind": "handle",
       "of": "vector"
@@ -1112,6 +1177,7 @@
     "counts": {
      "access": "ro",
      "default": null,
+     "doc": "Output: the (normalized) counts.",
      "type": {
       "kind": "handle",
       "of": "vector"
@@ -1135,6 +1201,7 @@
     "normalization": {
      "access": "rw",
      "default": "number",
+     "doc": "How counts are scaled: number (the count in each bin), percent, fraction, or peak_one (the largest bin is 1).",
      "type": {
       "kind": "enum",
       "values": [
@@ -1170,12 +1237,14 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
     },
     "vector": {
      "access": "rw",
+     "doc": "The vector to histogram.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -1215,6 +1284,7 @@
     "height": {
      "access": "ro",
      "default": null,
+     "doc": "Number of rows.",
      "type": {
       "kind": "int"
      }
@@ -1222,6 +1292,7 @@
     "max": {
      "access": "ro",
      "default": null,
+     "doc": "Largest value.",
      "type": {
       "kind": "float"
      }
@@ -1229,6 +1300,7 @@
     "min": {
      "access": "ro",
      "default": null,
+     "doc": "Smallest value.",
      "type": {
       "kind": "float"
      }
@@ -1243,6 +1315,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1250,6 +1323,7 @@
     "width": {
      "access": "ro",
      "default": null,
+     "doc": "Number of columns.",
      "type": {
       "kind": "int"
      }
@@ -1289,6 +1363,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1379,6 +1454,7 @@
     "show_legend": {
      "access": "rw",
      "default": false,
+     "doc": "Show a legend of the plot's curves.",
      "type": {
       "kind": "bool"
      }
@@ -1409,6 +1485,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1424,6 +1501,7 @@
     "x_log": {
      "access": "rw",
      "default": false,
+     "doc": "Logarithmic x axis.",
      "type": {
       "kind": "bool"
      }
@@ -1437,6 +1515,7 @@
     },
     "x_zoom_mode": {
      "access": "rw",
+     "doc": "How the x axis follows the data: auto, auto_border (auto with a margin), fixed (x_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).",
      "type": {
       "kind": "enum",
       "values": [
@@ -1459,6 +1538,7 @@
     "y_log": {
      "access": "rw",
      "default": false,
+     "doc": "Logarithmic y axis.",
      "type": {
       "kind": "bool"
      }
@@ -1472,6 +1552,7 @@
     },
     "y_zoom_mode": {
      "access": "rw",
+     "doc": "How the y axis follows the data: auto, auto_border (auto with a margin), fixed (y_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).",
      "type": {
       "kind": "enum",
       "values": [
@@ -1521,6 +1602,7 @@
     "ignore_in_auto_scale": {
      "access": "rw",
      "default": false,
+     "doc": "Leave it out when the plot scales its axes automatically.",
      "type": {
       "kind": "bool"
      }
@@ -1535,6 +1617,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1557,6 +1640,7 @@
     "editable": {
      "access": "ro",
      "default": null,
+     "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
      }
@@ -1579,6 +1663,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1586,6 +1671,7 @@
     "value": {
      "access": "rw",
      "default": 0,
+     "doc": "The value. Only editable scalars can be set.",
      "type": {
       "kind": "float"
      }
@@ -1665,6 +1751,7 @@
     "apodize": {
      "access": "rw",
      "default": true,
+     "doc": "Apply the apodize_function window before the FFT.",
      "type": {
       "kind": "bool"
      }
@@ -1672,6 +1759,7 @@
     "apodize_function": {
      "access": "rw",
      "default": "original",
+     "doc": "The window function, if apodize.",
      "type": {
       "kind": "enum",
       "values": [
@@ -1699,6 +1787,7 @@
     "fft_length_exponent": {
      "access": "rw",
      "default": 12,
+     "doc": "The FFT length is 2 to this power.",
      "type": {
       "kind": "int"
      }
@@ -1706,6 +1795,7 @@
     "frequency": {
      "access": "ro",
      "default": null,
+     "doc": "Output: the frequencies.",
      "type": {
       "kind": "handle",
       "of": "vector"
@@ -1714,6 +1804,7 @@
     "gaussian_sigma": {
      "access": "rw",
      "default": 1,
+     "doc": "Width of the gaussian window, if apodize_function is gaussian.",
      "type": {
       "kind": "float"
      }
@@ -1736,6 +1827,7 @@
     "output": {
      "access": "rw",
      "default": "power_spectral_density",
+     "doc": "What the spectrum output holds: amplitude or power, as a spectral density or a spectrum.",
      "type": {
       "kind": "enum",
       "values": [
@@ -1757,6 +1849,7 @@
     "rate_units": {
      "access": "rw",
      "default": "Hz",
+     "doc": "Units of sample_rate and of the frequency output, e.g. \"Hz\".",
      "type": {
       "kind": "string"
      }
@@ -1764,6 +1857,7 @@
     "remove_mean": {
      "access": "rw",
      "default": true,
+     "doc": "Subtract the mean before the FFT.",
      "type": {
       "kind": "bool"
      }
@@ -1771,6 +1865,7 @@
     "sample_rate": {
      "access": "rw",
      "default": 100,
+     "doc": "Samples per unit of rate_units (e.g. samples per second, for Hz).",
      "type": {
       "kind": "float"
      }
@@ -1778,6 +1873,7 @@
     "spectrum": {
      "access": "ro",
      "default": null,
+     "doc": "Output: the spectrum.",
      "type": {
       "kind": "handle",
       "of": "vector"
@@ -1786,12 +1882,14 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
     },
     "vector": {
      "access": "rw",
+     "doc": "The vector to take the spectrum of.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -1801,6 +1899,7 @@
     "vector_units": {
      "access": "rw",
      "default": "V",
+     "doc": "Units of the vector, e.g. \"V\"; used in the spectrum's units.",
      "type": {
       "kind": "string"
      }
@@ -1836,6 +1935,7 @@
     "editable": {
      "access": "ro",
      "default": null,
+     "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
      }
@@ -1858,6 +1958,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1865,6 +1966,7 @@
     "value": {
      "access": "rw",
      "default": "",
+     "doc": "The value. Only editable strings can be set.",
      "type": {
       "kind": "string"
      }
@@ -1896,6 +1998,7 @@
     "length": {
      "access": "ro",
      "default": null,
+     "doc": "Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.",
      "type": {
       "kind": "int"
      }
@@ -1903,6 +2006,7 @@
     "max": {
      "access": "ro",
      "default": null,
+     "doc": "Largest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -1910,6 +2014,7 @@
     "mean": {
      "access": "ro",
      "default": null,
+     "doc": "Mean of the values (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -1917,6 +2022,7 @@
     "min": {
      "access": "ro",
      "default": null,
+     "doc": "Smallest value (NaN samples are ignored).",
      "type": {
       "kind": "float"
      }
@@ -1931,6 +2037,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -1955,6 +2062,7 @@
    "properties": {
     "data_source": {
      "access": "rw",
+     "doc": "The data source it reads from.",
      "required": true,
      "type": {
       "kind": "handle",
@@ -1964,12 +2072,14 @@
     "editable": {
      "access": "ro",
      "default": null,
+     "doc": "Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.",
      "type": {
       "kind": "bool"
      }
     },
     "field": {
      "access": "rw",
+     "doc": "The field of the data source it reads.",
      "required": true,
      "type": {
       "kind": "string"
@@ -2001,6 +2111,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }
@@ -2008,6 +2119,7 @@
     "value": {
      "access": "rw",
      "default": 0,
+     "doc": "The value. Only editable scalars can be set.",
      "type": {
       "kind": "float"
      }
@@ -2071,6 +2183,7 @@
     "type": {
      "access": "ro",
      "default": null,
+     "doc": "The object's type, e.g. \"data_vector\".",
      "type": {
       "kind": "string"
      }

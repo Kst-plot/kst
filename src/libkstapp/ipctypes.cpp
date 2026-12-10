@@ -139,6 +139,101 @@ int tabOf(ViewItem *item) {
 /* object, data_source                                                     */
 /***************************************************************************/
 
+// Documentation for properties declared without it, by "type.property" (the
+// type that declares the property) or "*.property" (wherever it is declared
+// without a doc of its own).  It is what describe reports, so it becomes the
+// clients' reference documentation (pykst's docstrings).
+const QHash<QString, QString> &propertyDocs() {
+  static const QHash<QString, QString> docs{
+    {QStringLiteral("object.type"), QStringLiteral("The object's type, e.g. \"data_vector\".")},
+    {QStringLiteral("*.data_source"), QStringLiteral("The data source it reads from.")},
+    {QStringLiteral("*.field"), QStringLiteral("The field of the data source it reads.")},
+    {QStringLiteral("*.editable"), QStringLiteral("Whether value can be set: true for scalars and strings created by a client, false for those kst computes or reads.")},
+    {QStringLiteral("data_source.matrices"), QStringLiteral("Matrix fields.")},
+    {QStringLiteral("data_source.scalars"), QStringLiteral("Scalar fields.")},
+    {QStringLiteral("data_source.strings"), QStringLiteral("String fields.")},
+
+    {QStringLiteral("vector.length"), QStringLiteral("Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read or computed it; wait_for_data waits for that.")},
+    {QStringLiteral("vector.max"), QStringLiteral("Largest value (NaN samples are ignored).")},
+    {QStringLiteral("vector.min"), QStringLiteral("Smallest value (NaN samples are ignored).")},
+    {QStringLiteral("vector.mean"), QStringLiteral("Mean of the values (NaN samples are ignored).")},
+    {QStringLiteral("data_vector.samples_per_frame"), QStringLiteral("Samples per frame of the field; each frame read adds this many samples.")},
+    {QStringLiteral("generated_vector.from"), QStringLiteral("First value.")},
+    {QStringLiteral("generated_vector.to"), QStringLiteral("Last value.")},
+    {QStringLiteral("generated_vector.num_samples"), QStringLiteral("Number of values, at least 2.")},
+
+    {QStringLiteral("scalar.value"), QStringLiteral("The value. Only editable scalars can be set.")},
+    {QStringLiteral("string.value"), QStringLiteral("The value. Only editable strings can be set.")},
+
+    {QStringLiteral("matrix.width"), QStringLiteral("Number of columns.")},
+    {QStringLiteral("matrix.height"), QStringLiteral("Number of rows.")},
+    {QStringLiteral("matrix.max"), QStringLiteral("Largest value.")},
+    {QStringLiteral("matrix.min"), QStringLiteral("Smallest value.")},
+    {QStringLiteral("data_matrix.skip_average"), QStringLiteral("With skip, average the skipped elements instead of dropping them.")},
+
+    {QStringLiteral("equation.equation"), QStringLiteral("The expression, e.g. \"sin(x) * [X2]\". x is the x vector; other vectors and scalars are referred to by handle or name in brackets.")},
+    {QStringLiteral("equation.x"), QStringLiteral("The vector the equation is evaluated at.")},
+    {QStringLiteral("equation.x_out"), QStringLiteral("Output: the x values (a copy of x, or x interpolated).")},
+    {QStringLiteral("equation.y_out"), QStringLiteral("Output: the equation's values.")},
+
+    {QStringLiteral("histogram.vector"), QStringLiteral("The vector to histogram.")},
+    {QStringLiteral("histogram.normalization"), QStringLiteral("How counts are scaled: number (the count in each bin), percent, fraction, or peak_one (the largest bin is 1).")},
+    {QStringLiteral("histogram.bins"), QStringLiteral("Output: the bin centres.")},
+    {QStringLiteral("histogram.counts"), QStringLiteral("Output: the (normalized) counts.")},
+
+    {QStringLiteral("spectrum.vector"), QStringLiteral("The vector to take the spectrum of.")},
+    {QStringLiteral("spectrum.sample_rate"), QStringLiteral("Samples per unit of rate_units (e.g. samples per second, for Hz).")},
+    {QStringLiteral("spectrum.rate_units"), QStringLiteral("Units of sample_rate and of the frequency output, e.g. \"Hz\".")},
+    {QStringLiteral("spectrum.vector_units"), QStringLiteral("Units of the vector, e.g. \"V\"; used in the spectrum's units.")},
+    {QStringLiteral("spectrum.remove_mean"), QStringLiteral("Subtract the mean before the FFT.")},
+    {QStringLiteral("spectrum.apodize"), QStringLiteral("Apply the apodize_function window before the FFT.")},
+    {QStringLiteral("spectrum.apodize_function"), QStringLiteral("The window function, if apodize.")},
+    {QStringLiteral("spectrum.gaussian_sigma"), QStringLiteral("Width of the gaussian window, if apodize_function is gaussian.")},
+    {QStringLiteral("spectrum.fft_length_exponent"), QStringLiteral("The FFT length is 2 to this power.")},
+    {QStringLiteral("spectrum.output"), QStringLiteral("What the spectrum output holds: amplitude or power, as a spectral density or a spectrum.")},
+    {QStringLiteral("spectrum.frequency"), QStringLiteral("Output: the frequencies.")},
+    {QStringLiteral("spectrum.spectrum"), QStringLiteral("Output: the spectrum.")},
+
+    {QStringLiteral("relation.ignore_in_auto_scale"), QStringLiteral("Leave it out when the plot scales its axes automatically.")},
+    {QStringLiteral("curve.x"), QStringLiteral("The x vector.")},
+    {QStringLiteral("curve.y"), QStringLiteral("The y vector.")},
+    {QStringLiteral("curve.x_error"), QStringLiteral("Error bars in x (symmetric, or the + side if x_minus_error is set); null for none.")},
+    {QStringLiteral("curve.y_error"), QStringLiteral("Error bars in y (symmetric, or the + side if y_minus_error is set); null for none.")},
+    {QStringLiteral("curve.x_minus_error"), QStringLiteral("The - side of asymmetric x error bars; null to use x_error for both.")},
+    {QStringLiteral("curve.y_minus_error"), QStringLiteral("The - side of asymmetric y error bars; null to use y_error for both.")},
+    {QStringLiteral("curve.color"), QStringLiteral("Colour of lines and points: a name (\"red\") or \"#rrggbb\". Default: the next colour of kst's sequence.")},
+    {QStringLiteral("curve.line_width"), QStringLiteral("Line width, in points.")},
+    {QStringLiteral("curve.line_style"), QStringLiteral("Line style.")},
+    {QStringLiteral("curve.has_lines"), QStringLiteral("Draw lines between samples.")},
+    {QStringLiteral("curve.has_points"), QStringLiteral("Draw a symbol at each sample.")},
+    {QStringLiteral("curve.point_type"), QStringLiteral("The point symbol: 0 to 13, in the order of the curve dialog's list.")},
+    {QStringLiteral("curve.point_size"), QStringLiteral("Point size, relative to the plot (the curve dialog's units).")},
+    {QStringLiteral("curve.point_density"), QStringLiteral("With lines and points: 0 draws a point at every sample; 1 to 4 draw progressively fewer.")},
+    {QStringLiteral("curve.has_bars"), QStringLiteral("Draw a bar from 0 to each sample (a bar chart).")},
+    {QStringLiteral("curve.bar_fill_color"), QStringLiteral("Fill colour of the bars.")},
+    {QStringLiteral("curve.has_head"), QStringLiteral("Mark the last sample.")},
+    {QStringLiteral("curve.head_color"), QStringLiteral("Colour of the head mark.")},
+
+    {QStringLiteral("plot.title"), QStringLiteral("The plot's title; \"\" = automatic.")},
+    {QStringLiteral("plot.show_legend"), QStringLiteral("Show a legend of the plot's curves.")},
+    {QStringLiteral("plot.x_log"), QStringLiteral("Logarithmic x axis.")},
+    {QStringLiteral("plot.y_log"), QStringLiteral("Logarithmic y axis.")},
+    {QStringLiteral("plot.x_zoom_mode"), QStringLiteral("How the x axis follows the data: auto, auto_border (auto with a margin), fixed (x_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).")},
+    {QStringLiteral("plot.y_zoom_mode"), QStringLiteral("How the y axis follows the data: auto, auto_border (auto with a margin), fixed (y_range), spike_insensitive, or mean_centered (fixed width, centred on the mean).")},
+  };
+  return docs;
+}
+
+TypeInfo documented(TypeInfo type) {
+  for (PropInfo &p : type.props) {
+    if (p.doc.isEmpty()) {
+      p.doc = propertyDocs().value(type.name + QLatin1Char('.') + p.name,
+                                   propertyDocs().value(QStringLiteral("*.") + p.name));
+    }
+  }
+  return type;
+}
+
 void addObject(Registry &r) {
   TypeInfo type;
   type.name = QStringLiteral("object");
@@ -164,7 +259,7 @@ void addObject(Registry &r) {
                    QJsonValue(QJsonValue::Undefined),
                    QStringLiteral("Descriptive name. Setting it turns automatic naming off; "
                                   "setting \"\" turns it back on."));
-  r.add(type);
+  r.add(documented(type));
 }
 
 qint64 sourceFrameCount(DataSourcePtr ds) {
@@ -253,7 +348,7 @@ void addDataSource(Registry &r) {
     target.object = ds;
     return target;
   };
-  r.add(type);
+  r.add(documented(type));
 }
 
 // Checks that a data primitive's field exists in its source.
@@ -287,7 +382,7 @@ void addVectors(Registry &r) {
                      [](const Target &target) { return encodeFloat(as<Vector>(target)->max()); });
   vector.props << ro(QStringLiteral("mean"), t(K::Float),
                      [](const Target &target) { return encodeFloat(as<Vector>(target)->mean()); });
-  r.add(vector);
+  r.add(documented(vector));
 
   // data_vector ------------------------------------------------------------
   struct Frames {
@@ -405,7 +500,7 @@ void addVectors(Registry &r) {
            paramData(QStringLiteral("count_from_end")));
     }
   };
-  r.add(dv);
+  r.add(documented(dv));
 
   // generated_vector -------------------------------------------------------
   TypeInfo gv;
@@ -457,7 +552,7 @@ void addVectors(Registry &r) {
     target.object = g;
     return target;
   };
-  r.add(gv);
+  r.add(documented(gv));
 }
 
 /***************************************************************************/
@@ -492,7 +587,7 @@ void addScalarsAndStrings(Registry &r) {
     target.object = s;
     return target;
   };
-  r.add(scalar);
+  r.add(documented(scalar));
 
   TypeInfo ds;
   ds.name = QStringLiteral("data_scalar");
@@ -527,7 +622,7 @@ void addScalarsAndStrings(Registry &r) {
     DataSourcePtr src = s->dataSource();
     checkField(src, s->field(), src && src->scalar().isValid(s->field()));
   };
-  r.add(ds);
+  r.add(documented(ds));
 
   TypeInfo vs;
   vs.name = QStringLiteral("vector_scalar");
@@ -569,7 +664,7 @@ void addScalarsAndStrings(Registry &r) {
     DataSourcePtr src = s->dataSource();
     checkField(src, s->field(), src && src->vector().isValid(s->field()));
   };
-  r.add(vs);
+  r.add(documented(vs));
 
   TypeInfo string;
   string.name = QStringLiteral("string");
@@ -597,7 +692,7 @@ void addScalarsAndStrings(Registry &r) {
     target.object = s;
     return target;
   };
-  r.add(string);
+  r.add(documented(string));
 
   TypeInfo dstr;
   dstr.name = QStringLiteral("data_string");
@@ -632,7 +727,7 @@ void addScalarsAndStrings(Registry &r) {
     DataSourcePtr src = s->dataSource();
     checkField(src, s->field(), src && src->string().isValid(s->field()));
   };
-  r.add(dstr);
+  r.add(documented(dstr));
 }
 
 /***************************************************************************/
@@ -655,7 +750,7 @@ void addMatrices(Registry &r) {
                      [](const Target &target) { return encodeFloat(as<Matrix>(target)->minValue()); });
   matrix.props << ro(QStringLiteral("max"), t(K::Float),
                      [](const Target &target) { return encodeFloat(as<Matrix>(target)->maxValue()); });
-  r.add(matrix);
+  r.add(documented(matrix));
 
   struct Params {
     DataSourcePtr ds;
@@ -746,7 +841,7 @@ void addMatrices(Registry &r) {
     DataSourcePtr src = m->dataSource();
     checkField(src, m->field(), src && src->matrix().isValid(m->field()));
   };
-  r.add(dm);
+  r.add(documented(dm));
 }
 
 /***************************************************************************/
@@ -782,7 +877,7 @@ void addDataObjects(Registry &r) {
     }
     return o;
   }, QStringLiteral("Output name -> handle."));
-  r.add(dobj);
+  r.add(documented(dobj));
 
   // equation ---------------------------------------------------------------
   TypeInfo eq;
@@ -822,7 +917,7 @@ void addDataObjects(Registry &r) {
       fail(ErrorCode::OperationFailed, QStringLiteral("equation does not parse: %1").arg(e->equation()), d);
     }
   };
-  r.add(eq);
+  r.add(documented(eq));
 
   // histogram --------------------------------------------------------------
   const QStringList norms{QStringLiteral("number"), QStringLiteral("percent"),
@@ -874,7 +969,7 @@ void addDataObjects(Registry &r) {
     target.object = h;
     return target;
   };
-  r.add(hist);
+  r.add(documented(hist));
 
   // spectrum ---------------------------------------------------------------
   const QStringList windows{QStringLiteral("original"), QStringLiteral("bartlett"), QStringLiteral("blackman"),
@@ -955,7 +1050,7 @@ void addDataObjects(Registry &r) {
     target.object = p;
     return target;
   };
-  r.add(psd);
+  r.add(documented(psd));
 }
 
 /***************************************************************************/
@@ -1000,7 +1095,7 @@ void addRelations(Registry &r) {
     [](const Target &target) { return as<Relation>(target)->ignoreAutoScale(); },
     [](Context &, const Target &target, const Value &v) { as<Relation>(target)->setIgnoreAutoScale(v.b); },
     false);
-  r.add(rel);
+  r.add(documented(rel));
 
   const QStringList styles{QStringLiteral("solid"), QStringLiteral("dash"), QStringLiteral("dot"),
                            QStringLiteral("dash_dot"), QStringLiteral("dash_dot_dot")};
@@ -1080,7 +1175,7 @@ void addRelations(Registry &r) {
     target.object = c;
     return target;
   };
-  r.add(curve);
+  r.add(documented(curve));
 }
 
 /***************************************************************************/
@@ -1121,7 +1216,7 @@ void addViewItems(Registry &r) {
       const QPointF c = target.item->relativeCenter();
       placeItem(target.item, c.x(), c.y(), v.x, v.y);
     }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Width and height, as fractions of the tab."));
-  r.add(vi);
+  r.add(documented(vi));
 
   const QStringList zoomModes{QStringLiteral("auto"), QStringLiteral("auto_border"), QStringLiteral("fixed"),
                               QStringLiteral("spike_insensitive"), QStringLiteral("mean_centered")};
@@ -1308,7 +1403,7 @@ void addViewItems(Registry &r) {
     target.item = p;
     return target;
   };
-  r.add(plot);
+  r.add(documented(plot));
 }
 
 }  // namespace
