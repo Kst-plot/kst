@@ -3,9 +3,11 @@
 
 <para>
 Programs can control a running &kst;: open data files, create vectors,
-equations, histograms, spectra, curves and plots, and save the session.
-A script can set up a session that you then work with in the &kst; window,
-or run &kst; without a window to build and save sessions in batch jobs.
+equations, histograms, spectra, curves, images and plots, send it arrays of
+numbers and read them back, export plots to graphics files, and save the
+session. A script can set up a session that you then work with in the &kst;
+window, or run &kst; without a window to build sessions and export plots in
+batch jobs.
 </para>
 
 <para>
@@ -28,6 +30,12 @@ directory of &kst;'s sources:
 <para>
 Other languages can use the protocol directly; it is described in
 <filename>devel-docs/ipc_protocol.md</filename>.
+</para>
+
+<para>
+Scripting needs &kst; 3.3 or later. Older versions of &kst; have no
+scripting interface: scripts cannot find their windows, and the client
+libraries refuse to start them, saying which version they found.
 </para>
 
 <sect1 id="scripting-example">
@@ -53,6 +61,53 @@ p.add(object=k.curve(x=x, y=y, color="red"))
 Everything a script creates appears in the data manager and can be edited
 in &kst; as usual. While a dialog that greys out the main window is open
 (for example the data wizard), changes from scripts wait until it closes.
+</para>
+
+<para>
+Scripts can also show data computed in the script. This one shows a
+<application>NumPy</application> array as an image and then keeps replacing
+it; zoom and pan in &kst; while it runs, and the view stays where you put it:
+</para>
+
+<programlisting>
+import numpy as np
+import pykst as kst
+
+k = kst.connect(start=True)
+m = k.editable_matrix(values=np.random.rand(480, 640))
+p = k.plot()
+p.add(object=k.image(matrix=m, palette="grayscale"))
+for i in range(100):
+    m.values = np.random.rand(480, 640)
+</programlisting>
+
+<para>
+Vectors and matrices created this way are <emphasis>editable</emphasis>
+vectors and matrices; you can save them in a session like any other.
+</para>
+</sect1>
+
+<sect1 id="scripting-export">
+<title>Exporting plots from scripts</title>
+
+<para>
+Scripts can export tabs, or a single plot, to PNG, JPEG, SVG, PDF and the
+other formats of <menuchoice><guimenu>File</guimenu><guimenuitem>Export</guimenuitem></menuchoice>,
+with or without a window, and either write a file or receive its contents.
+This builds a report without a display, for example from a
+<application>cron</application> job:
+</para>
+
+<programlisting>
+with kst.start(headless=True, keep=False) as k:
+    k.open("daily_report.kst")
+    k.wait_for_data()
+    k.export("report.pdf", tabs="all", size=(800, 600))
+</programlisting>
+
+<para>
+A PDF of several tabs has one page per tab; other formats write one file
+per tab, named after the tab.
 </para>
 </sect1>
 

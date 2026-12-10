@@ -2,7 +2,7 @@
 
 Status: phase 1 **reviewed 2026-12-05** (protocol version `0.1`); phase 2
 additions (binary attachments, array values, editable vectors and matrices,
-images, export; protocol version `0.2`) **draft 2026-12-10, under review**.
+images, export; protocol version `0.2`) **reviewed 2026-12-10**.
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -730,14 +730,16 @@ they behave the same:
 ### 7.1 kst too old to script *(since 0.2)*
 
 kst 3.2.1 and earlier have no scripting interface of this kind (the first
-kst with it is 3.3.0). Clients decide compatibility **only from `hello`**
+release with it is 3.3.0; development builds towards it are 3.2.90 and up,
+so clients treat any version >= 3.2.90 as able to script). Clients decide compatibility **only from `hello`**
 whenever kst answers it (`version_mismatch` names both sides). When kst
 never answers, the client finds out why:
 
-- `start()`: if no socket accepts a connection before the deadline, or the
-  kst process exits first, the client runs `<kst> --version` (supported by
+- `start()`: if no socket has appeared after about 2 s, or none accepts a
+  connection before the deadline, or the kst process exits first, the
+  client runs `<kst> --version` (supported by
   every kst for 10+ years, prints e.g. `Kst 3.2.1`). If that names a version
-  older than 3.3.0 the error is `KstTooOld` (a kind of `StartupFailed`):
+  older than 3.2.90 the error is `KstTooOld` (a kind of `StartupFailed`):
   "kst 3.2.1 at /usr/bin/kst has no scripting interface; pykst needs kst
   3.3.0 or newer". Otherwise it is `StartupFailed` with kst's stderr, as in
   phase 1. `--version` gets a 10 s limit of its own.
@@ -866,7 +868,8 @@ In the JSON, wherever a value of kind `array` is expected:
   `nbytes` must equal the element size times the product of `shape`.
 - A blob is referred to **exactly once** per frame. In a batch, blob indices
   count across the whole frame, so each request of the batch refers to its
-  own blobs.
+  own blobs. `hello`, `ping` and `cancel` take no arrays, so a frame with
+  one of them carries no blobs.
 
 Requests that break these rules (unknown dtype, wrong `nbytes`, a reference
 to a missing blob, a blob referred to twice or never, a shape with the wrong
