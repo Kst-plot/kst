@@ -72,6 +72,8 @@ def hint(desc: dict) -> str:
         base = f'"{class_name(desc.get("of", "object"))}"'
     elif kind == "list":
         base = f"List[{hint(desc.get('items', {}))}]"
+    elif kind == "array":
+        base = "ArrayLike"
     if base is None:
         base = "Any"
     return f"Optional[{base}]" if desc.get("nullable") else base
@@ -83,6 +85,8 @@ def get_hint(desc: dict, name: str) -> str:
         return "str"
     if desc.get("kind") == "object" and name == "outputs":
         return 'Dict[str, "KstObject"]'
+    if desc.get("kind") == "array":
+        return "np.ndarray"
     return hint(desc)
 
 
@@ -166,6 +170,8 @@ def generate(schema: dict) -> str:
     w("from __future__ import annotations\n\n")
     w("import os\n")
     w("from typing import Any, Dict, List, Literal, Optional, Tuple, Union\n\n")
+    w("import numpy as np\n")
+    w("from numpy.typing import ArrayLike\n\n")
     w("from . import client as _client\n")
     w("from .client import UNSET, KstObject\n\n")
     w(f"PROTOCOL_VERSION = {json.dumps(schema.get('protocol_version', ''))}\n\n")

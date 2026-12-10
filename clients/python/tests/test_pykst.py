@@ -50,7 +50,7 @@ class TestPykst(unittest.TestCase):
     # ---- connection
 
     def test_hello(self):
-        self.assertEqual(self.k.protocol_version, "0.1")
+        self.assertEqual(self.k.protocol_version, "0.2")
         self.assertTrue(self.k.kst_version)
         info = self.k.session_info()
         self.assertTrue(info["private"])
@@ -244,7 +244,7 @@ class TestPykst(unittest.TestCase):
 
     def test_describe(self):
         d = self.k.describe()
-        self.assertEqual(d["protocol_version"], "0.1")
+        self.assertEqual(d["protocol_version"], "0.2")
         for name in pykst.Client._classes:
             self.assertIn(name, d["types"])
 

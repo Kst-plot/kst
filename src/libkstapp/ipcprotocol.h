@@ -17,7 +17,9 @@
 #include <QColor>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QList>
 #include <QString>
+#include <QVector>
 #include <QStringList>
 
 #include "kstapp_export.h"
@@ -29,11 +31,13 @@
 namespace Kst {
 namespace Ipc {
 
-KSTAPP_EXPORT extern const char ProtocolVersion[];   // "0.1"
+KSTAPP_EXPORT extern const char ProtocolVersion[];   // "0.2"
 
 // Framing limits (section 2).
 constexpr qint64 MaxJsonLength = 64ll * 1024 * 1024;
 constexpr qint64 MaxFrameLength = 1024ll * 1024 * 1024;
+// Blobs in one frame (section 9.1).
+constexpr int MaxBlobs = 65536;
 // Output buffered for one connection before kst drops it (section 6.5).
 constexpr qint64 MaxOutputBuffer = 256ll * 1024 * 1024;
 
@@ -74,7 +78,12 @@ KSTAPP_EXPORT QJsonObject errorResponse(const QJsonValue &id, const Error &error
 KSTAPP_EXPORT QJsonObject eventMessage(const QString &method, const QJsonObject &params);
 
 // Frames (section 2): length:u32le json_length:u32le json blobs.
-KSTAPP_EXPORT QByteArray encodeFrame(const QByteArray &json);
+// Blobs (section 9.1): nbytes:u64le bytes, zero-padded to a multiple of 8.
+KSTAPP_EXPORT QByteArray encodeFrame(const QByteArray &json, const QList<QByteArray> &blobs = {});
+// The size of the blob area for these blobs.
+KSTAPP_EXPORT qint64 blobAreaSize(const QList<QByteArray> &blobs);
+// Splits a blob area into blobs; false (and error) if it does not parse.
+KSTAPP_EXPORT bool decodeBlobs(const QByteArray &area, QList<QByteArray> *blobs, QString *error);
 
 class KSTAPP_EXPORT FrameReader {
   public:
@@ -84,7 +93,7 @@ class KSTAPP_EXPORT FrameReader {
     void append(const QByteArray &bytes) { _buffer.append(bytes); }
     // Takes the next complete frame off the buffer.  After Bad, the
     // connection must be closed; error says why.
-    Status next(QByteArray *json, QString *error);
+    Status next(QByteArray *json, QList<QByteArray> *blobs, QString *error);
     qint64 buffered() const { return _buffer.size(); }
   private:
     QByteArray _buffer;
@@ -97,6 +106,15 @@ KSTAPP_EXPORT QJsonValue encodeFloat(double value);
 KSTAPP_EXPORT bool decodeFloat(const QJsonValue &value, double *out);
 KSTAPP_EXPORT QString encodeColor(const QColor &color);
 KSTAPP_EXPORT bool decodeColor(const QJsonValue &value, QColor *out);
+
+// Array dtypes (section 9.2): the element size of a dtype code, or 0 if it
+// is not one.
+KSTAPP_EXPORT int dtypeSize(const QString &dtype);
+// Converts little-endian elements of a known dtype to doubles.  bytes must
+// hold a whole number of elements.
+KSTAPP_EXPORT QVector<double> decodeArray(const QByteArray &bytes, const QString &dtype);
+// Doubles as little-endian f8.
+KSTAPP_EXPORT QByteArray encodeDoubles(const double *values, qint64 n);
 
 // Protocol versions: picks the version to speak from the client's list.
 // Returns an empty string if none is compatible.

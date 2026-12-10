@@ -21,6 +21,8 @@
 #include <qbytearray.h>
 
 #include <QDataStream>
+
+#include <cstring>
 #include <QXmlStreamWriter>
 
 
@@ -69,6 +71,19 @@ QString EditableMatrix::descriptionTip() const {
     return tr("%1:\n"
       "  %2 x %3").arg(Name()).arg(xNumSteps()).arg(yNumSteps());
 }
+
+void EditableMatrix::setValues(const double *z, int nx, int ny) {
+  if (nx < 1 || ny < 1) {
+    return;
+  }
+  change(nx, ny, minX(), minY(), xStepSize(), yStepSize());
+  if (_zSize < nx * ny) {
+    return;   // out of memory; already logged
+  }
+  memcpy(_z, z, size_t(nx) * size_t(ny) * sizeof(double));
+  internalUpdate();
+}
+
 
 QString EditableMatrix::_automaticDescriptiveName() const {
   return tr("Editable Matrix");

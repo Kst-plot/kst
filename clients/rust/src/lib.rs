@@ -35,7 +35,7 @@ pub use error::{CloseReason, Error, ErrorKind, KstError, Result};
 pub use session::{runtime_directory, sessions, SessionInfo, StartOptions};
 
 /// Protocol versions this client speaks, best first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["0.1"];
+pub const PROTOCOL_VERSIONS: &[&str] = &["0.2"];
 
 const FIRST_PING_AFTER: Duration = Duration::from_secs(2);
 const PING_INTERVAL: Duration = Duration::from_secs(3);

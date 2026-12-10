@@ -10,8 +10,7 @@
  *                                                                         *
  ***************************************************************************/
 
-// The IPC object types of protocol 0.1 (devel-docs/ipc_protocol.md,
-// section 8).  Setters do what the matching edit dialog does on Apply; they
+// The IPC object types (devel-docs/ipc_protocol.md, section 8).  Setters do what the matching edit dialog does on Apply; they
 // run under the object's write lock (see applyProps in ipcregistry.cpp).
 
 #include "ipcregistry.h"
@@ -27,6 +26,8 @@
 #include "datasourcepluginmanager.h"
 #include "datastring.h"
 #include "datavector.h"
+#include "editablematrix.h"
+#include "editablevector.h"
 #include "equation.h"
 #include "generatedvector.h"
 #include "histogram.h"
@@ -34,6 +35,7 @@
 #include "mainwindow.h"
 #include "matrix.h"
 #include "objectstore.h"
+#include "palette.h"
 #include "plotaxis.h"
 #include "plotitem.h"
 #include "plotrenderitem.h"
@@ -48,6 +50,9 @@
 #include "vscalar.h"
 
 #include <QFileInfo>
+#include <QRegularExpression>
+
+#include <climits>
 #include <QTransform>
 
 namespace Kst {
@@ -108,6 +113,14 @@ PropInfo createOnly(const QString &name, const TypeDesc &type, Getter get, bool 
   p.required = req;
   p.def = def;
   p.doc = doc;
+  return p;
+}
+
+// A bulk property (section 5.4): returned by object.get only when named.
+PropInfo bulk(PropInfo p, BulkGetter get) {
+  p.bulk = true;
+  p.getBulk = std::move(get);
+  p.get = Getter();
   return p;
 }
 
@@ -366,6 +379,33 @@ void checkField(DataSourcePtr ds, const QString &field, bool exists) {
 /* vectors                                                                 */
 /***************************************************************************/
 
+QJsonValue vectorValues(Context &ctx, const Target &target) {
+  VectorPtr v = as<Vector>(target);
+  v->readLock();
+  const int n = v->length();
+  const QByteArray bytes = encodeDoubles(v->value(), n);
+  v->unlock();
+  return Objects::attach(ctx, bytes, QStringLiteral("f8"), {qint64(n)});
+}
+
+// A matrix's values as [height, width], row 0 at y_min (section 8.1).  kst
+// stores them x-major: z[x * ny + y].
+QJsonValue matrixValues(Context &ctx, const Target &target) {
+  MatrixPtr m = as<Matrix>(target);
+  m->readLock();
+  const qint64 nx = qMax(0, m->xNumSteps()), ny = qMax(0, m->yNumSteps());
+  const qint64 nz = m->sampleCount();
+  QVector<double> out(nx * ny);
+  for (qint64 j = 0; j < ny; ++j) {
+    for (qint64 i = 0; i < nx; ++i) {
+      const qint64 k = i * ny + j;
+      out[j * nx + i] = k < nz ? m->Z(int(k)) : std::numeric_limits<double>::quiet_NaN();
+    }
+  }
+  m->unlock();
+  return Objects::attach(ctx, encodeDoubles(out.constData(), out.size()), QStringLiteral("f8"), {ny, nx});
+}
+
 void addVectors(Registry &r) {
   TypeInfo vector;
   vector.name = QStringLiteral("vector");
@@ -382,7 +422,41 @@ void addVectors(Registry &r) {
                      [](const Target &target) { return encodeFloat(as<Vector>(target)->max()); });
   vector.props << ro(QStringLiteral("mean"), t(K::Float),
                      [](const Target &target) { return encodeFloat(as<Vector>(target)->mean()); });
+  vector.props << bulk(ro(QStringLiteral("values"), TypeDesc::array(1), Getter(),
+                          QStringLiteral("All the values, as plotted (after skip or averaging), as float64. "
+                                         "NaN marks a missing sample.")),
+                       vectorValues);
   r.add(documented(vector));
+
+  // editable_vector --------------------------------------------------------
+  TypeInfo ev;
+  ev.name = QStringLiteral("editable_vector");
+  ev.inherits = QStringLiteral("vector");
+  ev.prefix = QStringLiteral("V");
+  ev.doc = QStringLiteral("A vector whose values the client sets. Setting values replaces them, length "
+                          "included; curves using the vector follow.");
+  ev.matches = [](const Target &target) { return bool(as<EditableVector>(target)); };
+  ev.props << required(bulk(rw(QStringLiteral("values"), TypeDesc::array(1), Getter(),
+    [](Context &, const Target &target, const Value &v) {
+      if (v.array.isEmpty()) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'values' must have at least one element"),
+             paramData(QStringLiteral("values")));
+      }
+      if (v.array.size() > INT_MAX) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'values' is too long for a kst vector"),
+             paramData(QStringLiteral("values")));
+      }
+      as<EditableVector>(target)->setValues(v.array.constData(), int(v.array.size()));
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("The values (1-D). Any dtype is converted to float64; the length may change.")),
+    vectorValues));
+  ev.create = [](Context &ctx, const QHash<QString, Value> &) {
+    EditableVectorPtr v = ctx.store->createObject<EditableVector>();
+    Target target;
+    target.object = v;
+    return target;
+  };
+  r.add(documented(ev));
 
   // data_vector ------------------------------------------------------------
   struct Frames {
@@ -750,7 +824,81 @@ void addMatrices(Registry &r) {
                      [](const Target &target) { return encodeFloat(as<Matrix>(target)->minValue()); });
   matrix.props << ro(QStringLiteral("max"), t(K::Float),
                      [](const Target &target) { return encodeFloat(as<Matrix>(target)->maxValue()); });
+  matrix.props << ro(QStringLiteral("x_min"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Matrix>(target)->minX()); });
+  matrix.props << ro(QStringLiteral("y_min"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Matrix>(target)->minY()); });
+  matrix.props << ro(QStringLiteral("x_step"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Matrix>(target)->xStepSize()); });
+  matrix.props << ro(QStringLiteral("y_step"), t(K::Float),
+                     [](const Target &target) { return encodeFloat(as<Matrix>(target)->yStepSize()); });
+  matrix.props << bulk(ro(QStringLiteral("values"), TypeDesc::array(2), Getter(),
+                          QStringLiteral("All the values as float64, shape [height, width]: values[j][i] is at "
+                                         "x index i, y index j; row 0 is at y_min (the bottom).")),
+                       matrixValues);
   r.add(documented(matrix));
+
+  // editable_matrix --------------------------------------------------------
+  TypeInfo em;
+  em.name = QStringLiteral("editable_matrix");
+  em.inherits = QStringLiteral("matrix");
+  em.prefix = QStringLiteral("M");
+  em.doc = QStringLiteral("A matrix whose values the client sets. Setting values replaces them, size "
+                          "included; images using the matrix follow.");
+  em.matches = [](const Target &target) { return bool(as<EditableMatrix>(target)); };
+  em.props << required(bulk(rw(QStringLiteral("values"), TypeDesc::array(2), Getter(),
+    [](Context &, const Target &target, const Value &v) {
+      const qint64 ny = v.shape.value(0), nx = v.shape.value(1);
+      if (nx < 1 || ny < 1) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'values' must have at least one row and one column"),
+             paramData(QStringLiteral("values")));
+      }
+      if (nx * ny > INT_MAX) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'values' is too large for a kst matrix"),
+             paramData(QStringLiteral("values")));
+      }
+      QVector<double> z(nx * ny);
+      for (qint64 j = 0; j < ny; ++j) {
+        for (qint64 i = 0; i < nx; ++i) {
+          z[i * ny + j] = v.array.at(j * nx + i);
+        }
+      }
+      as<EditableMatrix>(target)->setValues(z.constData(), int(nx), int(ny));
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("The values (2-D, [height, width]; row 0 at y_min). Any dtype is converted to float64; "
+                   "the size may change.")),
+    matrixValues));
+  auto geometry = [](const QString &name, int which, double def, const QString &doc) {
+    return rw(name, t(K::Float),
+      [which](const Target &target) {
+        MatrixPtr m = as<Matrix>(target);
+        const double g[] = {m->minX(), m->minY(), m->xStepSize(), m->yStepSize()};
+        return encodeFloat(g[which]);
+      },
+      [which, name](Context &, const Target &target, const Value &v) {
+        MatrixPtr m = as<Matrix>(target);
+        double g[] = {m->minX(), m->minY(), m->xStepSize(), m->yStepSize()};
+        if (!std::isfinite(v.d) || (which >= 2 && !(v.d > 0))) {
+          fail(ErrorCode::InvalidParams,
+               which >= 2 ? QStringLiteral("'%1' must be a finite number > 0").arg(name)
+                          : QStringLiteral("'%1' must be a finite number").arg(name),
+               paramData(name));
+        }
+        g[which] = v.d;
+        m->change(uint(m->xNumSteps()), uint(m->yNumSteps()), g[0], g[1], g[2], g[3]);
+      }, def, doc);
+  };
+  em.props << geometry(QStringLiteral("x_min"), 0, 0.0, QStringLiteral("x of the left edge of column 0."));
+  em.props << geometry(QStringLiteral("y_min"), 1, 0.0, QStringLiteral("y of the bottom edge of row 0."));
+  em.props << geometry(QStringLiteral("x_step"), 2, 1.0, QStringLiteral("Width of a pixel in x."));
+  em.props << geometry(QStringLiteral("y_step"), 3, 1.0, QStringLiteral("Height of a pixel in y."));
+  em.create = [](Context &ctx, const QHash<QString, Value> &) {
+    EditableMatrixPtr m = ctx.store->createObject<EditableMatrix>();
+    Target target;
+    target.object = m;
+    return target;
+  };
+  r.add(documented(em));
 
   struct Params {
     DataSourcePtr ds;
@@ -1408,6 +1556,208 @@ void addViewItems(Registry &r) {
 
 }  // namespace
 
+/***************************************************************************/
+/* images                                                                  */
+/***************************************************************************/
+
+// snake_case names of kst's palettes, e.g. "Spectrum (Cyclical)" ->
+// "spectrum_cyclical".
+QString paletteKey(const QString &name) {
+  QString s = name.toLower();
+  s.replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), QStringLiteral("_"));
+  while (s.startsWith(QLatin1Char('_'))) s.remove(0, 1);
+  while (s.endsWith(QLatin1Char('_'))) s.chop(1);
+  if (s == QLatin1String("kst_grayscale")) {
+    return QStringLiteral("grayscale");
+  }
+  return s;
+}
+
+const QStringList &paletteNames() {
+  static const QStringList names = Palette::getPaletteList();
+  return names;
+}
+
+QStringList paletteKeys() {
+  QStringList keys;
+  for (const QString &n : paletteNames()) {
+    keys << paletteKey(n);
+  }
+  return keys;
+}
+
+// An image's whole configuration: Image only changes it as a whole.
+struct ImageConfig {
+  MatrixPtr matrix;
+  double lower, upper;
+  bool autoZ;
+  QString palette;
+  int numContours;
+  QColor contourColor;
+  int contourWeight;
+  bool hasColor, hasContours;
+};
+
+// Image has no "neither" state; a request that asks for it is refused by
+// the type's check, after all its props were applied.  Until then the
+// request's later props see neither.
+const char NeitherMapProperty[] = "kstIpcNeitherMap";
+
+ImageConfig imageConfig(ImagePtr im) {
+  ImageConfig c{im->matrix(), im->lowerThreshold(), im->upperThreshold(), im->autoThreshold(),
+                im->paletteName(), im->numContourLines(), im->contourColor(), im->contourWeight(),
+                im->hasColorMap(), im->hasContourMap()};
+  if (im->property(NeitherMapProperty).toBool()) {
+    c.hasColor = c.hasContours = false;
+  }
+  return c;
+}
+
+void applyImageConfig(ImagePtr im, const ImageConfig &c) {
+  im->setProperty(NeitherMapProperty, !c.hasColor && !c.hasContours);
+  if (!c.hasColor && !c.hasContours) {
+    return;
+  }
+  if (c.hasColor && c.hasContours) {
+    im->changeToColorAndContour(c.matrix, c.lower, c.upper, c.autoZ, c.palette, c.numContours,
+                                c.contourColor, c.contourWeight);
+  } else if (c.hasContours) {
+    im->changeToContourOnly(c.matrix, c.numContours, c.contourColor, c.contourWeight);
+    im->setLowerThreshold(c.lower);
+    im->setUpperThreshold(c.upper);
+    im->setAutoThreshold(c.autoZ);
+    im->setPalette(c.palette);
+  } else {
+    // Keeps the contour settings for when contours are turned on again.
+    im->changeToColorAndContour(c.matrix, c.lower, c.upper, c.autoZ, c.palette, c.numContours,
+                                c.contourColor, c.contourWeight);
+    im->changeToColorOnly(c.matrix, c.lower, c.upper, c.autoZ, c.palette);
+  }
+}
+
+using ImageField = std::function<void(ImageConfig &, const Value &)>;
+
+PropInfo imageProp(const QString &name, const TypeDesc &type, std::function<QJsonValue(const ImageConfig &)> get,
+                   ImageField set, const QJsonValue &def, const QString &doc) {
+  return rw(name, type,
+    [get](const Target &target) { return get(imageConfig(as<Image>(target))); },
+    [set](Context &, const Target &target, const Value &v) {
+      ImagePtr im = as<Image>(target);
+      ImageConfig c = imageConfig(im);
+      set(c, v);
+      applyImageConfig(im, c);
+    }, def, doc);
+}
+
+void addImage(Registry &r) {
+  TypeInfo image;
+  image.name = QStringLiteral("image");
+  image.inherits = QStringLiteral("relation");
+  image.prefix = QStringLiteral("I");
+  image.doc = QStringLiteral("A matrix shown as a colour map, contours, or both. Add it to a plot with plot.add.");
+  image.matches = [](const Target &target) { return bool(as<Image>(target)); };
+  image.props << required(imageProp(QStringLiteral("matrix"), TypeDesc::handle(QStringLiteral("matrix")),
+    [](const ImageConfig &c) { return handleOf(c.matrix); },
+    [](ImageConfig &c, const Value &v) { c.matrix = as<Matrix>(v.target); },
+    QJsonValue(QJsonValue::Undefined), QStringLiteral("The matrix shown.")));
+  image.props << imageProp(QStringLiteral("has_color_map"), t(K::Bool),
+    [](const ImageConfig &c) { return c.hasColor; },
+    [](ImageConfig &c, const Value &v) { c.hasColor = v.b; },
+    true, QStringLiteral("Show the values as colours (with palette)."));
+  const QStringList keys = paletteKeys();
+  image.props << imageProp(QStringLiteral("palette"), TypeDesc::enumOf(keys),
+    [](const ImageConfig &c) {
+      const QString k = paletteKey(c.palette);
+      return QJsonValue(k);
+    },
+    [](ImageConfig &c, const Value &v) { c.palette = paletteNames().value(paletteKeys().indexOf(v.s)); },
+    keys.value(0), QStringLiteral("The colour palette."));
+  image.props << imageProp(QStringLiteral("z_range"), t(K::Range),
+    [](const ImageConfig &c) { return range(c.lower, c.upper); },
+    [](ImageConfig &c, const Value &v) {
+      if (!std::isfinite(v.x) || !std::isfinite(v.y)) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'z_range' must be two finite numbers"),
+             paramData(QStringLiteral("z_range")));
+      }
+      c.lower = v.x;
+      c.upper = v.y;
+      c.autoZ = false;
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("Values mapped to the ends of the palette. Setting it turns z_auto off."));
+  image.props << imageProp(QStringLiteral("z_auto"), t(K::Bool),
+    [](const ImageConfig &c) { return c.autoZ; },
+    [](ImageConfig &c, const Value &v) { c.autoZ = v.b; },
+    true, QStringLiteral("The colour scale follows the data's minimum and maximum at every update."));
+  image.props << imageProp(QStringLiteral("has_contours"), t(K::Bool),
+    [](const ImageConfig &c) { return c.hasContours; },
+    [](ImageConfig &c, const Value &v) { c.hasContours = v.b; },
+    false, QStringLiteral("Draw contour lines."));
+  image.props << imageProp(QStringLiteral("num_contours"), t(K::Int),
+    [](const ImageConfig &c) { return c.numContours; },
+    [](ImageConfig &c, const Value &v) {
+      requireAtLeast(v, 1, QStringLiteral("num_contours"));
+      c.numContours = int(qMin<qint64>(v.i, 1000));
+    }, 10, QStringLiteral("Number of contour levels, evenly spaced."));
+  image.props << imageProp(QStringLiteral("contour_color"), t(K::Color),
+    [](const ImageConfig &c) { return encodeColor(c.contourColor); },
+    [](ImageConfig &c, const Value &v) { c.contourColor = v.color; },
+    QStringLiteral("#ff0000"), QStringLiteral("Colour of the contour lines."));
+  image.props << imageProp(QStringLiteral("contour_width"), t(K::Int),
+    [](const ImageConfig &c) { return c.contourWeight; },
+    [](ImageConfig &c, const Value &v) {
+      requireAtLeast(v, -1, QStringLiteral("contour_width"));
+      c.contourWeight = int(qMin<qint64>(v.i, 100));
+    }, 0, QStringLiteral("Width of the contour lines; -1 makes it vary with the level."));
+
+  MethodInfo smart;
+  smart.name = QStringLiteral("z_range_spike_insensitive");
+  smart.doc = QStringLiteral("Sets z_range once from the data, ignoring the given fraction of outliers at "
+                             "each end (the dialog's Smart button). Turns z_auto off.");
+  ArgInfo fraction;
+  fraction.name = QStringLiteral("fraction");
+  fraction.type = t(K::Float);
+  fraction.def = 0.005;
+  fraction.doc = QStringLiteral("Fraction of the pixels ignored at each end, 0 to 0.5.");
+  smart.args << fraction;
+  smart.call = [](Context &, const Target &target, const QHash<QString, Value> &args) {
+    const double f = args.contains(QStringLiteral("fraction")) ? args.value(QStringLiteral("fraction")).d : 0.005;
+    if (!(f > 0 && f < 0.5)) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("'fraction' must be between 0 and 0.5"),
+           paramData(QStringLiteral("fraction")));
+    }
+    ImagePtr im = as<Image>(target);
+    im->writeLock();
+    im->setThresholdToSpikeInsensitive(f);
+    im->registerChange();
+    im->unlock();
+    return QJsonValue();
+  };
+  image.methods << smart;
+
+  image.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    ImagePtr im = ctx.store->createObject<Image>();
+    MatrixPtr m = as<Matrix>(props.value(QStringLiteral("matrix")).target);
+    im->writeLock();
+    im->changeToColorAndContour(m, 0.0, 1.0, true, paletteNames().value(0), 10, QColor(Qt::red), 0);
+    im->changeToColorOnly(m, 0.0, 1.0, true, paletteNames().value(0));
+    im->registerChange();
+    im->unlock();
+    Target target;
+    target.object = im;
+    return target;
+  };
+  image.check = [](const Target &target) {
+    ImagePtr im = as<Image>(target);
+    const bool neither = im->property(NeitherMapProperty).toBool();
+    im->setProperty(NeitherMapProperty, false);
+    if (neither) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("an image needs has_color_map or has_contours"),
+           paramData(QStringLiteral("has_color_map")));
+    }
+  };
+  r.add(documented(image));
+}
+
 void registerTypes(Registry &registry) {
   addObject(registry);
   addDataSource(registry);
@@ -1416,6 +1766,7 @@ void registerTypes(Registry &registry) {
   addMatrices(registry);
   addDataObjects(registry);
   addRelations(registry);
+  addImage(registry);
   addViewItems(registry);
 }
 

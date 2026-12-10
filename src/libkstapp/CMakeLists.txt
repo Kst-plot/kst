@@ -180,6 +180,7 @@ target_sources(Kst6App PRIVATE
     lineitemdialog.h
     logdialog.h
     logwidget.h
+    ipcexport.h
     ipciothread.h
     ipcprotocol.h
     ipcqueue.h
@@ -305,6 +306,7 @@ target_sources(Kst6App PRIVATE
     lineitemdialog.cpp
     logdialog.cpp
     logwidget.cpp
+    ipcexport.cpp
     ipciothread.cpp
     ipcprotocol.cpp
     ipcqueue.cpp

@@ -46,7 +46,7 @@ class KSTAPP_EXPORT IoServer : public QObject {
     void start();
     // Sends a response (a JSON object or array) to a connection; dropped if
     // the connection has gone.
-    void send(quint64 connection, const QByteArray &json);
+    void send(quint64 connection, const QByteArray &json, const QList<QByteArray> &blobs = {});
     // Answers the jobs a cancel removed, and others that will never run.
     void sendError(quint64 connection, const QJsonValue &id, int code, const QString &message);
     // Sends an event to every connection that said hello.
@@ -75,11 +75,11 @@ class KSTAPP_EXPORT IoServer : public QObject {
       bool hello = false;
     };
 
-    void handleFrame(Connection *c, const QByteArray &json);
+    void handleFrame(Connection *c, const QByteArray &json, const QList<QByteArray> &blobs);
     void handleHello(Connection *c, const QJsonValue &id, const QJsonObject &params);
     void handleCancel(Connection *c, const QJsonValue &id, const QJsonObject &params);
     void write(Connection *c, const QJsonObject &message);
-    void writeRaw(Connection *c, const QByteArray &json);
+    void writeRaw(Connection *c, const QByteArray &json, const QList<QByteArray> &blobs = {});
     void protocolError(Connection *c, const QString &message);
     void closeConnection(Connection *c);
 

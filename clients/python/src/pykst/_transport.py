@@ -23,7 +23,7 @@ from . import errors
 log = logging.getLogger("pykst")
 
 #: Protocol versions this client speaks, best first.
-PROTOCOL_VERSIONS = ["0.1"]
+PROTOCOL_VERSIONS = ["0.2"]
 
 # Section 7 of the spec: ping when a response is slow, give up when pings
 # go unanswered.

@@ -25,6 +25,8 @@
 #include "applicationsettingsdialog.h"
 #include "config.h"
 #include "document.h"
+#include "editablevector.h"
+#include "matrix.h"
 #include "interactive.h"
 #include "ipcprotocol.h"
 #include "ipcserver.h"
@@ -57,11 +59,19 @@ class Client {
       _socket.write(bytes);
       _socket.flush();
     }
-    void send(const QJsonValue &message) {
+    void send(const QJsonValue &message, const QList<QByteArray> &blobs = {}) {
       const QByteArray json = message.isArray() ? QJsonDocument(message.toArray()).toJson(QJsonDocument::Compact)
                                                 : QJsonDocument(message.toObject()).toJson(QJsonDocument::Compact);
-      sendRaw(Ipc::encodeFrame(json));
+      sendRaw(Ipc::encodeFrame(json, blobs));
     }
+    // A request whose frame carries blobs.
+    QJsonObject callWithBlobs(const QString &method, const QJsonObject &params, const QList<QByteArray> &blobs) {
+      const QJsonValue id(++_nextId);
+      send(makeRequest(method, params, id), blobs);
+      return waitFor(id).toObject();
+    }
+    // The blobs of the message waitFor() returned last.
+    QList<QByteArray> lastBlobs;
     // Sends a request; returns its id.
     QJsonValue request(const QString &method, const QJsonObject &params = QJsonObject(),
                        const QJsonValue &id = QJsonValue()) {
@@ -90,6 +100,7 @@ class Client {
         for (int i = 0; i < _inbox.size(); ++i) {
           if (matches(_inbox[i], id)) {
             found = _inbox.takeAt(i);
+            lastBlobs = _inboxBlobs.takeAt(i);
             return true;
           }
         }
@@ -109,7 +120,7 @@ class Client {
     }
     QJsonObject hello() {
       QJsonObject p;
-      p.insert("protocol_versions", QJsonArray{"0.1"});
+      p.insert("protocol_versions", QJsonArray{"0.2"});
       p.insert("client", "testipcserver");
       return call("hello", p);
     }
@@ -149,9 +160,13 @@ class Client {
           return;
         }
         const QByteArray json = _buffer.mid(8, jsonLength);
+        QList<QByteArray> blobs;
+        QString error;
+        Ipc::decodeBlobs(_buffer.mid(8 + jsonLength, length - 4 - jsonLength), &blobs, &error);
         _buffer.remove(0, 4 + length);
         const QJsonDocument doc = QJsonDocument::fromJson(json);
         _inbox << (doc.isArray() ? QJsonValue(doc.array()) : QJsonValue(doc.object()));
+        _inboxBlobs << blobs;
       }
     }
 
@@ -159,6 +174,7 @@ class Client {
     bool _connected = false;
     QByteArray _buffer;
     QList<QJsonValue> _inbox;
+    QList<QList<QByteArray>> _inboxBlobs;
     int _nextId = 0;
 };
 
@@ -190,6 +206,23 @@ QByteArray u32(quint32 v) {
   QByteArray b(4, '\0');
   qToLittleEndian(v, b.data());
   return b;
+}
+
+QByteArray doubles(const QVector<double> &v) {
+  return Ipc::encodeDoubles(v.constData(), v.size());
+}
+
+QJsonObject blobRef(int index, const QString &dtype, const QJsonArray &shape) {
+  return obj({{"$blob", index}, {"dtype", dtype}, {"shape", shape}});
+}
+
+// The doubles of an f8 blob reference in a reply.
+QVector<double> blobDoubles(const QJsonValue &ref, const QList<QByteArray> &blobs) {
+  const QJsonObject r = ref.toObject();
+  if (r.value("dtype").toString() != QLatin1String("f8")) {
+    return QVector<double>();
+  }
+  return Ipc::decodeArray(blobs.value(r.value("$blob").toInt()), "f8");
 }
 
 }
@@ -270,7 +303,7 @@ private Q_SLOTS:
     auto c = connectClient(false);
     const QJsonObject r = c->hello();
     const QJsonObject res = result(r);
-    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.1"));
+    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.2"));
     QVERIFY(res.value("client_id").toInt() > 0);
     QCOMPARE(res.value("kst_version").toString(), QStringLiteral(KSTVERSION));
     QCOMPARE(res.value("session").toObject().value("private").toBool(), true);
@@ -281,11 +314,11 @@ private Q_SLOTS:
 
   void versionMismatch() {
     auto c = connectClient(false);
-    const QJsonObject r = c->call("hello", obj({{"protocol_versions", QJsonArray{"0.2", "1.0"}}}));
+    const QJsonObject r = c->call("hello", obj({{"protocol_versions", QJsonArray{"0.1", "1.0"}}}));
     QCOMPARE(errorName(r), QStringLiteral("version_mismatch"));
     QCOMPARE(errorCode(r), 1);
     const QJsonObject data = r.value("error").toObject().value("data").toObject();
-    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.1"));
+    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.2"));
     // Still not past hello.
     QCOMPARE(errorName(c->call("object.list")), QStringLiteral("hello_required"));
   }
@@ -329,7 +362,7 @@ private Q_SLOTS:
     QTest::addColumn<QByteArray>("bytes");
     QTest::newRow("length below 4") << (u32(2) + u32(0));
     QTest::newRow("json_length beyond the frame") << (u32(6) + u32(9) + QByteArray("{}"));
-    QTest::newRow("blobs") << (u32(8) + u32(2) + QByteArray("{}xx"));
+    QTest::newRow("bad blob area") << (u32(8) + u32(2) + QByteArray("{}xx"));
     QTest::newRow("invalid UTF-8") << Ipc::encodeFrame("{\"a\":\"\xc3\x28\"}");
     QTest::newRow("frame over 1 GiB") << (u32(0xffffffffu) + u32(4));
   }
@@ -416,6 +449,8 @@ private Q_SLOTS:
       create("spectrum", obj({{"vector", v}})),
       create("curve", obj({{"x", v}, {"y", v}})),
       create("plot", QJsonObject()),
+      create("editable_vector", obj({{"values", QJsonArray{1, 2, 3}}})),
+      create("editable_matrix", obj({{"values", QJsonArray{QJsonArray{1, 2}, QJsonArray{3, 4}}}})),
     };
     QSet<QString> types;
     for (const QString &h : handles) {
@@ -528,6 +563,261 @@ private Q_SLOTS:
     QCOMPARE(errorName(c->call("object.get", obj({{"handle", curve}}))), QStringLiteral("no_such_object"));
   }
 
+  // ---- Arrays and blobs (phase 2)
+
+  void editableVector() {
+    auto c = connectClient();
+    QJsonObject r = c->callWithBlobs("object.create",
+      obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {4})}})}}),
+      {doubles({1.5, -2, 3, 4})});
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString v = result(r).value("handle").toString();
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("editable_vector"));
+
+    // Bulk: not in a plain get, only when named.
+    r = c->call("object.get", obj({{"handle", v}}));
+    QVERIFY(!result(r).value("props").toObject().contains("values"));
+    QCOMPARE(result(r).value("props").toObject().value("length").toInt(), 4);
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values", "max"}}}));
+    QJsonObject props = result(r).value("props").toObject();
+    QCOMPARE(props.value("max").toDouble(), 4.0);
+    QCOMPARE(props.value("values").toObject().value("shape").toArray(), QJsonArray{4});
+    QCOMPARE(blobDoubles(props.value("values"), c->lastBlobs), (QVector<double>{1.5, -2, 3, 4}));
+
+    // Replace with another dtype and length.
+    QByteArray u2(6, '\0');
+    qToLittleEndian<quint16>(10, u2.data());
+    qToLittleEndian<quint16>(65535, u2.data() + 2);
+    qToLittleEndian<quint16>(7, u2.data() + 4);
+    r = c->callWithBlobs("object.set", obj({{"handle", v}, {"props", obj({{"values", blobRef(0, "u2", {3})}})}}),
+                         {u2});
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values"}}}));
+    QCOMPARE(blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs),
+             (QVector<double>{10, 65535, 7}));
+
+    // Plain JSON, with a non-finite value.
+    r = c->call("object.set", obj({{"handle", v}, {"props", obj({{"values", QJsonArray{1, "nan", 3}}})}}));
+    QVERIFY(r.contains("result"));
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values"}}}));
+    const QVector<double> back = blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
+    QCOMPARE(back.size(), 3);
+    QVERIFY(std::isnan(back[1]));
+  }
+
+  void blobErrors_data() {
+    QTest::addColumn<QJsonValue>("values");
+    QTest::addColumn<int>("blobs");
+    QTest::addColumn<QString>("message");
+    QTest::newRow("wrong nbytes") << QJsonValue(blobRef(0, "f8", {3})) << 1 << "needs 24 bytes";
+    QTest::newRow("unknown dtype") << QJsonValue(blobRef(0, ">f8", {2})) << 1 << "unknown dtype";
+    QTest::newRow("wrong ndim") << QJsonValue(blobRef(0, "f8", {1, 2})) << 1 << "must be 1-D, got shape (1, 2)";
+    QTest::newRow("missing blob") << QJsonValue(blobRef(1, "f8", {2})) << 1 << "blob 0 is referred to 0 times";
+    QTest::newRow("unreferenced blob") << QJsonValue(QJsonArray{1, 2}) << 1 << "referred to 0 times";
+    QTest::newRow("no blobs at all") << QJsonValue(blobRef(0, "f8", {2})) << 0 << "the frame has 0 blob(s)";
+    QTest::newRow("empty") << QJsonValue(QJsonArray()) << 0 << "at least one element";
+    QTest::newRow("ragged json") << QJsonValue(QJsonArray{QJsonArray{1}}) << 0 << "must be 1-D";
+  }
+  void blobErrors() {
+    QFETCH(QJsonValue, values);
+    QFETCH(int, blobs);
+    QFETCH(QString, message);
+    auto c = connectClient();
+    QList<QByteArray> b;
+    for (int i = 0; i < blobs; ++i) {
+      b << doubles({1, 2});
+    }
+    const QJsonObject r = c->callWithBlobs(
+      "object.create", obj({{"type", "editable_vector"}, {"props", obj({{"values", values}})}}), b);
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    const QString m = r.value("error").toObject().value("message").toString();
+    QVERIFY2(m.contains(message), qPrintable(m));
+    QVERIFY(c->isOpen());
+    QCOMPARE(window()->document()->objectStore()->getObjects<EditableVector>().size(), 0);
+  }
+
+  void blobReferencedTwiceInBatch() {
+    auto c = connectClient();
+    QJsonArray batch;
+    for (int id : {1, 2}) {
+      batch.append(Client::makeRequest("object.create",
+        obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {2})}})}}), id));
+    }
+    c->send(batch, {doubles({1, 2})});
+    const QJsonArray responses = c->waitFor(1).toArray();
+    QCOMPARE(responses.size(), 2);
+    for (const QJsonValue &r : responses) {
+      QCOMPARE(errorName(r.toObject()), QStringLiteral("invalid_params"));
+    }
+    // Two blobs, one each: fine.
+    batch[1] = Client::makeRequest("object.create",
+      obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(1, "i4", {1})}})}}), 2);
+    c->send(batch, {doubles({1, 2}), QByteArray("\x05\0\0\0", 4)});
+    for (const QJsonValue &r : c->waitFor(1).toArray()) {
+      QVERIFY(r.toObject().contains("result"));
+    }
+  }
+
+  void dataVectorValues() {
+    auto c = connectClient();
+    QJsonObject r = c->call("object.create", obj({{"type", "data_source"}, {"props", obj({{"file", _data}})}}));
+    const QString ds = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "data_vector"},
+                                      {"props", obj({{"data_source", ds}, {"field", "Column 2"}})}}));
+    const QString v = result(r).value("handle").toString();
+    c->call("session.wait_for_data");
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values"}}}));
+    const QVector<double> values = blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
+    QCOMPARE(values.size(), 100);
+    QCOMPARE(values.first(), 1.0);
+    QCOMPARE(values.last(), 10000.0);
+  }
+
+  void editableMatrixAndImage() {
+    auto c = connectClient();
+    // 2 rows (y) by 3 columns (x).
+    QJsonObject r = c->call("object.create", obj({{"type", "editable_matrix"}, {"props", obj({
+      {"values", QJsonArray{QJsonArray{1, 2, 3}, QJsonArray{4, 5, 6}}}, {"x_min", -1}, {"y_step", 0.5}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString m = result(r).value("handle").toString();
+    r = c->call("object.get", obj({{"handle", m}, {"props", QJsonArray{"values", "width", "height", "x_min",
+                                                                         "y_min", "x_step", "y_step"}}}));
+    QJsonObject props = result(r).value("props").toObject();
+    QCOMPARE(props.value("width").toInt(), 3);
+    QCOMPARE(props.value("height").toInt(), 2);
+    QCOMPARE(props.value("x_min").toDouble(), -1.0);
+    QCOMPARE(props.value("y_step").toDouble(), 0.5);
+    QCOMPARE(props.value("values").toObject().value("shape").toArray(), (QJsonArray{2, 3}));
+    QCOMPARE(blobDoubles(props.value("values"), c->lastBlobs), (QVector<double>{1, 2, 3, 4, 5, 6}));
+    // kst's own view: x index 2, y index 0 is 3.
+    MatrixPtr km = kst_cast<Matrix>(window()->document()->objectStore()->retrieveObject(m));
+    QVERIFY(km);
+    QCOMPARE(km->valueRaw(2, 0), 3.0);
+    QCOMPARE(km->valueRaw(0, 1), 4.0);
+
+    r = c->call("object.create", obj({{"type", "image"}, {"props", obj({{"matrix", m}, {"palette", "spectrum"}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString im = result(r).value("handle").toString();
+    QVERIFY(im.startsWith('I'));
+    r = c->call("object.create", obj({{"type", "plot"}}));
+    const QString p = result(r).value("handle").toString();
+    QVERIFY(c->call("object.call", obj({{"handle", p}, {"method", "add"}, {"args", obj({{"object", im}})}}))
+              .contains("result"));
+    r = c->call("object.get", obj({{"handle", im}}));
+    props = result(r).value("props").toObject();
+    QCOMPARE(props.value("palette").toString(), QStringLiteral("spectrum"));
+    QCOMPARE(props.value("z_auto").toBool(), true);
+    QCOMPARE(props.value("has_color_map").toBool(), true);
+    QCOMPARE(props.value("has_contours").toBool(), false);
+
+    // z_range turns z_auto off; both in one set keeps the order.
+    c->call("object.set", obj({{"handle", im}, {"props", obj({{"z_range", QJsonArray{0, 10}}})}}));
+    props = result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject();
+    QCOMPARE(props.value("z_auto").toBool(), false);
+    QCOMPARE(props.value("z_range").toArray(), (QJsonArray{0, 10}));
+    c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_contours", true}, {"num_contours", 4}})}}));
+    props = result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject();
+    QCOMPARE(props.value("has_contours").toBool(), true);
+    QCOMPARE(props.value("num_contours").toInt(), 4);
+    QCOMPARE(props.value("has_color_map").toBool(), true);
+    r = c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_contours", false}, {"has_color_map", false}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    // Contours only, in one request whose first prop alone would mean neither.
+    r = c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_color_map", false}, {"has_contours", true}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    props = result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject();
+    QCOMPARE(props.value("has_color_map").toBool(), false);
+    QCOMPARE(props.value("has_contours").toBool(), true);
+    c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_color_map", true}})}}));
+    r = c->call("object.call", obj({{"handle", im}, {"method", "z_range_spike_insensitive"}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+
+    // Replacing the matrix (bigger) keeps the image on it, and a fixed plot range stays.
+    c->call("object.set", obj({{"handle", p}, {"props", obj({{"x_range", QJsonArray{0, 1}}})}}));
+    r = c->call("object.set", obj({{"handle", m}, {"props", obj({{"values", QJsonArray{
+      QJsonArray{1, 2, 3, 4}, QJsonArray{5, 6, 7, 8}, QJsonArray{9, 10, 11, 12}}}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    c->call("session.wait_for_data");
+    props = result(c->call("object.get", obj({{"handle", m}}))).value("props").toObject();
+    QCOMPARE(props.value("width").toInt(), 4);
+    QCOMPARE(props.value("height").toInt(), 3);
+    QCOMPARE(props.value("x_min").toDouble(), -1.0);   // geometry kept
+    QCOMPARE(result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject().value("matrix").toString(), m);
+    QCOMPARE(result(c->call("object.get", obj({{"handle", p}}))).value("props").toObject().value("x_range").toArray(),
+             (QJsonArray{0, 1}));
+  }
+
+  // ---- Export (phase 2)
+
+  void exportToBytesAndFiles() {
+    auto c = connectClient();
+    QJsonObject r = c->call("object.create", obj({{"type", "generated_vector"}}));
+    const QString v = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "curve"}, {"props", obj({{"x", v}, {"y", v}})}}));
+    const QString curve = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "plot"}}));
+    const QString p = result(r).value("handle").toString();
+    c->call("object.call", obj({{"handle", p}, {"method", "add"}, {"args", obj({{"object", curve}})}}));
+    c->call("session.add_tab", obj({{"name", "Second"}}));
+    c->call("session.wait_for_data");
+
+    QVERIFY(result(c->call("session.info")).value("export_formats").toArray().contains("pdf"));
+
+    // Bytes, default format png, current tab.
+    r = c->call("session.export", obj({{"size", QJsonArray{200, 100}}, {"tabs", QJsonArray{0}}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    QCOMPARE(result(r).value("format").toString(), QStringLiteral("png"));
+    QJsonArray data = result(r).value("data").toArray();
+    QCOMPARE(data.size(), 1);
+    QByteArray png = c->lastBlobs.value(data[0].toObject().value("$blob").toInt());
+    QCOMPARE(data[0].toObject().value("dtype").toString(), QStringLiteral("u1"));
+    QCOMPARE(data[0].toObject().value("shape").toArray(), QJsonArray{png.size()});
+    QVERIFY(png.startsWith("\x89PNG"));
+    QImage image = QImage::fromData(png);
+    QCOMPARE(image.size(), QSize(200, 100));
+
+    // Height from the aspect ratio of one plot.
+    r = c->call("session.export", obj({{"item", p}, {"size", QJsonArray{300, 0}}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    image = QImage::fromData(c->lastBlobs.value(0));
+    QCOMPARE(image.width(), 300);
+    QVERIFY(image.height() > 0);
+
+    r = c->call("session.export", obj({{"format", "svg"}, {"tabs", QJsonArray{0}}, {"size", QJsonArray{200, 100}}}));
+    QVERIFY(c->lastBlobs.value(0).contains("<svg"));
+    r = c->call("session.export", obj({{"format", "pdf"}, {"tabs", QJsonArray{0, 1}}, {"size", QJsonArray{200, 100}}}));
+    QCOMPARE(result(r).value("data").toArray().size(), 1);
+    QVERIFY(c->lastBlobs.value(0).startsWith("%PDF"));
+    QCOMPARE(c->lastBlobs.value(0).count("/Type /Page\n") + c->lastBlobs.value(0).count("/Type /Page\r")
+               + c->lastBlobs.value(0).count("/Type /Page "), qsizetype(2));
+
+    // Files: one per tab for png, named after the tabs.
+    const QString base = _dir.filePath("out.png");
+    r = c->call("session.export", obj({{"file", base}, {"tabs", QJsonArray{0, 1}}, {"size", QJsonArray{64, 48}}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QJsonArray files = result(r).value("files").toArray();
+    QCOMPARE(files.size(), 2);
+    QVERIFY(files[1].toString().endsWith("out_Second.png"));
+    for (const QJsonValue &f : files) {
+      QCOMPARE(QImage(f.toString()).size(), QSize(64, 48));
+    }
+    const QString pdf = _dir.filePath("all.pdf");
+    r = c->call("session.export", obj({{"file", pdf}, {"tabs", QJsonArray{0, 1}}}));
+    QCOMPARE(result(r).value("files").toArray(), QJsonArray{pdf});
+    QVERIFY(QFileInfo(pdf).size() > 0);
+
+    // Errors.
+    QCOMPARE(errorName(c->call("session.export", obj({{"format", "doc"}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"tabs", QJsonArray{7}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"size", QJsonArray{0, 0}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"item", p}, {"tabs", QJsonArray{0}}}))),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"file", "/nonexistent/dir/x.png"}}))),
+             QStringLiteral("operation_failed"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"file", _dir.filePath("nosuffix")}}))),
+             QStringLiteral("invalid_params"));
+  }
+
   // ---- Batches
 
   void batchWithRefs() {
@@ -609,7 +899,7 @@ private Q_SLOTS:
   void describe() {
     auto c = connectClient();
     const QJsonObject d = result(c->call("describe"));
-    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.1"));
+    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.2"));
     const QJsonObject types = d.value("types").toObject();
     for (const char *t : {"object", "data_source", "vector", "data_vector", "generated_vector", "scalar",
                           "data_scalar", "vector_scalar", "string", "data_string", "matrix", "data_matrix",

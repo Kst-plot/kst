@@ -13,6 +13,7 @@
 #ifndef KST_IPCQUEUE_H
 #define KST_IPCQUEUE_H
 
+#include <QByteArray>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -40,6 +41,7 @@ struct KSTAPP_EXPORT Job {
   QJsonValue message;        // a request object or a batch array
   QList<QJsonValue> ids;     // the ids of the requests in it
   QString method;            // the (first) method, for status reports
+  QList<QByteArray> blobs;   // the frame's binary attachments (section 9)
 };
 
 // State shared by the I/O thread and the GUI thread: the per-connection

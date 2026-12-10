@@ -9,10 +9,13 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
+import numpy as np
+from numpy.typing import ArrayLike
+
 from . import client as _client
 from .client import UNSET, KstObject
 
-PROTOCOL_VERSION = "0.1"
+PROTOCOL_VERSION = "0.2"
 
 
 class Object(KstObject):
@@ -235,7 +238,7 @@ class Matrix(Object):
     Abstract: objects of its subtypes have it.
     """
     _type = "matrix"
-    _schema = {"width": {"kind": "int"}, "height": {"kind": "int"}, "min": {"kind": "float"}, "max": {"kind": "float"}}
+    _schema = {"width": {"kind": "int"}, "height": {"kind": "int"}, "min": {"kind": "float"}, "max": {"kind": "float"}, "x_min": {"kind": "float"}, "y_min": {"kind": "float"}, "x_step": {"kind": "float"}, "y_step": {"kind": "float"}, "values": {"kind": "array", "ndim": 2}}
 
     @property
     def width(self) -> int:
@@ -256,6 +259,33 @@ class Matrix(Object):
     def max(self) -> float:
         """Largest value. Read-only. Default: None."""
         return self._get("max")
+
+    @property
+    def x_min(self) -> float:
+        """Read-only. Default: None."""
+        return self._get("x_min")
+
+    @property
+    def y_min(self) -> float:
+        """Read-only. Default: None."""
+        return self._get("y_min")
+
+    @property
+    def x_step(self) -> float:
+        """Read-only. Default: None."""
+        return self._get("x_step")
+
+    @property
+    def y_step(self) -> float:
+        """Read-only. Default: None."""
+        return self._get("y_step")
+
+    @property
+    def values(self) -> np.ndarray:
+        """All the values as float64, shape [height, width]: values[j][i] is at x index i, y index
+        j; row 0 is at y_min (the bottom). Read-only. Default: None.
+        """
+        return self._get("values")
 
 class DataMatrix(Matrix):
     """A matrix read from a matrix field of a data source."""
@@ -500,7 +530,7 @@ class Vector(Object):
     Abstract: objects of its subtypes have it.
     """
     _type = "vector"
-    _schema = {"length": {"kind": "int"}, "min": {"kind": "float"}, "max": {"kind": "float"}, "mean": {"kind": "float"}}
+    _schema = {"length": {"kind": "int"}, "min": {"kind": "float"}, "max": {"kind": "float"}, "mean": {"kind": "float"}, "values": {"kind": "array", "ndim": 1}}
 
     @property
     def length(self) -> int:
@@ -523,6 +553,13 @@ class Vector(Object):
     def mean(self) -> float:
         """Mean of the values (NaN samples are ignored). Read-only. Default: None."""
         return self._get("mean")
+
+    @property
+    def values(self) -> np.ndarray:
+        """All the values, as plotted (after skip or averaging), as float64. NaN marks a missing
+        sample. Read-only. Default: None.
+        """
+        return self._get("values")
 
 class DataVector(Vector):
     """A vector read from a field of a data source."""
@@ -598,6 +635,76 @@ class DataVector(Vector):
         Default: None.
         """
         return self._get("samples_per_frame")
+
+class EditableMatrix(Matrix):
+    """A matrix whose values the client sets. Setting values replaces them, size included; images
+    using the matrix follow.
+    """
+    _type = "editable_matrix"
+    _schema = {"values": {"kind": "array", "ndim": 2}, "x_min": {"kind": "float"}, "y_min": {"kind": "float"}, "x_step": {"kind": "float"}, "y_step": {"kind": "float"}}
+
+    @property
+    def values(self) -> np.ndarray:
+        """The values (2-D, [height, width]; row 0 at y_min). Any dtype is converted to float64;
+        the size may change.
+        """
+        return self._get("values")
+
+    @values.setter
+    def values(self, value: ArrayLike) -> None:
+        self._set("values", value)
+
+    @property
+    def x_min(self) -> float:
+        """x of the left edge of column 0. Default: 0."""
+        return self._get("x_min")
+
+    @x_min.setter
+    def x_min(self, value: float) -> None:
+        self._set("x_min", value)
+
+    @property
+    def y_min(self) -> float:
+        """y of the bottom edge of row 0. Default: 0."""
+        return self._get("y_min")
+
+    @y_min.setter
+    def y_min(self, value: float) -> None:
+        self._set("y_min", value)
+
+    @property
+    def x_step(self) -> float:
+        """Width of a pixel in x. Default: 1."""
+        return self._get("x_step")
+
+    @x_step.setter
+    def x_step(self, value: float) -> None:
+        self._set("x_step", value)
+
+    @property
+    def y_step(self) -> float:
+        """Height of a pixel in y. Default: 1."""
+        return self._get("y_step")
+
+    @y_step.setter
+    def y_step(self, value: float) -> None:
+        self._set("y_step", value)
+
+class EditableVector(Vector):
+    """A vector whose values the client sets. Setting values replaces them, length included; curves
+    using the vector follow.
+    """
+    _type = "editable_vector"
+    _schema = {"values": {"kind": "array", "ndim": 1}}
+
+    @property
+    def values(self) -> np.ndarray:
+        """The values (1-D). Any dtype is converted to float64; the length may change."""
+        return self._get("values")
+
+    @values.setter
+    def values(self, value: ArrayLike) -> None:
+        self._set("values", value)
 
 class Equation(DataObject):
     """y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in
@@ -738,6 +845,98 @@ class Histogram(DataObject):
     def counts(self) -> "Vector":
         """Output: the (normalized) counts. Read-only. Default: None."""
         return self._get("counts")
+
+class Image(Relation):
+    """A matrix shown as a colour map, contours, or both. Add it to a plot with plot.add."""
+    _type = "image"
+    _schema = {"matrix": {"kind": "handle", "of": "matrix"}, "has_color_map": {"kind": "bool"}, "palette": {"kind": "enum", "values": ["grayscale", "red_temperature", "spectrum", "eos_a", "eos_b", "kst_colors", "spectrum_cyclical", "hot_cold"]}, "z_range": {"kind": "range"}, "z_auto": {"kind": "bool"}, "has_contours": {"kind": "bool"}, "num_contours": {"kind": "int"}, "contour_color": {"kind": "color"}, "contour_width": {"kind": "int"}}
+
+    @property
+    def matrix(self) -> "Matrix":
+        """The matrix shown."""
+        return self._get("matrix")
+
+    @matrix.setter
+    def matrix(self, value: "Matrix") -> None:
+        self._set("matrix", value)
+
+    @property
+    def has_color_map(self) -> bool:
+        """Show the values as colours (with palette). Default: True."""
+        return self._get("has_color_map")
+
+    @has_color_map.setter
+    def has_color_map(self, value: bool) -> None:
+        self._set("has_color_map", value)
+
+    @property
+    def palette(self) -> Literal["grayscale", "red_temperature", "spectrum", "eos_a", "eos_b", "kst_colors", "spectrum_cyclical", "hot_cold"]:
+        """The colour palette. Default: "grayscale"."""
+        return self._get("palette")
+
+    @palette.setter
+    def palette(self, value: Literal["grayscale", "red_temperature", "spectrum", "eos_a", "eos_b", "kst_colors", "spectrum_cyclical", "hot_cold"]) -> None:
+        self._set("palette", value)
+
+    @property
+    def z_range(self) -> Tuple[float, float]:
+        """Values mapped to the ends of the palette. Setting it turns z_auto off."""
+        return self._get("z_range")
+
+    @z_range.setter
+    def z_range(self, value: Tuple[float, float]) -> None:
+        self._set("z_range", value)
+
+    @property
+    def z_auto(self) -> bool:
+        """The colour scale follows the data's minimum and maximum at every update. Default: True."""
+        return self._get("z_auto")
+
+    @z_auto.setter
+    def z_auto(self, value: bool) -> None:
+        self._set("z_auto", value)
+
+    @property
+    def has_contours(self) -> bool:
+        """Draw contour lines. Default: False."""
+        return self._get("has_contours")
+
+    @has_contours.setter
+    def has_contours(self, value: bool) -> None:
+        self._set("has_contours", value)
+
+    @property
+    def num_contours(self) -> int:
+        """Number of contour levels, evenly spaced. Default: 10."""
+        return self._get("num_contours")
+
+    @num_contours.setter
+    def num_contours(self, value: int) -> None:
+        self._set("num_contours", value)
+
+    @property
+    def contour_color(self) -> str:
+        """Colour of the contour lines. Default: "#ff0000"."""
+        return self._get("contour_color")
+
+    @contour_color.setter
+    def contour_color(self, value: str) -> None:
+        self._set("contour_color", value)
+
+    @property
+    def contour_width(self) -> int:
+        """Width of the contour lines; -1 makes it vary with the level. Default: 0."""
+        return self._get("contour_width")
+
+    @contour_width.setter
+    def contour_width(self, value: int) -> None:
+        self._set("contour_width", value)
+
+    def z_range_spike_insensitive(self, *, fraction: float = UNSET) -> None:
+        """Sets z_range once from the data, ignoring the given fraction of outliers at each end
+        (the dialog's Smart button). Turns z_auto off.
+        """
+        self._call_method("z_range_spike_insensitive", {"fraction": fraction})
 
 class ViewItem(Object):
     """Anything drawn on a tab: plots, labels, legends, boxes, ...
@@ -1169,6 +1368,34 @@ class Client(_client.Client):
         """
         return self.create("data_vector", **{"data_source": data_source, "field": field, "name": name, "start": start, "num_frames": num_frames, "count_from_end": count_from_end, "skip": skip, "skip_average": skip_average})  # type: ignore[return-value]
 
+    def editable_matrix(self, *, values: ArrayLike, name: str = UNSET, x_min: float = UNSET, y_min: float = UNSET, x_step: float = UNSET, y_step: float = UNSET) -> EditableMatrix:
+        """A matrix whose values the client sets. Setting values replaces them, size included;
+        images using the matrix follow.
+
+        Args:
+            values: Required. The values (2-D, [height, width]; row 0 at y_min). Any dtype is
+                converted to float64; the size may change.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            x_min: x of the left edge of column 0. Default: 0.
+            y_min: y of the bottom edge of row 0. Default: 0.
+            x_step: Width of a pixel in x. Default: 1.
+            y_step: Height of a pixel in y. Default: 1.
+        """
+        return self.create("editable_matrix", **{"values": values, "name": name, "x_min": x_min, "y_min": y_min, "x_step": x_step, "y_step": y_step})  # type: ignore[return-value]
+
+    def editable_vector(self, *, values: ArrayLike, name: str = UNSET) -> EditableVector:
+        """A vector whose values the client sets. Setting values replaces them, length included;
+        curves using the vector follow.
+
+        Args:
+            values: Required. The values (1-D). Any dtype is converted to float64; the length
+                may change.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("editable_vector", **{"values": values, "name": name})  # type: ignore[return-value]
+
     def equation(self, *, equation: str, x: "Vector", name: str = UNSET, interpolate: bool = UNSET) -> Equation:
         """y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in
         brackets, e.g. "sin([V1]) * [X2]".
@@ -1209,6 +1436,28 @@ class Client(_client.Client):
                 fraction, or peak_one (the largest bin is 1). Default: "number".
         """
         return self.create("histogram", **{"vector": vector, "name": name, "num_bins": num_bins, "range": range, "auto_range": auto_range, "normalization": normalization})  # type: ignore[return-value]
+
+    def image(self, *, matrix: "Matrix", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, has_color_map: bool = UNSET, palette: Literal["grayscale", "red_temperature", "spectrum", "eos_a", "eos_b", "kst_colors", "spectrum_cyclical", "hot_cold"] = UNSET, z_range: Tuple[float, float] = UNSET, z_auto: bool = UNSET, has_contours: bool = UNSET, num_contours: int = UNSET, contour_color: str = UNSET, contour_width: int = UNSET) -> Image:
+        """A matrix shown as a colour map, contours, or both. Add it to a plot with plot.add.
+
+        Args:
+            matrix: Required. The matrix shown.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            ignore_in_auto_scale: Leave it out when the plot scales its axes automatically.
+                Default: False.
+            has_color_map: Show the values as colours (with palette). Default: True.
+            palette: The colour palette. Default: "grayscale".
+            z_range: Values mapped to the ends of the palette. Setting it turns z_auto off.
+            z_auto: The colour scale follows the data's minimum and maximum at every update.
+                Default: True.
+            has_contours: Draw contour lines. Default: False.
+            num_contours: Number of contour levels, evenly spaced. Default: 10.
+            contour_color: Colour of the contour lines. Default: "#ff0000".
+            contour_width: Width of the contour lines; -1 makes it vary with the level. Default:
+                0.
+        """
+        return self.create("image", **{"matrix": matrix, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "has_color_map": has_color_map, "palette": palette, "z_range": z_range, "z_auto": z_auto, "has_contours": has_contours, "num_contours": num_contours, "contour_color": contour_color, "contour_width": contour_width})  # type: ignore[return-value]
 
     def plot(self, *, name: str = UNSET, tab: int = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, title: str = UNSET, x_label: str = UNSET, y_label: str = UNSET, x_log: bool = UNSET, y_log: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET, x_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, y_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, show_legend: bool = UNSET) -> Plot:
         """A plot. Without pos and size at creation it joins the tab's automatic layout.
@@ -1290,9 +1539,12 @@ Client._classes = {
     "data_string": DataString,
     "vector": Vector,
     "data_vector": DataVector,
+    "editable_matrix": EditableMatrix,
+    "editable_vector": EditableVector,
     "equation": Equation,
     "generated_vector": GeneratedVector,
     "histogram": Histogram,
+    "image": Image,
     "view_item": ViewItem,
     "plot": Plot,
     "spectrum": Spectrum,
@@ -1313,9 +1565,12 @@ __all__ = [
     "DataString",
     "Vector",
     "DataVector",
+    "EditableMatrix",
+    "EditableVector",
     "Equation",
     "GeneratedVector",
     "Histogram",
+    "Image",
     "ViewItem",
     "Plot",
     "Spectrum",
