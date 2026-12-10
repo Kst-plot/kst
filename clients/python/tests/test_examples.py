@@ -59,7 +59,8 @@ class TestExamples(unittest.TestCase):
         self.assertTrue(os.path.getsize(os.path.join(self.dir, "damped.kst")) > 0, out)
 
     def test_image_viewer(self):
-        out = self.run_example("image_viewer.py", "5")
+        # The test's private kst, not a kept window named "imgview" left behind.
+        out = self.run_example("image_viewer.py", "5", self.k.socket)
         self.assertIn("showed 5 images of 500x400; view (10.0, 40.0) by (0.0, 30.0)", out)
 
     def test_batch_export(self):

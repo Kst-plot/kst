@@ -6,7 +6,11 @@ FRAMES times (default 100), as an analysis loop producing new images would.
 Zoom and pan in kst while it runs: replacing the data keeps your view, and
 the image may change size. kst keeps running when the script ends.
 
-Usage: image_viewer.py [FRAMES]
+The script uses the kst session named SESSION (default "imgview"), and
+starts a kst window under that name if none is running, so running it
+again reuses the same window. SESSION may also be a socket path.
+
+Usage: image_viewer.py [FRAMES [SESSION]]
 """
 import sys
 import time
@@ -16,6 +20,7 @@ import numpy as np
 import pykst as kst
 
 frames = int(sys.argv[1]) if len(sys.argv) > 1 else 100
+session = sys.argv[2] if len(sys.argv) > 2 else "imgview"
 
 
 def analysis(n):
@@ -27,7 +32,7 @@ def analysis(n):
         yield img.astype(np.float32)      # any numeric dtype works: uint16 from a camera, too
 
 
-k = kst.connect("imgview", start=True)
+k = kst.connect(session, start=True)
 tab = k.add_tab("image")
 images = analysis(frames)
 # Pixels are 0.1 units; row 0 of the array is at the bottom (y_min).
