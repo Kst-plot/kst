@@ -23,6 +23,9 @@ What changed
   (the old ``setValue``/``load`` methods) and every vector and matrix has
   ``.values`` (the old ``get_numpy_array``). Matrices are ``(height,
   width)`` arrays with row 0 at the bottom (see :doc:`arrays`).
+* Fits, filters and the other plugins have a class each
+  (``k.gaussian_fit(x=x, y=y)``; see :doc:`plugins`) instead of
+  ``new_plugin`` and ``new_linear_fit``-style methods.
 * Export: :meth:`Client.export <pykst.Client.export>` writes PNG, SVG,
   PDF, ... or returns the bytes (see :doc:`export`).
 
@@ -32,7 +35,6 @@ Not there yet
 These parts of the old pykst have no replacement in this version; they are
 planned for later ones:
 
-* cross spectra, filters and fits;
 * labels, legends, boxes, lines, arrows, pictures and the other view items
   besides plots;
 * options for data source plugins (see :doc:`objects`).

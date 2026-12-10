@@ -2,8 +2,8 @@ Objects
 =======
 
 Everything in a kst session is an object of a kst type: data sources,
-vectors, scalars, strings, matrices, equations, histograms, spectra, curves,
-images and plots. pykst has a class for each type (:class:`~pykst.DataVector`,
+vectors, scalars, strings, matrices, equations, histograms, spectra, fits
+and other plugins (see :doc:`plugins`), curves, images and plots. pykst has a class for each type (:class:`~pykst.DataVector`,
 :class:`~pykst.Curve`, :class:`~pykst.Plot`, ...) and a method on the client
 to create one, named after the type:
 

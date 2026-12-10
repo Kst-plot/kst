@@ -272,12 +272,12 @@ connection first (`hello_required`).
 
 ```json
 {"jsonrpc": "2.0", "id": 0, "method": "hello",
- "params": {"protocol_versions": ["0.2"],
+ "params": {"protocol_versions": ["0.3"],
             "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
 ```
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
-  "protocol_version": "0.2",
+  "protocol_version": "0.3",
   "kst_version": "3.2.1",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
@@ -352,7 +352,7 @@ and docs are generated from it.
 ```
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
-  "protocol_version": "0.2",
+  "protocol_version": "0.3",
   "kst_version": "3.2.1",
   "types": {
     "object": {
@@ -1121,7 +1121,7 @@ number of dimensions for the property) are answered with `invalid_params`
 - A response that would exceed `max_frame_length` fails with
   `operation_failed`, "too large for one frame"; nothing is sent in part.
   (Range-limited reads come with phase 3's live data.)
-- Events never carry blobs in protocol 0.2.
+- Events never carry blobs in protocol 0.3.
 
 ### 9.5 Example
 

@@ -32,6 +32,7 @@ standard library, and replaces the Python 2 pykst of kst 2.x (see
    sessions
    objects
    arrays
+   plugins
    export
    live
    batches

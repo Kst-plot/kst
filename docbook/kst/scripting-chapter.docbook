@@ -3,7 +3,8 @@
 
 <para>
 Programs can control a running &kst;: open data files, create vectors,
-equations, histograms, spectra, curves, images and plots, send it arrays of
+equations, histograms, spectra, fits, filters and the other plugins, curves,
+images and plots, send it arrays of
 numbers and read them back, export plots to graphics files, and save the
 session. A script can set up a session that you then work with in the &kst;
 window, or run &kst; without a window to build sessions and export plots in
@@ -84,6 +85,35 @@ for i in range(100):
 <para>
 Vectors and matrices created this way are <emphasis>editable</emphasis>
 vectors and matrices; you can save them in a session like any other.
+</para>
+</sect1>
+
+<sect1 id="scripting-plugins">
+<title>Fits, filters and other plugins</title>
+
+<para>
+Every plugin of the <guimenu>Plugins</guimenu> menu can be created from a
+script, with the inputs its dialog asks for. Their outputs are vectors and
+scalars like any other, so a script can plot them or read their values.
+This fits a gaussian to two vectors and plots the fit and the residuals:
+</para>
+
+<programlisting>
+fit = k.gaussian_fit(x=x, y=y)
+k.wait_for_data()
+print(dict(zip(fit.parameter_names, fit.parameters.values)))
+top = k.plot()
+top.add(object=k.curve(x=x, y=y))
+top.add(object=k.curve(x=x, y=fit.fit, color="red"))
+k.plot().add(object=k.curve(x=x, y=fit.residuals))
+</programlisting>
+
+<para>
+Scalar inputs, such as a filter's cut-off frequency or a polynomial fit's
+order, take either a scalar or a number. If a plugin cannot compute (a vector
+that is too short to fit, for example), its <varname>error</varname> property
+says why. The <application>pykst</application> manual lists every plugin,
+with its inputs and outputs.
 </para>
 </sect1>
 
