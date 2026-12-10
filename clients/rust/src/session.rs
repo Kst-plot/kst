@@ -5,6 +5,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
@@ -194,8 +195,11 @@ impl Started {
 }
 
 fn private_directory() -> Result<PathBuf> {
+    // The counter keeps threads that start kst at the same moment apart.
+    static COUNT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("kstrs-{}-{}", std::process::id(), nanos));
+    let n = COUNT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("kstrs-{}-{}-{}", std::process::id(), nanos, n));
     fs::DirBuilder::new()
         .mode(0o700)
         .create(&dir)
