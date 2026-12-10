@@ -31,3 +31,20 @@ Batch: save a session without a window
 
 .. literalinclude:: ../examples/batch_save.py
    :language: python
+
+An image viewer
+---------------
+
+Shows images computed with NumPy and keeps replacing them, while the user
+zooms.
+
+.. literalinclude:: ../examples/image_viewer.py
+   :language: python
+
+Batch export without a window
+-----------------------------
+
+Plots arrays and writes a multi-page PDF and PNGs; for cron jobs and CI.
+
+.. literalinclude:: ../examples/batch_export.py
+   :language: python

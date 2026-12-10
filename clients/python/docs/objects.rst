@@ -2,8 +2,8 @@ Objects
 =======
 
 Everything in a kst session is an object of a kst type: data sources,
-vectors, scalars, strings, matrices, equations, histograms, spectra, curves
-and plots. pykst has a class for each type (:class:`~pykst.DataVector`,
+vectors, scalars, strings, matrices, equations, histograms, spectra, curves,
+images and plots. pykst has a class for each type (:class:`~pykst.DataVector`,
 :class:`~pykst.Curve`, :class:`~pykst.Plot`, ...) and a method on the client
 to create one, named after the type:
 
@@ -46,6 +46,8 @@ Values:
 * NaN and infinities are Python floats;
 * relative file names are made absolute (against the script's current
   directory) before they are sent, since kst may run elsewhere;
+* arrays (a vector's or matrix's ``values``) are NumPy arrays (see
+  :doc:`arrays`);
 * a property that refers to another object (a curve's ``x``, a data
   vector's ``data_source``) takes and returns pykst objects.
 
