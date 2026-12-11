@@ -12,6 +12,7 @@ session copied from another computer.
 | `matlab-2.0.kst` | 2.0 | Saved by Kst 2.0 (2012, formerly `tests/matlab.kst`). Only `fileRelative` was changed. Skipped if the Matlab plugin is not built. | `matlab_basic_types.mat` (copy of `sample_data/`) |
 | `v2.0.9.kst` | 2.0.9 | Saved by Kst 3.2.0 (Dec 2026, before the 2.1.0 format) for this test: line widths of every kind to migrate (curves 0-5, pens, grid, markers), an equation and a label referring to scalars by short name, a filter plugin, a generated vector, a spectrogram, two images, a box, an arrow, a shared axis box, a log axis, two tabs. Its plot markers carry the garbage curve modes that version saved. Absolute paths replaced with `/elsewhere/sessions`. | `y.dat`, `yn.dat`, `testimage.png` |
 | `current-2.1.0.kst` | 2.1.0 | Written by current Kst with `writesession` (below). | `y.dat`, `yn.dat`, `testimage.png` (see `tests/common/testimage.h`) |
+| `lorentzian-amplitide.kst` | 2.1.0 | Saved by Kst 3.2.90 through pykst: an unweighted Lorentzian fit of two editable vectors, whose amplitude that version called "Amplitide", and an equation that uses it. Checks the rename to "Amplitude" on load. | none (the vectors are in the file) |
 
 Sessions older than 2.0.9 change once on their first save: their vectors gain the iMin/iMax
 scalars, which renumbers the scalars' short names. The test allows exactly that.

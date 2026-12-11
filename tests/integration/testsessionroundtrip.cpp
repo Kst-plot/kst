@@ -24,6 +24,7 @@
 #include <cmath>
 
 #include "application.h"
+#include "basicplugin.h"
 #include "curve.h"
 #include "datamatrix.h"
 #include "datasourcepluginmanager.h"
@@ -158,16 +159,26 @@ QStringList withoutScalarShortNames(QStringList lines) {
   return lines;
 }
 
-// Text outside attributes: Kst writes none, so any is a bug, such as attributes written after a
-// child element (QXmlStreamWriter then writes them as text). Returns the first, or nothing.
+// Text outside attributes: Kst writes none except an editable vector's or matrix's <data>, so
+// any other is a bug, such as attributes written after a child element (QXmlStreamWriter then
+// writes them as text). Returns the first, or nothing.
 QString strayText(const QString &file) {
   QFile f(file);
   if (!f.open(QIODevice::ReadOnly)) {
     return "cannot read " + file;
   }
   QXmlStreamReader xml(&f);
+  QStringList open;
   while (!xml.atEnd()) {
-    if (xml.readNext() == QXmlStreamReader::Characters && !xml.isWhitespace()) {
+    const QXmlStreamReader::TokenType token = xml.readNext();
+    if (token == QXmlStreamReader::StartElement) {
+      open << xml.name().toString();
+    } else if (token == QXmlStreamReader::EndElement) {
+      open.removeLast();
+    } else if (token == QXmlStreamReader::Characters && !xml.isWhitespace() &&
+               !(open.size() >= 2 && open.last() == "data" &&
+                 (open.at(open.size() - 2) == "editablevector" ||
+                  open.at(open.size() - 2) == "editablematrix"))) {
       return QString("line %1: %2").arg(xml.lineNumber()).arg(xml.text().left(80));
     }
   }
@@ -274,6 +285,7 @@ private Q_SLOTS:
     QTest::newRow("matlab-2.0") << "matlab-2.0.kst";
     QTest::newRow("v2.0.9") << "v2.0.9.kst";
     QTest::newRow("current-2.1.0") << "current-2.1.0.kst";
+    QTest::newRow("lorentzian-amplitide") << "lorentzian-amplitide.kst";
   }
 
   void roundTrip() {
@@ -444,6 +456,36 @@ private Q_SLOTS:
       }
     }
     QVERIFY(dataVector("yn.dat", "Column 2"));
+  }
+
+  // Saved by Kst 3.2.90, which misspelt the unweighted Lorentzian fit's amplitude "Amplitide".
+  // It loads as "Amplitude", references to it still work, and it saves under the new name.
+  void lorentzianAmplitide() {
+    QString why;
+    QVERIFY2(openSession(sessionFile("lorentzian-amplitide.kst"), &why), qPrintable(why));
+    const ObjectList<BasicPlugin> plugins = store()->getObjects<BasicPlugin>();
+    QCOMPARE(plugins.size(), 1);
+    BasicPluginPtr fit = plugins.first();
+    QCOMPARE(fit->parameterNames(), QStringList({"Amplitude", "x_o", "Half Width", "Offset"}));
+    QVERIFY(fit->outputScalars().contains("Amplitude"));
+    QVERIFY(!fit->outputScalars().contains("Amplitide"));
+    for (const ScalarPtr &s : store()->getObjects<Scalar>()) {
+      QVERIFY2(!s->Name().contains("Amplitide"), qPrintable(s->Name()));
+    }
+    ScalarPtr amplitude = fit->outputScalars()["Amplitude"];
+    QVERIFY(std::isfinite(amplitude->value()) && amplitude->value() != 0.0);
+
+    const ObjectList<Kst::Equation> equations = store()->getObjects<Kst::Equation>();
+    QCOMPARE(equations.size(), 1);
+    QCOMPARE(equations.first()->equation(), QString("[%1]*0+x").arg(amplitude->Name()));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString saved = dir.filePath("saved.kst");
+    QVERIFY(document()->save(saved));
+    const QString text = readLines(saved).join('\n');
+    QVERIFY(text.contains("<outputscalar type=\"Amplitude\" tag=\"Amplitude\"/>"));
+    QVERIFY(!text.contains("Amplitide"));
   }
 };
 
