@@ -3,9 +3,9 @@
 Script the [kst](https://kst-plot.kde.org/) plotting program from Python 3.
 
 pykst talks to a running kst over a local socket, using kst's scripting
-protocol (`devel-docs/ipc_protocol.md` in the kst sources). It needs kst 3.2
-or later with protocol 0.1; it has no dependencies outside the standard
-library. (This is not the old Python 2 pykst of kst 2.x.)
+protocol (`devel-docs/ipc_protocol.md` in the kst sources). It needs kst 3.3
+or later (protocol 0.3) and NumPy. (This is not the old Python 2 pykst of
+kst 2.x.)
 
 ```python
 import pykst as kst
@@ -42,6 +42,12 @@ print(y.length, y.mean)
   method on the client to create one (`k.data_vector(...)`). Properties are
   read from and written to kst on access. `k["V3"]` looks an object up by
   handle; `k.objects(type="vector", name="gyro x")` lists objects.
+* Fits, filters and the other plugins of kst's Plugins menu have a class
+  each too: `fit = k.gaussian_fit(x=x, y=y)`, then `fit.parameters.values`,
+  `fit.fit`, `fit.residuals`. Scalar inputs take a number or a scalar.
+* NumPy arrays go in as editable vectors and matrices
+  (`k.editable_vector(values=a)`) and come back as `.values`;
+  `k.export("plots.pdf")` writes plots to files or returns the bytes.
 * `with k.batch(): ...` sends the writes in the block as one request.
 * Errors from kst raise `pykst.KstError` subclasses (`NoSuchObject`,
   `InvalidParams`, `InUse`, ...); connection problems raise `NotRunning`,
@@ -49,8 +55,8 @@ print(y.length, y.mean)
 
 ## Documentation
 
-The manual is in `docs/` (Sphinx): a guide to sessions, objects, live data,
-batches and errors, the examples, notes for users of the old pykst, and the
+The manual is in `docs/` (Sphinx): a guide to sessions, objects, arrays,
+plugins, export, live data, batches and errors, the examples, notes for users of the old pykst, and the
 reference. Build it with
 
     pip install sphinx

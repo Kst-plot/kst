@@ -53,6 +53,9 @@ struct KSTAPP_EXPORT TypeDesc {
   std::shared_ptr<TypeDesc> items;    // List
   int ndim = 1;                       // Array: 1 or 2
   bool nullable = false;
+  // Handle of scalar or string: a number or string may be given instead
+  // (section 8.2.2); the Value then has literal set.
+  bool orValue = false;
 
   QJsonObject toJson() const;
 
@@ -93,6 +96,9 @@ struct KSTAPP_EXPORT Value {
   QList<Value> list;
   QVector<double> array;   // Array: the elements, C order
   QList<qint64> shape;     // Array
+  // A Handle with orValue given a value instead of a handle: the number is
+  // in d (scalar), the string in s (string).
+  bool literal = false;
 };
 
 // What a handler can use.
@@ -115,20 +121,22 @@ struct KSTAPP_EXPORT PropInfo {
   TypeDesc type;
   bool readOnly = false;
   bool required = false;   // must be given to object.create
-  QJsonValue def;          // default when not given at creation (undefined: none)
+  QJsonValue def = QJsonValue(QJsonValue::Undefined);   // default when not given at creation (undefined: none)
   QString doc;
   Getter get;
   Setter set;
   // Large values (section 5.4): returned only when named; read with getBulk.
   bool bulk = false;
   BulkGetter getBulk;
+  // Plugin inputs, outputs and settings: kst's own name (section 8.2.6).
+  QString kstName;
 };
 
 struct KSTAPP_EXPORT ArgInfo {
   QString name;
   TypeDesc type;
   bool required = false;
-  QJsonValue def;
+  QJsonValue def = QJsonValue(QJsonValue::Undefined);
   QString doc;
 };
 
@@ -149,6 +157,7 @@ struct KSTAPP_EXPORT TypeInfo {
   QString prefix;          // handle prefix, e.g. "V"
   QString doc;
   bool abstract = false;
+  QString plugin;          // plugin types: kst's plugin name
   QList<PropInfo> props;       // own, in the order they are applied
   QList<MethodInfo> methods;   // own
   // Does a target belong to this type (or a subtype)?
@@ -192,6 +201,16 @@ class KSTAPP_EXPORT Registry {
 
 // Registers every type (ipctypes.cpp).
 void registerTypes(Registry &registry);
+// Registers the abstract plugin, fit and filter types and one type per
+// data-object plugin kst has loaded (ipcplugins.cpp).
+void registerPluginTypes(Registry &registry);
+// Plugins, inputs and outputs without a curated IPC name (section 8.2.6),
+// e.g. "Gaussian Fit" or "Gaussian Fit: Offset".  Empty for a kst whose
+// plugins are all in the table; a test checks that.
+KSTAPP_EXPORT QStringList uncuratedPluginNames();
+// Removes the scalars and strings kst made for values given instead of
+// handles (section 8.2.2) that nothing uses any more.
+void removeUnusedLiterals(ObjectStore *store);
 
 // The generic object calls (ipcregistry.cpp).  They throw Error.
 namespace Objects {

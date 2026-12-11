@@ -40,7 +40,7 @@ fn kind<T: std::fmt::Debug>(r: Result<T, Error>) -> ErrorKind {
 #[test]
 fn hello_and_info() {
     let Some(mut k) = start() else { return };
-    assert_eq!(k.protocol_version(), "0.2");
+    assert_eq!(k.protocol_version(), "0.3");
     assert!(!k.kst_version().is_empty());
     let info = k.session_info().unwrap();
     assert_eq!(info["private"], json!(true));
@@ -144,7 +144,7 @@ fn session_calls() {
     k.open(&file).unwrap();
     assert_eq!(k.list(None, Some("answer")).unwrap().len(), 1);
     assert_eq!(k.tabs().unwrap()[0].0, 0);
-    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.2"));
+    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.3"));
 }
 
 #[test]
@@ -312,4 +312,50 @@ fn old_kst() {
         Err(Error::NotRunning(m)) => assert!(m.contains("older than 3.3.0"), "{}", m),
         other => panic!("expected NotRunning, got {:?}", other.err()),
     }
+}
+
+#[test]
+fn plugins() {
+    let Some(mut k) = start() else { return };
+    // Every plugin is a type of its own in describe.
+    let d = k.describe().unwrap();
+    assert_eq!(d["types"]["gaussian_fit"]["plugin"], json!("Gaussian Fit"));
+    assert_eq!(d["types"]["gaussian_fit"]["inherits"], json!("fit"));
+    assert_eq!(d["types"]["polynomial_fit"]["properties"]["order"]["type"]["or_value"], json!(true));
+
+    let xs: Vec<f64> = (0..=200).map(|i| -5.0 + 0.05 * i as f64).collect();
+    let ys: Vec<f64> = xs.iter().map(|x| 3.0 * (-0.5 * ((x - 0.7) / 1.2).powi(2)).exp() + 0.5).collect();
+    let x = k.editable_vector(&xs).unwrap();
+    let y = k.editable_vector(&ys).unwrap();
+    let fit = k.create("gaussian_fit", json!({"x": x, "y": y})).unwrap();
+    assert_eq!(k.type_of(&fit).unwrap(), "gaussian_fit");
+    k.wait_for_data().unwrap();
+    let props = k.get(&fit, &["parameters", "fit", "parameter_names", "error"]).unwrap();
+    assert_eq!(props["error"], json!(""));
+    assert_eq!(props["parameter_names"], json!(["A", "\\sigma", "x_o", "C"]));
+    let p = k.values(props["parameters"].as_str().unwrap()).unwrap().to_f64();
+    for (got, want) in p.iter().zip([3.0, 1.2, 0.7, 0.5]) {
+        assert!((got - want).abs() < 1e-4, "{p:?}");
+    }
+    // The fitted curve can be plotted.
+    k.create("curve", json!({"x": x, "y": props["fit"]})).unwrap();
+
+    // A number for a scalar input, a {"value": ...} for a string input.
+    let poly = k.create("polynomial_fit", json!({"x": x, "y": y, "order": 3})).unwrap();
+    k.set(&poly, json!({"order": 4})).unwrap();
+    k.wait_for_data().unwrap();
+    assert_eq!(k.get_prop(&poly, "parameter_names").unwrap().as_array().unwrap().len(), 5);
+    let gf = k
+        .create("generic_filter", json!({"vector": y, "numerator": {"value": "1"}, "denominator": {"value": "1;0.1"}}))
+        .unwrap();
+    let num = k.get_prop(&gf, "numerator").unwrap();
+    assert_eq!(k.get_prop(num.as_str().unwrap(), "value").unwrap(), json!("1"));
+    assert_eq!(kind(k.create("polynomial_fit", json!({"x": x}))), ErrorKind::InvalidParams);
+
+    // Spectrograms.
+    let g = k.create("spectrogram", json!({"vector": y, "window_size": 50})).unwrap();
+    k.wait_for_data().unwrap();
+    assert!(k.get_prop(&g, "matrix").unwrap().as_str().unwrap().starts_with('M'));
+    assert_eq!(kind(k.delete(&fit, false)), ErrorKind::InUse);
+    assert!(k.delete(&fit, true).unwrap().contains(&fit));
 }

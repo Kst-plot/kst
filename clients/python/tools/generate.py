@@ -70,6 +70,9 @@ def hint(desc: dict) -> str:
         base = "Literal[" + ", ".join(json.dumps(v) for v in desc.get("values", [])) + "]"
     elif kind == "handle":
         base = f'"{class_name(desc.get("of", "object"))}"'
+        if desc.get("or_value"):
+            # a plugin's scalar or string input: a number or string will do
+            base = f'Union[{base}, {"float" if desc.get("of") == "scalar" else "str"}]'
     elif kind == "list":
         base = f"List[{hint(desc.get('items', {}))}]"
     elif kind == "array":
@@ -83,7 +86,9 @@ def get_hint(desc: dict, name: str) -> str:
     # what the getter returns: paths come back as str, outputs as objects
     if desc.get("kind") == "path":
         return "str"
-    if desc.get("kind") == "object" and name == "outputs":
+    if desc.get("kind") == "handle" and desc.get("or_value"):
+        return f'"{class_name(desc.get("of", "object"))}"'
+    if desc.get("kind") == "object" and name in ("outputs", "inputs"):
         return 'Dict[str, "KstObject"]'
     if desc.get("kind") == "array":
         return "np.ndarray"

@@ -4,8 +4,11 @@ Script the [kst](https://kst-plot.kde.org/) plotting program from Rust.
 
 kstrs talks to a running kst over a local socket, using kst's scripting
 protocol (`devel-docs/ipc_protocol.md` in the kst sources; kst 3.3 or later,
-protocol 0.2). It is a blocking client with generic object calls, binary
-arrays and export; typed helpers and data streaming come later.
+protocol 0.3). It is a blocking client with generic object calls, binary
+arrays and export; typed helpers and data streaming come later. Every object
+type, fits and filters included, is created with the generic calls
+(`k.create("gaussian_fit", json!({"x": x, "y": y}))`); a number may be given
+for a scalar input, `{"value": "..."}` for a string input.
 
 ```rust
 use kstrs::{json, Client, StartOptions};

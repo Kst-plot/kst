@@ -175,7 +175,8 @@ void BasicPlugin::internalUpdate() {
   writeLockInputsAndOutputs();
 
   //Call the plugins algorithm to operate on the inputs
-  //and produce the outputs
+  //and produce the outputs.  errorMessage() is that of the last run.
+  _errorString.clear();
   if ( !algorithm() ) {
     Debug::self()->log(tr("There is an error in the %1 algorithm.").arg(propertyString()), Debug::Error);
     unlockInputsAndOutputs();
@@ -228,6 +229,23 @@ void BasicPlugin::createScalars() {
 
 QString BasicPlugin::parameterName(int /*index*/) const {
     return QString();
+}
+
+
+QStringList BasicPlugin::parameterNames() const {
+  QStringList names;
+  if (hasParameterVector()) {
+    VectorPtr vectorParam = _outputVectors.value("Parameters Vector");
+    const int length = vectorParam ? vectorParam->length() : 0;
+    for (int i = 0; i < length; ++i) {
+      const QString name = parameterName(i);
+      if (name.isEmpty()) {
+        break;
+      }
+      names << name;
+    }
+  }
+  return names;
 }
 
 

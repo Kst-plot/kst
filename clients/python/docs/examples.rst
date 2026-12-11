@@ -41,6 +41,22 @@ zooms.
 .. literalinclude:: ../examples/image_viewer.py
    :language: python
 
+Fitting a gaussian
+------------------
+
+Fits noisy data, and plots the fit over the data and the residuals below.
+
+.. literalinclude:: ../examples/fit_gaussian.py
+   :language: python
+
+Smoothing with a boxcar filter
+------------------------------
+
+Filters a noisy signal, plots it, and changes the filter's width.
+
+.. literalinclude:: ../examples/boxcar_filter.py
+   :language: python
+
 Batch export without a window
 -----------------------------
 

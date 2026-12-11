@@ -3,7 +3,8 @@ pykst: script kst from Python
 
 pykst controls `kst <https://kst-plot.kde.org/>`_, the plotting program for
 large and live data sets, from Python 3. A script can open data files,
-create vectors, equations, histograms and spectra, lay out plots, and save
+create vectors, equations, histograms and spectra, fit and filter data
+with kst's plugins, lay out plots, and save
 the session, in a kst window the user then works with, or in a kst without
 a window. NumPy arrays go in as vectors, matrices and images, and come back
 out; plots export to files or to bytes.
@@ -32,6 +33,7 @@ standard library, and replaces the Python 2 pykst of kst 2.x (see
    sessions
    objects
    arrays
+   plugins
    export
    live
    batches

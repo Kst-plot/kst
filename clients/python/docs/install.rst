@@ -51,4 +51,4 @@ pykst does refuses the connection with :class:`pykst.VersionMismatch`.
 During 0.x, each protocol version works only with itself: use the pykst
 that came with your kst.
 
-.. |version_protocol| replace:: 0.2
+.. |version_protocol| replace:: 0.3

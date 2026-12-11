@@ -15,7 +15,7 @@ from numpy.typing import ArrayLike
 from . import client as _client
 from .client import UNSET, KstObject
 
-PROTOCOL_VERSION = "0.2"
+PROTOCOL_VERSION = "0.3"
 
 
 class Object(KstObject):
@@ -28,7 +28,7 @@ class Object(KstObject):
 
     @property
     def type(self) -> str:
-        """The object's type, e.g. "data_vector". Read-only. Default: None."""
+        """The object's type, e.g. "data_vector". Read-only."""
         return self._get("type")
 
     @property
@@ -39,6 +39,566 @@ class Object(KstObject):
     @name.setter
     def name(self, value: str) -> None:
         self._set("name", value)
+
+class DataObject(Object):
+    """Anything that computes outputs from inputs.
+
+    Abstract: objects of its subtypes have it.
+    """
+    _type = "data_object"
+    _schema = {"outputs": {"kind": "object"}}
+
+    @property
+    def outputs(self) -> Dict[str, "KstObject"]:
+        """Output name -> handle. Read-only."""
+        return self._get("outputs")
+
+class Plugin(DataObject):
+    """A data-object plugin: a fit, a filter or another computation kst loads as a plugin. Each
+    plugin is a type of its own.
+
+    Abstract: objects of its subtypes have it.
+    """
+    _type = "plugin"
+    _schema = {"plugin": {"kind": "string"}, "inputs": {"kind": "object"}, "error": {"kind": "string"}}
+
+    @property
+    def plugin(self) -> str:
+        """kst's name of the plugin, as in the Plugins menu, e.g. "Gaussian Fit". Read-only."""
+        return self._get("plugin")
+
+    @property
+    def inputs(self) -> Dict[str, "KstObject"]:
+        """kst's input name -> handle, for every input that is set. Read-only."""
+        return self._get("inputs")
+
+    @property
+    def error(self) -> str:
+        """The plugin's error message from its last computation; "" if it succeeded or has not run
+        yet. On an error the outputs keep their previous values. Read-only.
+        """
+        return self._get("error")
+
+class ActivityLevel(Plugin):
+    """Computes the activity level of a signal as the product of standard deviation and number of
+    reversals over a sliding window.
+    """
+    _type = "activity_level"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "sampling": {"kind": "handle", "of": "scalar", "or_value": True}, "window_width": {"kind": "handle", "of": "scalar", "or_value": True}, "threshold": {"kind": "handle", "of": "scalar", "or_value": True}, "activity": {"kind": "handle", "of": "vector"}, "reversals": {"kind": "handle", "of": "vector"}, "standard_deviation": {"kind": "handle", "of": "vector"}, "denoised": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def sampling(self) -> "Scalar":
+        """Sampling time, in seconds. Default: 0.025."""
+        return self._get("sampling")
+
+    @sampling.setter
+    def sampling(self, value: Union["Scalar", float]) -> None:
+        self._set("sampling", value)
+
+    @property
+    def window_width(self) -> "Scalar":
+        """Window width, in seconds. Default: 3."""
+        return self._get("window_width")
+
+    @window_width.setter
+    def window_width(self, value: Union["Scalar", float]) -> None:
+        self._set("window_width", value)
+
+    @property
+    def threshold(self) -> "Scalar":
+        """Noise threshold. Default: 0.2."""
+        return self._get("threshold")
+
+    @threshold.setter
+    def threshold(self, value: Union["Scalar", float]) -> None:
+        self._set("threshold", value)
+
+    @property
+    def activity(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("activity")
+
+    @property
+    def reversals(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("reversals")
+
+    @property
+    def standard_deviation(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("standard_deviation")
+
+    @property
+    def denoised(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("denoised")
+
+class AutoCorrelation(Plugin):
+    """Generates the auto-correlation of a vector."""
+    _type = "auto_correlation"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "correlation": {"kind": "handle", "of": "vector"}, "lag": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def correlation(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("correlation")
+
+    @property
+    def lag(self) -> "Vector":
+        """Output: the lag of each sample of correlation. Read-only."""
+        return self._get("lag")
+
+class Filter(Plugin):
+    """A filter: an output vector computed sample by sample from an input vector.
+
+    Abstract: objects of its subtypes have it.
+    """
+    _type = "filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the filtered vector. Read-only."""
+        return self._get("output")
+
+class BandPassFilter(Filter):
+    """Filters a vector with a zero phase band pass filter with a butterworth amplitude response."""
+    _type = "band_pass_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "order": {"kind": "handle", "of": "scalar", "or_value": True}, "central_frequency": {"kind": "handle", "of": "scalar", "or_value": True}, "bandwidth": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def order(self) -> "Scalar":
+        """Order of the Butterworth filter. Default: 4."""
+        return self._get("order")
+
+    @order.setter
+    def order(self, value: Union["Scalar", float]) -> None:
+        self._set("order", value)
+
+    @property
+    def central_frequency(self) -> "Scalar":
+        """Central frequency as a fraction of the sample rate. Default: 0.052."""
+        return self._get("central_frequency")
+
+    @central_frequency.setter
+    def central_frequency(self, value: Union["Scalar", float]) -> None:
+        self._set("central_frequency", value)
+
+    @property
+    def bandwidth(self) -> "Scalar":
+        """Width of the band as a fraction of the sample rate. Default: 0.096."""
+        return self._get("bandwidth")
+
+    @bandwidth.setter
+    def bandwidth(self, value: Union["Scalar", float]) -> None:
+        self._set("bandwidth", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class BandStopFilter(Filter):
+    """Filters a vector with a zero phase band stop filter with a butterworth amplitude response."""
+    _type = "band_stop_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "order": {"kind": "handle", "of": "scalar", "or_value": True}, "central_frequency": {"kind": "handle", "of": "scalar", "or_value": True}, "bandwidth": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def order(self) -> "Scalar":
+        """Order of the Butterworth filter. Default: 4."""
+        return self._get("order")
+
+    @order.setter
+    def order(self, value: Union["Scalar", float]) -> None:
+        self._set("order", value)
+
+    @property
+    def central_frequency(self) -> "Scalar":
+        """Central frequency as a fraction of the sample rate. Default: 0.2."""
+        return self._get("central_frequency")
+
+    @central_frequency.setter
+    def central_frequency(self, value: Union["Scalar", float]) -> None:
+        self._set("central_frequency", value)
+
+    @property
+    def bandwidth(self) -> "Scalar":
+        """Width of the band as a fraction of the sample rate. Default: 0.02."""
+        return self._get("bandwidth")
+
+    @bandwidth.setter
+    def bandwidth(self, value: Union["Scalar", float]) -> None:
+        self._set("bandwidth", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class Bin(Plugin):
+    """Bins data into the given size bins.  Each bin contains the mean of the elements belonging to
+    the bin.
+    """
+    _type = "bin"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "bin_size": {"kind": "handle", "of": "scalar", "or_value": True}, "bins": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def bin_size(self) -> "Scalar":
+        """Number of samples averaged into each bin. Default: 10."""
+        return self._get("bin_size")
+
+    @bin_size.setter
+    def bin_size(self, value: Union["Scalar", float]) -> None:
+        self._set("bin_size", value)
+
+    @property
+    def bins(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("bins")
+
+class BoxcarHighPassFilter(Filter):
+    """Computes the boxcar highpass of the input vector."""
+    _type = "boxcar_high_pass_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "samples": {"kind": "handle", "of": "scalar", "or_value": True}, "stages": {"kind": "int"}, "sample_rate": {"kind": "float"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def samples(self) -> "Scalar":
+        """Width of the boxcar, in samples."""
+        return self._get("samples")
+
+    @samples.setter
+    def samples(self, value: Union["Scalar", float]) -> None:
+        self._set("samples", value)
+
+    @property
+    def stages(self) -> int:
+        """Number of boxcar stages applied one after the other. Default: 1."""
+        return self._get("stages")
+
+    @stages.setter
+    def stages(self, value: int) -> None:
+        self._set("stages", value)
+
+    @property
+    def sample_rate(self) -> float:
+        """Sample rate; used only to show the cutoff frequency in the dialog. Default: 1."""
+        return self._get("sample_rate")
+
+    @sample_rate.setter
+    def sample_rate(self, value: float) -> None:
+        self._set("sample_rate", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class BoxcarLowPassFilter(Filter):
+    """Computes the boxcar lowpass of the input vector."""
+    _type = "boxcar_low_pass_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "samples": {"kind": "handle", "of": "scalar", "or_value": True}, "stages": {"kind": "int"}, "sample_rate": {"kind": "float"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def samples(self) -> "Scalar":
+        """Width of the boxcar, in samples."""
+        return self._get("samples")
+
+    @samples.setter
+    def samples(self, value: Union["Scalar", float]) -> None:
+        self._set("samples", value)
+
+    @property
+    def stages(self) -> int:
+        """Number of boxcar stages applied one after the other. Default: 1."""
+        return self._get("stages")
+
+    @stages.setter
+    def stages(self, value: int) -> None:
+        self._set("stages", value)
+
+    @property
+    def sample_rate(self) -> float:
+        """Sample rate; used only to show the cutoff frequency in the dialog. Default: 1."""
+        return self._get("sample_rate")
+
+    @sample_rate.setter
+    def sample_rate(self, value: float) -> None:
+        self._set("sample_rate", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class Chop(Plugin):
+    """Chops a given data set into odd, even, difference, and Index data sets."""
+    _type = "chop"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "odd": {"kind": "handle", "of": "vector"}, "even": {"kind": "handle", "of": "vector"}, "difference": {"kind": "handle", "of": "vector"}, "index": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def odd(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("odd")
+
+    @property
+    def even(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("even")
+
+    @property
+    def difference(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("difference")
+
+    @property
+    def index(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("index")
+
+class Convolve(Plugin):
+    """Generates the convolution of one vector with another."""
+    _type = "convolve"
+    _schema = {"vector_one": {"kind": "handle", "of": "vector"}, "vector_two": {"kind": "handle", "of": "vector"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector_one(self) -> "Vector":
+        """The first input vector."""
+        return self._get("vector_one")
+
+    @vector_one.setter
+    def vector_one(self, value: "Vector") -> None:
+        self._set("vector_one", value)
+
+    @property
+    def vector_two(self) -> "Vector":
+        """The second input vector."""
+        return self._get("vector_two")
+
+    @vector_two.setter
+    def vector_two(self, value: "Vector") -> None:
+        self._set("vector_two", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class CrossCorrelation(Plugin):
+    """Generates the correlation of one vector with another."""
+    _type = "cross_correlation"
+    _schema = {"vector_one": {"kind": "handle", "of": "vector"}, "vector_two": {"kind": "handle", "of": "vector"}, "correlation": {"kind": "handle", "of": "vector"}, "lag": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector_one(self) -> "Vector":
+        """The first input vector."""
+        return self._get("vector_one")
+
+    @vector_one.setter
+    def vector_one(self, value: "Vector") -> None:
+        self._set("vector_one", value)
+
+    @property
+    def vector_two(self) -> "Vector":
+        """The second input vector."""
+        return self._get("vector_two")
+
+    @vector_two.setter
+    def vector_two(self, value: "Vector") -> None:
+        self._set("vector_two", value)
+
+    @property
+    def correlation(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("correlation")
+
+    @property
+    def lag(self) -> "Vector":
+        """Output: the lag of each sample of correlation. Read-only."""
+        return self._get("lag")
+
+class CrossSpectrum(Plugin):
+    """Generates the cross power spectrum of one vector with another."""
+    _type = "cross_spectrum"
+    _schema = {"vector_one": {"kind": "handle", "of": "vector"}, "vector_two": {"kind": "handle", "of": "vector"}, "fft_length_exponent": {"kind": "handle", "of": "scalar", "or_value": True}, "sample_rate": {"kind": "handle", "of": "scalar", "or_value": True}, "frequency": {"kind": "handle", "of": "vector"}, "imaginary": {"kind": "handle", "of": "vector"}, "real": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector_one(self) -> "Vector":
+        """The first input vector."""
+        return self._get("vector_one")
+
+    @vector_one.setter
+    def vector_one(self, value: "Vector") -> None:
+        self._set("vector_one", value)
+
+    @property
+    def vector_two(self) -> "Vector":
+        """The second input vector."""
+        return self._get("vector_two")
+
+    @vector_two.setter
+    def vector_two(self, value: "Vector") -> None:
+        self._set("vector_two", value)
+
+    @property
+    def fft_length_exponent(self) -> "Scalar":
+        """The FFT length is 2 to this power. Default: 10."""
+        return self._get("fft_length_exponent")
+
+    @fft_length_exponent.setter
+    def fft_length_exponent(self, value: Union["Scalar", float]) -> None:
+        self._set("fft_length_exponent", value)
+
+    @property
+    def sample_rate(self) -> "Scalar":
+        """Sample rate of the vectors. Default: 100."""
+        return self._get("sample_rate")
+
+    @sample_rate.setter
+    def sample_rate(self, value: Union["Scalar", float]) -> None:
+        self._set("sample_rate", value)
+
+    @property
+    def frequency(self) -> "Vector":
+        """Output: the frequencies. Read-only."""
+        return self._get("frequency")
+
+    @property
+    def imaginary(self) -> "Vector":
+        """Output: imaginary part of the cross spectrum. Read-only."""
+        return self._get("imaginary")
+
+    @property
+    def real(self) -> "Vector":
+        """Output: real part of the cross spectrum. Read-only."""
+        return self._get("real")
+
+class CumulativeAverage(Filter):
+    """Computes the cumulative average of the input vector."""
+    _type = "cumulative_average"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class CumulativeSum(Filter):
+    """Computes the cumulative sum (integral) of the input vector."""
+    _type = "cumulative_sum"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "scale": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def scale(self) -> "Scalar":
+        """dX: each sample is multiplied by it."""
+        return self._get("scale")
+
+    @scale.setter
+    def scale(self, value: Union["Scalar", float]) -> None:
+        self._set("scale", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
 
 class Relation(Object):
     """Something a plot shows: a curve or an image.
@@ -242,48 +802,48 @@ class Matrix(Object):
 
     @property
     def width(self) -> int:
-        """Number of columns. Read-only. Default: None."""
+        """Number of columns. Read-only."""
         return self._get("width")
 
     @property
     def height(self) -> int:
-        """Number of rows. Read-only. Default: None."""
+        """Number of rows. Read-only."""
         return self._get("height")
 
     @property
     def min(self) -> float:
-        """Smallest value. Read-only. Default: None."""
+        """Smallest value. Read-only."""
         return self._get("min")
 
     @property
     def max(self) -> float:
-        """Largest value. Read-only. Default: None."""
+        """Largest value. Read-only."""
         return self._get("max")
 
     @property
     def x_min(self) -> float:
-        """Read-only. Default: None."""
+        """Read-only."""
         return self._get("x_min")
 
     @property
     def y_min(self) -> float:
-        """Read-only. Default: None."""
+        """Read-only."""
         return self._get("y_min")
 
     @property
     def x_step(self) -> float:
-        """Read-only. Default: None."""
+        """Read-only."""
         return self._get("x_step")
 
     @property
     def y_step(self) -> float:
-        """Read-only. Default: None."""
+        """Read-only."""
         return self._get("y_step")
 
     @property
     def values(self) -> np.ndarray:
         """All the values as float64, shape [height, width]: values[j][i] is at x index i, y index
-        j; row 0 is at y_min (the bottom). Read-only. Default: None.
+        j; row 0 is at y_min (the bottom). Read-only.
         """
         return self._get("values")
 
@@ -373,19 +933,6 @@ class DataMatrix(Matrix):
     def frame(self, value: int) -> None:
         self._set("frame", value)
 
-class DataObject(Object):
-    """Anything that computes outputs from inputs.
-
-    Abstract: objects of its subtypes have it.
-    """
-    _type = "data_object"
-    _schema = {"outputs": {"kind": "object"}}
-
-    @property
-    def outputs(self) -> Dict[str, "KstObject"]:
-        """Output name -> handle. Read-only. Default: None."""
-        return self._get("outputs")
-
 class Scalar(Object):
     """A scalar. Created ones are editable; others (data object outputs, vector statistics, data
     source scalars) are read-only.
@@ -405,7 +952,7 @@ class Scalar(Object):
     @property
     def editable(self) -> bool:
         """Whether value can be set: True for scalars and strings created by a client, False for
-        those kst computes or reads. Read-only. Default: None.
+        those kst computes or reads. Read-only.
         """
         return self._get("editable")
 
@@ -446,34 +993,32 @@ class DataSource(Object):
 
     @property
     def source_type(self) -> str:
-        """The data source plugin that reads it. Read-only. Default: None."""
+        """The data source plugin that reads it. Read-only."""
         return self._get("source_type")
 
     @property
     def fields(self) -> List[str]:
-        """Vector fields. Read-only. Default: None."""
+        """Vector fields. Read-only."""
         return self._get("fields")
 
     @property
     def scalars(self) -> List[str]:
-        """Scalar fields. Read-only. Default: None."""
+        """Scalar fields. Read-only."""
         return self._get("scalars")
 
     @property
     def strings(self) -> List[str]:
-        """String fields. Read-only. Default: None."""
+        """String fields. Read-only."""
         return self._get("strings")
 
     @property
     def matrices(self) -> List[str]:
-        """Matrix fields. Read-only. Default: None."""
+        """Matrix fields. Read-only."""
         return self._get("matrices")
 
     @property
     def frame_count(self) -> int:
-        """Frames in the source (of its INDEX field, or else its first field). Read-only. Default:
-        None.
-        """
+        """Frames in the source (of its INDEX field, or else its first field). Read-only."""
         return self._get("frame_count")
 
     def field_info(self, *, field: str) -> Any:
@@ -497,7 +1042,7 @@ class String(Object):
     @property
     def editable(self) -> bool:
         """Whether value can be set: True for scalars and strings created by a client, False for
-        those kst computes or reads. Read-only. Default: None.
+        those kst computes or reads. Read-only.
         """
         return self._get("editable")
 
@@ -535,29 +1080,29 @@ class Vector(Object):
     @property
     def length(self) -> int:
         """Number of samples. A new vector holds a placeholder (length 1 or 2) until kst has read
-        or computed it; wait_for_data waits for that. Read-only. Default: None.
+        or computed it; wait_for_data waits for that. Read-only.
         """
         return self._get("length")
 
     @property
     def min(self) -> float:
-        """Smallest value (NaN samples are ignored). Read-only. Default: None."""
+        """Smallest value (NaN samples are ignored). Read-only."""
         return self._get("min")
 
     @property
     def max(self) -> float:
-        """Largest value (NaN samples are ignored). Read-only. Default: None."""
+        """Largest value (NaN samples are ignored). Read-only."""
         return self._get("max")
 
     @property
     def mean(self) -> float:
-        """Mean of the values (NaN samples are ignored). Read-only. Default: None."""
+        """Mean of the values (NaN samples are ignored). Read-only."""
         return self._get("mean")
 
     @property
     def values(self) -> np.ndarray:
         """All the values, as plotted (after skip or averaging), as float64. NaN marks a missing
-        sample. Read-only. Default: None.
+        sample. Read-only.
         """
         return self._get("values")
 
@@ -631,10 +1176,101 @@ class DataVector(Vector):
 
     @property
     def samples_per_frame(self) -> int:
-        """Samples per frame of the field; each frame read adds this many samples. Read-only.
-        Default: None.
-        """
+        """Samples per frame of the field; each frame read adds this many samples. Read-only."""
         return self._get("samples_per_frame")
+
+class Deconvolve(Plugin):
+    """Generates the deconvolution of one vector with another."""
+    _type = "deconvolve"
+    _schema = {"vector_one": {"kind": "handle", "of": "vector"}, "vector_two": {"kind": "handle", "of": "vector"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector_one(self) -> "Vector":
+        """The first input vector."""
+        return self._get("vector_one")
+
+    @vector_one.setter
+    def vector_one(self, value: "Vector") -> None:
+        self._set("vector_one", value)
+
+    @property
+    def vector_two(self) -> "Vector":
+        """The second input vector."""
+        return self._get("vector_two")
+
+    @vector_two.setter
+    def vector_two(self, value: "Vector") -> None:
+        self._set("vector_two", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class DespikeFilter(Filter):
+    """Finds and removes spikes using a 3 point difference."""
+    _type = "despike_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "n_sigma": {"kind": "handle", "of": "scalar", "or_value": True}, "spacing": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def n_sigma(self) -> "Scalar":
+        """Samples further than this many sigma from their neighbours are spikes. Default: 5."""
+        return self._get("n_sigma")
+
+    @n_sigma.setter
+    def n_sigma(self, value: Union["Scalar", float]) -> None:
+        self._set("n_sigma", value)
+
+    @property
+    def spacing(self) -> "Scalar":
+        """Distance, in samples, to the neighbours compared with. Default: 1."""
+        return self._get("spacing")
+
+    @spacing.setter
+    def spacing(self, value: Union["Scalar", float]) -> None:
+        self._set("spacing", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class Differentiation(Filter):
+    """Computes the discrete derivative of an input vector"""
+    _type = "differentiation"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "scale": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def scale(self) -> "Scalar":
+        """dX: the step between samples. Default: 1."""
+        return self._get("scale")
+
+    @scale.setter
+    def scale(self, value: Union["Scalar", float]) -> None:
+        self._set("scale", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
 
 class EditableMatrix(Matrix):
     """A matrix whose values the client sets. Setting values replaces them, size included; images
@@ -706,6 +1342,71 @@ class EditableVector(Vector):
     def values(self, value: ArrayLike) -> None:
         self._set("values", value)
 
+class EffectiveBandwidth(Plugin):
+    """Calculates effective bandwidth from an amplitude spectrum."""
+    _type = "effective_bandwidth"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "min_white_noise_frequency": {"kind": "handle", "of": "scalar", "or_value": True}, "sample_rate": {"kind": "handle", "of": "scalar", "or_value": True}, "k": {"kind": "handle", "of": "scalar", "or_value": True}, "white_noise_limit": {"kind": "handle", "of": "scalar"}, "white_noise_sigma": {"kind": "handle", "of": "scalar"}, "effective_bandwidth": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """Frequencies of the spectrum."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The spectrum."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def min_white_noise_frequency(self) -> "Scalar":
+        """Lowest frequency of the white-noise part."""
+        return self._get("min_white_noise_frequency")
+
+    @min_white_noise_frequency.setter
+    def min_white_noise_frequency(self, value: Union["Scalar", float]) -> None:
+        self._set("min_white_noise_frequency", value)
+
+    @property
+    def sample_rate(self) -> "Scalar":
+        """Sample rate of the data, in Hz."""
+        return self._get("sample_rate")
+
+    @sample_rate.setter
+    def sample_rate(self, value: Union["Scalar", float]) -> None:
+        self._set("sample_rate", value)
+
+    @property
+    def k(self) -> "Scalar":
+        """Gain of the instrument."""
+        return self._get("k")
+
+    @k.setter
+    def k(self, value: Union["Scalar", float]) -> None:
+        self._set("k", value)
+
+    @property
+    def white_noise_limit(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("white_noise_limit")
+
+    @property
+    def white_noise_sigma(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("white_noise_sigma")
+
+    @property
+    def effective_bandwidth(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("effective_bandwidth")
+
 class Equation(DataObject):
     """y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in
     brackets, e.g. "sin([V1]) * [X2]".
@@ -744,13 +1445,384 @@ class Equation(DataObject):
 
     @property
     def x_out(self) -> "Vector":
-        """Output: the x values (a copy of x, or x interpolated). Read-only. Default: None."""
+        """Output: the x values (a copy of x, or x interpolated). Read-only."""
         return self._get("x_out")
 
     @property
     def y_out(self) -> "Vector":
-        """Output: the equation's values. Read-only. Default: None."""
+        """Output: the equation's values. Read-only."""
         return self._get("y_out")
+
+class ExponentialFilter(Filter):
+    """Computes the exponential of an input vector."""
+    _type = "exponential_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "alpha": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def alpha(self) -> "Scalar":
+        """Smoothing factor, 0 to 1."""
+        return self._get("alpha")
+
+    @alpha.setter
+    def alpha(self, value: Union["Scalar", float]) -> None:
+        self._set("alpha", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class Fit(Plugin):
+    """A fit of a function to y(x). Besides the outputs listed, 'outputs' has one scalar per fitted
+    parameter, named as in parameter_names.
+
+    Abstract: objects of its subtypes have it.
+    """
+    _type = "fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "parameter_names": {"items": {"kind": "string"}, "kind": "list"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def parameter_names(self) -> List[str]:
+        """kst's names of the fitted parameters, in the order of the parameters vector, e.g. ["A",
+        "\\\\sigma", "x_o", "C"]. Empty until the fit has been computed. Read-only.
+        """
+        return self._get("parameter_names")
+
+class ExponentialFit(Fit):
+    """Generates an exponential fit for a set of data."""
+    _type = "exponential_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class ExponentialWeightedFit(Fit):
+    """Generates an exponential weighted fit for a set of data."""
+    _type = "exponential_weighted_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "weights": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def weights(self) -> "Vector":
+        """The weight of each sample of y."""
+        return self._get("weights")
+
+    @weights.setter
+    def weights(self, value: "Vector") -> None:
+        self._set("weights", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class FlagFilter(Filter):
+    """Outputs the input vector flagged NaN when flag is non-zero."""
+    _type = "flag_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "flag": {"kind": "handle", "of": "vector"}, "mask": {"kind": "int"}, "valid_is_zero": {"kind": "bool"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def flag(self) -> "Vector":
+        """The flags: the output is NaN where a flag is set."""
+        return self._get("flag")
+
+    @flag.setter
+    def flag(self, value: "Vector") -> None:
+        self._set("flag", value)
+
+    @property
+    def mask(self) -> int:
+        """Bits of the flag that count. Default: 65535."""
+        return self._get("mask")
+
+    @mask.setter
+    def mask(self, value: int) -> None:
+        self._set("mask", value)
+
+    @property
+    def valid_is_zero(self) -> bool:
+        """A sample is valid where the masked flag is 0 (otherwise where it is not 0). Default:
+        True.
+        """
+        return self._get("valid_is_zero")
+
+    @valid_is_zero.setter
+    def valid_is_zero(self, value: bool) -> None:
+        self._set("valid_is_zero", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class GaussianFit(Fit):
+    """Generates a gaussian fit for a set of data."""
+    _type = "gaussian_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "offset": {"kind": "handle", "of": "scalar", "or_value": True}, "force_offset": {"kind": "bool"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def offset(self) -> "Scalar":
+        """The offset used when force_offset is set. Default: 0."""
+        return self._get("offset")
+
+    @offset.setter
+    def offset(self, value: Union["Scalar", float]) -> None:
+        self._set("offset", value)
+
+    @property
+    def force_offset(self) -> bool:
+        """Fix the offset at offset instead of fitting it. Default: False."""
+        return self._get("force_offset")
+
+    @force_offset.setter
+    def force_offset(self, value: bool) -> None:
+        self._set("force_offset", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class GaussianWeightedFit(Fit):
+    """Generates a gaussian weighted fit for a set of data."""
+    _type = "gaussian_weighted_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "weights": {"kind": "handle", "of": "vector"}, "offset": {"kind": "handle", "of": "scalar", "or_value": True}, "force_offset": {"kind": "bool"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def weights(self) -> "Vector":
+        """The weight of each sample of y."""
+        return self._get("weights")
+
+    @weights.setter
+    def weights(self, value: "Vector") -> None:
+        self._set("weights", value)
+
+    @property
+    def offset(self) -> "Scalar":
+        """The offset used when force_offset is set. Default: 0."""
+        return self._get("offset")
+
+    @offset.setter
+    def offset(self, value: Union["Scalar", float]) -> None:
+        self._set("offset", value)
+
+    @property
+    def force_offset(self) -> bool:
+        """Fix the offset at offset instead of fitting it. Default: False."""
+        return self._get("force_offset")
+
+    @force_offset.setter
+    def force_offset(self, value: bool) -> None:
+        self._set("force_offset", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
 
 class GeneratedVector(Vector):
     """Evenly spaced values from 'from' to 'to'."""
@@ -783,6 +1855,214 @@ class GeneratedVector(Vector):
     @num_samples.setter
     def num_samples(self, value: int) -> None:
         self._set("num_samples", value)
+
+class GenericFilter(Plugin):
+    """Generates a discrete filter from a continuous-time definition."""
+    _type = "generic_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "sample_time": {"kind": "handle", "of": "scalar", "or_value": True}, "numerator": {"kind": "handle", "of": "string", "or_value": True}, "denominator": {"kind": "handle", "of": "string", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def sample_time(self) -> "Scalar":
+        """Sampling interval. Default: 0."""
+        return self._get("sample_time")
+
+    @sample_time.setter
+    def sample_time(self, value: Union["Scalar", float]) -> None:
+        self._set("sample_time", value)
+
+    @property
+    def numerator(self) -> "String":
+        """Numerator of the transfer function: polynomial coefficients in s, separated by '"""
+        return self._get("numerator")
+
+    @numerator.setter
+    def numerator(self, value: Union["String", str]) -> None:
+        self._set("numerator", value)
+
+    @property
+    def denominator(self) -> "String":
+        """Denominator of the transfer function: polynomial coefficients in s, separated by '"""
+        return self._get("denominator")
+
+    @denominator.setter
+    def denominator(self, value: Union["String", str]) -> None:
+        self._set("denominator", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class GradientFit(Fit):
+    """Generates a gradient fit for a set of data."""
+    _type = "gradient_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "lo": {"kind": "handle", "of": "vector"}, "hi": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the variance of the gradient, in the first element. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def lo(self) -> "Vector":
+        """Output: the fit minus one standard deviation, at each sample of x. Read-only."""
+        return self._get("lo")
+
+    @property
+    def hi(self) -> "Vector":
+        """Output: the fit plus one standard deviation, at each sample of x. Read-only."""
+        return self._get("hi")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class GradientWeightedFit(Fit):
+    """Generates a gradient weighted fit for a set of data."""
+    _type = "gradient_weighted_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "weights": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "lo": {"kind": "handle", "of": "vector"}, "hi": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def weights(self) -> "Vector":
+        """The weight of each sample of y."""
+        return self._get("weights")
+
+    @weights.setter
+    def weights(self, value: "Vector") -> None:
+        self._set("weights", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the variance of the gradient, in the first element. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def lo(self) -> "Vector":
+        """Output: the fit minus one standard deviation, at each sample of x. Read-only."""
+        return self._get("lo")
+
+    @property
+    def hi(self) -> "Vector":
+        """Output: the fit plus one standard deviation, at each sample of x. Read-only."""
+        return self._get("hi")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class HighPassFilter(Filter):
+    """Filters a vector with a zero phase high pass filter with a butterworth amplitude response."""
+    _type = "high_pass_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "cutoff": {"kind": "handle", "of": "scalar", "or_value": True}, "order": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def cutoff(self) -> "Scalar":
+        """Cutoff frequency as a fraction of the sample rate. Default: 0.02."""
+        return self._get("cutoff")
+
+    @cutoff.setter
+    def cutoff(self, value: Union["Scalar", float]) -> None:
+        self._set("cutoff", value)
+
+    @property
+    def order(self) -> "Scalar":
+        """Order of the Butterworth filter. Default: 4."""
+        return self._get("order")
+
+    @order.setter
+    def order(self, value: Union["Scalar", float]) -> None:
+        self._set("order", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
 
 class Histogram(DataObject):
     """A histogram of a vector."""
@@ -838,12 +2118,12 @@ class Histogram(DataObject):
 
     @property
     def bins(self) -> "Vector":
-        """Output: the bin centres. Read-only. Default: None."""
+        """Output: the bin centres. Read-only."""
         return self._get("bins")
 
     @property
     def counts(self) -> "Vector":
-        """Output: the (normalized) counts. Read-only. Default: None."""
+        """Output: the (normalized) counts. Read-only."""
         return self._get("counts")
 
 class Image(Relation):
@@ -937,6 +2217,838 @@ class Image(Relation):
         (the dialog's Smart button). Turns z_auto off.
         """
         self._call_method("z_range_spike_insensitive", {"fraction": fraction})
+
+class InterpolationAkima(Plugin):
+    """Generates a non-rounded Akima interpolation for a set of data."""
+    _type = "interpolation_akima"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_new": {"kind": "handle", "of": "vector"}, "y_interpolated": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def x_new(self) -> "Vector":
+        """The x values to interpolate at."""
+        return self._get("x_new")
+
+    @x_new.setter
+    def x_new(self, value: "Vector") -> None:
+        self._set("x_new", value)
+
+    @property
+    def y_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("y_interpolated")
+
+class InterpolationAkimaPeriodic(Plugin):
+    """Generates a non-rounded periodic Akima interpolation for a set of data."""
+    _type = "interpolation_akima_periodic"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_new": {"kind": "handle", "of": "vector"}, "y_interpolated": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def x_new(self) -> "Vector":
+        """The x values to interpolate at."""
+        return self._get("x_new")
+
+    @x_new.setter
+    def x_new(self, value: "Vector") -> None:
+        self._set("x_new", value)
+
+    @property
+    def y_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("y_interpolated")
+
+class InterpolationCubicSpline(Plugin):
+    """Generates a spline interpolation for a set of data."""
+    _type = "interpolation_cubic_spline"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_new": {"kind": "handle", "of": "vector"}, "y_interpolated": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def x_new(self) -> "Vector":
+        """The x values to interpolate at."""
+        return self._get("x_new")
+
+    @x_new.setter
+    def x_new(self, value: "Vector") -> None:
+        self._set("x_new", value)
+
+    @property
+    def y_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("y_interpolated")
+
+class InterpolationCubicSplinePeriodic(Plugin):
+    """Generates a cubic spline interpolation for a set of data."""
+    _type = "interpolation_cubic_spline_periodic"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_new": {"kind": "handle", "of": "vector"}, "y_interpolated": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def x_new(self) -> "Vector":
+        """The x values to interpolate at."""
+        return self._get("x_new")
+
+    @x_new.setter
+    def x_new(self, value: "Vector") -> None:
+        self._set("x_new", value)
+
+    @property
+    def y_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("y_interpolated")
+
+class InterpolationLinear(Plugin):
+    """Generates a linear interpolation for a set of data."""
+    _type = "interpolation_linear"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_new": {"kind": "handle", "of": "vector"}, "y_interpolated": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def x_new(self) -> "Vector":
+        """The x values to interpolate at."""
+        return self._get("x_new")
+
+    @x_new.setter
+    def x_new(self, value: "Vector") -> None:
+        self._set("x_new", value)
+
+    @property
+    def y_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("y_interpolated")
+
+class InterpolationPolynomial(Plugin):
+    """Generates a polynomial interpolation for a set of data."""
+    _type = "interpolation_polynomial"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_new": {"kind": "handle", "of": "vector"}, "y_interpolated": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def x_new(self) -> "Vector":
+        """The x values to interpolate at."""
+        return self._get("x_new")
+
+    @x_new.setter
+    def x_new(self, value: "Vector") -> None:
+        self._set("x_new", value)
+
+    @property
+    def y_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("y_interpolated")
+
+class KneeFrequencyFit(Fit):
+    """Generates a knee frequency fit for a set of data."""
+    _type = "knee_frequency_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "max_red_noise_frequency": {"kind": "handle", "of": "scalar", "or_value": True}, "min_white_noise_frequency": {"kind": "handle", "of": "scalar", "or_value": True}, "white_noise_c": {"kind": "handle", "of": "scalar", "or_value": True}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def max_red_noise_frequency(self) -> "Scalar":
+        """Highest frequency of the 1/f^a part."""
+        return self._get("max_red_noise_frequency")
+
+    @max_red_noise_frequency.setter
+    def max_red_noise_frequency(self, value: Union["Scalar", float]) -> None:
+        self._set("max_red_noise_frequency", value)
+
+    @property
+    def min_white_noise_frequency(self) -> "Scalar":
+        """Lowest frequency of the white-noise part."""
+        return self._get("min_white_noise_frequency")
+
+    @min_white_noise_frequency.setter
+    def min_white_noise_frequency(self, value: Union["Scalar", float]) -> None:
+        self._set("min_white_noise_frequency", value)
+
+    @property
+    def white_noise_c(self) -> "Scalar":
+        """Initial guess of the white-noise level."""
+        return self._get("white_noise_c")
+
+    @white_noise_c.setter
+    def white_noise_c(self, value: Union["Scalar", float]) -> None:
+        self._set("white_noise_c", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+class LineFit(Plugin):
+    """Generates a line of best fit for a set of data."""
+    _type = "line_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_interpolated": {"kind": "handle", "of": "vector"}, "y_interpolated": {"kind": "handle", "of": "vector"}, "a": {"kind": "handle", "of": "scalar"}, "b": {"kind": "handle", "of": "scalar"}, "chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def x_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("x_interpolated")
+
+    @property
+    def y_interpolated(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("y_interpolated")
+
+    @property
+    def a(self) -> "Scalar":
+        """Output: the intercept. Read-only."""
+        return self._get("a")
+
+    @property
+    def b(self) -> "Scalar":
+        """Output: the slope. Read-only."""
+        return self._get("b")
+
+    @property
+    def chi2(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("chi2")
+
+class LinearFit(Fit):
+    """Generates a linear fit for a set of data."""
+    _type = "linear_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "lo": {"kind": "handle", "of": "vector"}, "hi": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance of the intercept and gradient, as (c00, c01, c11). Read-only."""
+        return self._get("covariance")
+
+    @property
+    def lo(self) -> "Vector":
+        """Output: the fit minus one standard deviation, at each sample of x. Read-only."""
+        return self._get("lo")
+
+    @property
+    def hi(self) -> "Vector":
+        """Output: the fit plus one standard deviation, at each sample of x. Read-only."""
+        return self._get("hi")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class LinearWeightedFit(Fit):
+    """Generates a linear weighted fit for a set of data."""
+    _type = "linear_weighted_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "weights": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "lo": {"kind": "handle", "of": "vector"}, "hi": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def weights(self) -> "Vector":
+        """The weight of each sample of y."""
+        return self._get("weights")
+
+    @weights.setter
+    def weights(self, value: "Vector") -> None:
+        self._set("weights", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance of the intercept and gradient, as (c00, c01, c11). Read-only."""
+        return self._get("covariance")
+
+    @property
+    def lo(self) -> "Vector":
+        """Output: the fit minus one standard deviation, at each sample of x. Read-only."""
+        return self._get("lo")
+
+    @property
+    def hi(self) -> "Vector":
+        """Output: the fit plus one standard deviation, at each sample of x. Read-only."""
+        return self._get("hi")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class LockIn(Plugin):
+    """Lock-In amplifies Input using a Reference carrier wave"""
+    _type = "lock_in"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "reference": {"kind": "handle", "of": "vector"}, "result": {"kind": "handle", "of": "vector"}, "normalized_reference": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def reference(self) -> "Vector":
+        """Input."""
+        return self._get("reference")
+
+    @reference.setter
+    def reference(self, value: "Vector") -> None:
+        self._set("reference", value)
+
+    @property
+    def result(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("result")
+
+    @property
+    def normalized_reference(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("normalized_reference")
+
+class LorentzianFit(Fit):
+    """Generates a lorentzian fit for a set of data."""
+    _type = "lorentzian_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class LorentzianWeightedFit(Fit):
+    """Generates a lorentzian weighted fit for a set of data."""
+    _type = "lorentzian_weighted_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "weights": {"kind": "handle", "of": "vector"}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def weights(self) -> "Vector":
+        """The weight of each sample of y."""
+        return self._get("weights")
+
+    @weights.setter
+    def weights(self, value: "Vector") -> None:
+        self._set("weights", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class LowPassFilter(Filter):
+    """Filters a vector with a zero phase low pass filter with a butterworth amplitude response."""
+    _type = "low_pass_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "cutoff": {"kind": "handle", "of": "scalar", "or_value": True}, "order": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def cutoff(self) -> "Scalar":
+        """Cutoff frequency as a fraction of the sample rate. Default: 0.1."""
+        return self._get("cutoff")
+
+    @cutoff.setter
+    def cutoff(self, value: Union["Scalar", float]) -> None:
+        self._set("cutoff", value)
+
+    @property
+    def order(self) -> "Scalar":
+        """Order of the Butterworth filter. Default: 4."""
+        return self._get("order")
+
+    @order.setter
+    def order(self, value: Union["Scalar", float]) -> None:
+        self._set("order", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class MovingAverage(Filter):
+    """Computes the moving average of the input vector."""
+    _type = "moving_average"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "samples": {"kind": "handle", "of": "scalar", "or_value": True}, "weighted": {"kind": "bool"}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def samples(self) -> "Scalar":
+        """Number of samples averaged."""
+        return self._get("samples")
+
+    @samples.setter
+    def samples(self, value: Union["Scalar", float]) -> None:
+        self._set("samples", value)
+
+    @property
+    def weighted(self) -> bool:
+        """Weight the samples triangularly instead of equally. Default: False."""
+        return self._get("weighted")
+
+    @weighted.setter
+    def weighted(self, value: bool) -> None:
+        self._set("weighted", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class MovingMedian(Filter):
+    """Computes the moving median of the input vector."""
+    _type = "moving_median"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "samples": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def samples(self) -> "Scalar":
+        """Number of samples of which the median is taken."""
+        return self._get("samples")
+
+    @samples.setter
+    def samples(self, value: Union["Scalar", float]) -> None:
+        self._set("samples", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class NoiseAddition(Plugin):
+    """Adds Gaussian noise to a set of data, of a specified standard deviation."""
+    _type = "noise_addition"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "sigma": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def sigma(self) -> "Scalar":
+        """Standard deviation of the gaussian noise added."""
+        return self._get("sigma")
+
+    @sigma.setter
+    def sigma(self, value: Union["Scalar", float]) -> None:
+        self._set("sigma", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class Periodogram(Plugin):
+    """Takes the outputVectorPeriodogram of a given inputVectorData set. The inputVectorData is not
+    assumed to be sampled at equal inputVectorTime intervals.
+    """
+    _type = "periodogram"
+    _schema = {"time": {"kind": "handle", "of": "vector"}, "data": {"kind": "handle", "of": "vector"}, "oversampling": {"kind": "handle", "of": "scalar", "or_value": True}, "nyquist_factor": {"kind": "handle", "of": "scalar", "or_value": True}, "frequency": {"kind": "handle", "of": "vector"}, "periodogram": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def time(self) -> "Vector":
+        """Input."""
+        return self._get("time")
+
+    @time.setter
+    def time(self, value: "Vector") -> None:
+        self._set("time", value)
+
+    @property
+    def data(self) -> "Vector":
+        """Input."""
+        return self._get("data")
+
+    @data.setter
+    def data(self, value: "Vector") -> None:
+        self._set("data", value)
+
+    @property
+    def oversampling(self) -> "Scalar":
+        """Oversampling factor of the frequencies."""
+        return self._get("oversampling")
+
+    @oversampling.setter
+    def oversampling(self, value: Union["Scalar", float]) -> None:
+        self._set("oversampling", value)
+
+    @property
+    def nyquist_factor(self) -> "Scalar":
+        """Highest frequency, as a multiple of the average Nyquist frequency."""
+        return self._get("nyquist_factor")
+
+    @nyquist_factor.setter
+    def nyquist_factor(self, value: Union["Scalar", float]) -> None:
+        self._set("nyquist_factor", value)
+
+    @property
+    def frequency(self) -> "Vector":
+        """Output: the frequencies. Read-only."""
+        return self._get("frequency")
+
+    @property
+    def periodogram(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("periodogram")
+
+class Phase(Plugin):
+    """Phases a given data set to the specified period and zero outputVectorPhase."""
+    _type = "phase"
+    _schema = {"time": {"kind": "handle", "of": "vector"}, "data": {"kind": "handle", "of": "vector"}, "period": {"kind": "handle", "of": "scalar", "or_value": True}, "zero_phase": {"kind": "handle", "of": "scalar", "or_value": True}, "phase": {"kind": "handle", "of": "vector"}, "data_out": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def time(self) -> "Vector":
+        """Input."""
+        return self._get("time")
+
+    @time.setter
+    def time(self, value: "Vector") -> None:
+        self._set("time", value)
+
+    @property
+    def data(self) -> "Vector":
+        """Input."""
+        return self._get("data")
+
+    @data.setter
+    def data(self, value: "Vector") -> None:
+        self._set("data", value)
+
+    @property
+    def period(self) -> "Scalar":
+        """Period to fold with, in units of time."""
+        return self._get("period")
+
+    @period.setter
+    def period(self, value: Union["Scalar", float]) -> None:
+        self._set("period", value)
+
+    @property
+    def zero_phase(self) -> "Scalar":
+        """Time at which the phase is 0."""
+        return self._get("zero_phase")
+
+    @zero_phase.setter
+    def zero_phase(self, value: Union["Scalar", float]) -> None:
+        self._set("zero_phase", value)
+
+    @property
+    def phase(self) -> "Vector":
+        """Output. Read-only."""
+        return self._get("phase")
+
+    @property
+    def data_out(self) -> "Vector":
+        """Output: data, ordered by phase. Read-only."""
+        return self._get("data_out")
 
 class ViewItem(Object):
     """Anything drawn on a tab: plots, labels, legends, boxes, ...
@@ -1070,7 +3182,7 @@ class Plot(ViewItem):
 
     @property
     def relations(self) -> List["Relation"]:
-        """The curves and images it shows. Read-only. Default: None."""
+        """The curves and images it shows. Read-only."""
         return self._get("relations")
 
     def add(self, *, object: "Relation") -> None:
@@ -1084,6 +3196,422 @@ class Plot(ViewItem):
     def remove(self, *, object: "Relation") -> None:
         """Stop showing a curve or image in this plot (it is not deleted)."""
         self._call_method("remove", {"object": object})
+
+class PolynomialFit(Fit):
+    """Generates a polynomial fit for a set of data."""
+    _type = "polynomial_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "order": {"kind": "handle", "of": "scalar", "or_value": True}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def order(self) -> "Scalar":
+        """Order of the polynomial. Default: 2."""
+        return self._get("order")
+
+    @order.setter
+    def order(self, value: Union["Scalar", float]) -> None:
+        self._set("order", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class PolynomialWeightedFit(Fit):
+    """Generates a polynomial weighted fit for a set of data."""
+    _type = "polynomial_weighted_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "weights": {"kind": "handle", "of": "vector"}, "order": {"kind": "handle", "of": "scalar", "or_value": True}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def weights(self) -> "Vector":
+        """The weight of each sample of y."""
+        return self._get("weights")
+
+    @weights.setter
+    def weights(self, value: "Vector") -> None:
+        self._set("weights", value)
+
+    @property
+    def order(self) -> "Scalar":
+        """Order of the polynomial. Default: 2."""
+        return self._get("order")
+
+    @order.setter
+    def order(self, value: Union["Scalar", float]) -> None:
+        self._set("order", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class Shift(Filter):
+    """Shifts (and truncates) a vector."""
+    _type = "shift"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "dx": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def dx(self) -> "Scalar":
+        """Shift, in samples. Default: 0."""
+        return self._get("dx")
+
+    @dx.setter
+    def dx(self, value: Union["Scalar", float]) -> None:
+        self._set("dx", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
+class SinusoidFit(Fit):
+    """Generates a sinusoid fit for a set of data."""
+    _type = "sinusoid_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "harmonics": {"kind": "handle", "of": "scalar", "or_value": True}, "period": {"kind": "handle", "of": "scalar", "or_value": True}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def harmonics(self) -> "Scalar":
+        """Number of harmonics fitted besides the fundamental. Default: 0."""
+        return self._get("harmonics")
+
+    @harmonics.setter
+    def harmonics(self, value: Union["Scalar", float]) -> None:
+        self._set("harmonics", value)
+
+    @property
+    def period(self) -> "Scalar":
+        """Period of the fundamental, in units of x. Default: 1."""
+        return self._get("period")
+
+    @period.setter
+    def period(self, value: Union["Scalar", float]) -> None:
+        self._set("period", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class SinusoidWeightedFit(Fit):
+    """Generates a sinusoid weighted fit for a set of data."""
+    _type = "sinusoid_weighted_fit"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "weights": {"kind": "handle", "of": "vector"}, "harmonics": {"kind": "handle", "of": "scalar", "or_value": True}, "period": {"kind": "handle", "of": "scalar", "or_value": True}, "fit": {"kind": "handle", "of": "vector"}, "residuals": {"kind": "handle", "of": "vector"}, "covariance": {"kind": "handle", "of": "vector"}, "parameters": {"kind": "handle", "of": "vector"}, "reduced_chi2": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def weights(self) -> "Vector":
+        """The weight of each sample of y."""
+        return self._get("weights")
+
+    @weights.setter
+    def weights(self, value: "Vector") -> None:
+        self._set("weights", value)
+
+    @property
+    def harmonics(self) -> "Scalar":
+        """Number of harmonics fitted besides the fundamental. Default: 0."""
+        return self._get("harmonics")
+
+    @harmonics.setter
+    def harmonics(self, value: Union["Scalar", float]) -> None:
+        self._set("harmonics", value)
+
+    @property
+    def period(self) -> "Scalar":
+        """Period of the fundamental, in units of x. Default: 1."""
+        return self._get("period")
+
+    @period.setter
+    def period(self, value: Union["Scalar", float]) -> None:
+        self._set("period", value)
+
+    @property
+    def fit(self) -> "Vector":
+        """Output: the fitted function at each sample of x. Read-only."""
+        return self._get("fit")
+
+    @property
+    def residuals(self) -> "Vector":
+        """Output: y - fit. Read-only."""
+        return self._get("residuals")
+
+    @property
+    def covariance(self) -> "Vector":
+        """Output: the covariance matrix of the parameters, n x n flattened row by row. Read-only."""
+        return self._get("covariance")
+
+    @property
+    def parameters(self) -> "Vector":
+        """Output: the fitted parameters, in the order of parameter_names. Read-only."""
+        return self._get("parameters")
+
+    @property
+    def reduced_chi2(self) -> "Scalar":
+        """Output: chi squared per degree of freedom. Read-only."""
+        return self._get("reduced_chi2")
+
+class Spectrogram(DataObject):
+    """A spectrogram: the spectrum of successive windows of a vector, as a matrix with one column
+    per window (show it with an image).
+    """
+    _type = "spectrogram"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "sample_rate": {"kind": "float"}, "window_size": {"kind": "int"}, "average": {"kind": "bool"}, "fft_length_exponent": {"kind": "int"}, "apodize": {"kind": "bool"}, "apodize_function": {"kind": "enum", "values": ["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"]}, "gaussian_sigma": {"kind": "float"}, "remove_mean": {"kind": "bool"}, "output": {"kind": "enum", "values": ["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"]}, "vector_units": {"kind": "string"}, "rate_units": {"kind": "string"}, "matrix": {"kind": "handle", "of": "matrix"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The vector to take the spectrogram of."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def sample_rate(self) -> float:
+        """Samples per unit of rate_units (e.g. samples per second, for Hz). Default: 100."""
+        return self._get("sample_rate")
+
+    @sample_rate.setter
+    def sample_rate(self, value: float) -> None:
+        self._set("sample_rate", value)
+
+    @property
+    def window_size(self) -> int:
+        """Samples per window, i.e. per column of the matrix. Default: 500."""
+        return self._get("window_size")
+
+    @window_size.setter
+    def window_size(self, value: int) -> None:
+        self._set("window_size", value)
+
+    @property
+    def average(self) -> bool:
+        """Interleaved average of FFTs of length 2^fft_length_exponent within each window. Default:
+        True.
+        """
+        return self._get("average")
+
+    @average.setter
+    def average(self, value: bool) -> None:
+        self._set("average", value)
+
+    @property
+    def fft_length_exponent(self) -> int:
+        """The FFT length is 2 to this power. Default: 12."""
+        return self._get("fft_length_exponent")
+
+    @fft_length_exponent.setter
+    def fft_length_exponent(self, value: int) -> None:
+        self._set("fft_length_exponent", value)
+
+    @property
+    def apodize(self) -> bool:
+        """Apply the apodize_function window before the FFT. Default: True."""
+        return self._get("apodize")
+
+    @apodize.setter
+    def apodize(self, value: bool) -> None:
+        self._set("apodize", value)
+
+    @property
+    def apodize_function(self) -> Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"]:
+        """The window function, if apodize. Default: "original"."""
+        return self._get("apodize_function")
+
+    @apodize_function.setter
+    def apodize_function(self, value: Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"]) -> None:
+        self._set("apodize_function", value)
+
+    @property
+    def gaussian_sigma(self) -> float:
+        """Width of the gaussian window, if apodize_function is gaussian. Default: 1."""
+        return self._get("gaussian_sigma")
+
+    @gaussian_sigma.setter
+    def gaussian_sigma(self, value: float) -> None:
+        self._set("gaussian_sigma", value)
+
+    @property
+    def remove_mean(self) -> bool:
+        """Subtract the mean before the FFT. Default: True."""
+        return self._get("remove_mean")
+
+    @remove_mean.setter
+    def remove_mean(self, value: bool) -> None:
+        self._set("remove_mean", value)
+
+    @property
+    def output(self) -> Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"]:
+        """What each column holds: amplitude or power, as a spectral density or a spectrum.
+        Default: "power_spectral_density".
+        """
+        return self._get("output")
+
+    @output.setter
+    def output(self, value: Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"]) -> None:
+        self._set("output", value)
+
+    @property
+    def vector_units(self) -> str:
+        """Units of the vector, e.g. "V"; used in the spectrum's units. Default: "V"."""
+        return self._get("vector_units")
+
+    @vector_units.setter
+    def vector_units(self, value: str) -> None:
+        self._set("vector_units", value)
+
+    @property
+    def rate_units(self) -> str:
+        """Units of sample_rate and of the frequency output, e.g. "Hz". Default: "Hz"."""
+        return self._get("rate_units")
+
+    @rate_units.setter
+    def rate_units(self, value: str) -> None:
+        self._set("rate_units", value)
+
+    @property
+    def matrix(self) -> "Matrix":
+        """Output: the spectrogram, x = time (window), y = frequency. Read-only."""
+        return self._get("matrix")
 
 class Spectrum(DataObject):
     """The spectrum of a vector."""
@@ -1193,13 +3721,188 @@ class Spectrum(DataObject):
 
     @property
     def frequency(self) -> "Vector":
-        """Output: the frequencies. Read-only. Default: None."""
+        """Output: the frequencies. Read-only."""
         return self._get("frequency")
 
     @property
     def spectrum(self) -> "Vector":
-        """Output: the spectrum. Read-only. Default: None."""
+        """Output: the spectrum. Read-only."""
         return self._get("spectrum")
+
+class Statistics(Plugin):
+    """Determines statistics for a given inputVector set."""
+    _type = "statistics"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "mean": {"kind": "handle", "of": "scalar"}, "minimum": {"kind": "handle", "of": "scalar"}, "maximum": {"kind": "handle", "of": "scalar"}, "variance": {"kind": "handle", "of": "scalar"}, "standard_deviation": {"kind": "handle", "of": "scalar"}, "median": {"kind": "handle", "of": "scalar"}, "absolute_deviation": {"kind": "handle", "of": "scalar"}, "skewness": {"kind": "handle", "of": "scalar"}, "kurtosis": {"kind": "handle", "of": "scalar"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def mean(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("mean")
+
+    @property
+    def minimum(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("minimum")
+
+    @property
+    def maximum(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("maximum")
+
+    @property
+    def variance(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("variance")
+
+    @property
+    def standard_deviation(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("standard_deviation")
+
+    @property
+    def median(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("median")
+
+    @property
+    def absolute_deviation(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("absolute_deviation")
+
+    @property
+    def skewness(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("skewness")
+
+    @property
+    def kurtosis(self) -> "Scalar":
+        """Output. Read-only."""
+        return self._get("kurtosis")
+
+class SyncBin(Plugin):
+    """Synchronously coadd vector Y into inputScalarBins defined by vector X.  Like a 1D map."""
+    _type = "sync_bin"
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "num_bins": {"kind": "handle", "of": "scalar", "or_value": True}, "x_min": {"kind": "handle", "of": "scalar", "or_value": True}, "x_max": {"kind": "handle", "of": "scalar", "or_value": True}, "x_out": {"kind": "handle", "of": "vector"}, "y_out": {"kind": "handle", "of": "vector"}, "y_error": {"kind": "handle", "of": "vector"}, "count": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def x(self) -> "Vector":
+        """The x vector."""
+        return self._get("x")
+
+    @x.setter
+    def x(self, value: "Vector") -> None:
+        self._set("x", value)
+
+    @property
+    def y(self) -> "Vector":
+        """The y vector: the data."""
+        return self._get("y")
+
+    @y.setter
+    def y(self, value: "Vector") -> None:
+        self._set("y", value)
+
+    @property
+    def num_bins(self) -> "Scalar":
+        """Input."""
+        return self._get("num_bins")
+
+    @num_bins.setter
+    def num_bins(self, value: Union["Scalar", float]) -> None:
+        self._set("num_bins", value)
+
+    @property
+    def x_min(self) -> "Scalar":
+        """Input."""
+        return self._get("x_min")
+
+    @x_min.setter
+    def x_min(self, value: Union["Scalar", float]) -> None:
+        self._set("x_min", value)
+
+    @property
+    def x_max(self) -> "Scalar":
+        """Input."""
+        return self._get("x_max")
+
+    @x_max.setter
+    def x_max(self, value: Union["Scalar", float]) -> None:
+        self._set("x_max", value)
+
+    @property
+    def x_out(self) -> "Vector":
+        """Output: the bin centres. Read-only."""
+        return self._get("x_out")
+
+    @property
+    def y_out(self) -> "Vector":
+        """Output: the mean of y in each bin. Read-only."""
+        return self._get("y_out")
+
+    @property
+    def y_error(self) -> "Vector":
+        """Output: the error of y_out. Read-only."""
+        return self._get("y_error")
+
+    @property
+    def count(self) -> "Vector":
+        """Output: the number of samples in each bin. Read-only."""
+        return self._get("count")
+
+class UnwindFilter(Filter):
+    """Unwinds data that have wrapped."""
+    _type = "unwind_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "maximum": {"kind": "handle", "of": "scalar", "or_value": True}, "minimum": {"kind": "handle", "of": "scalar", "or_value": True}, "step": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def maximum(self) -> "Scalar":
+        """Upper end of the wrapped range. Default: 360."""
+        return self._get("maximum")
+
+    @maximum.setter
+    def maximum(self, value: Union["Scalar", float]) -> None:
+        self._set("maximum", value)
+
+    @property
+    def minimum(self) -> "Scalar":
+        """Lower end of the wrapped range. Default: 0."""
+        return self._get("minimum")
+
+    @minimum.setter
+    def minimum(self, value: Union["Scalar", float]) -> None:
+        self._set("minimum", value)
+
+    @property
+    def step(self) -> "Scalar":
+        """A jump larger than this percentage of the range is a wrap. Default: 50."""
+        return self._get("step")
+
+    @step.setter
+    def step(self, value: Union["Scalar", float]) -> None:
+        self._set("step", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
 
 class VectorScalar(Scalar):
     """One frame of a vector field of a data source."""
@@ -1233,11 +3936,207 @@ class VectorScalar(Scalar):
     def frame(self, value: int) -> None:
         self._set("frame", value)
 
+class WindowFilter(Filter):
+    """Suppresses data outside of a given range."""
+    _type = "window_filter"
+    _schema = {"vector": {"kind": "handle", "of": "vector"}, "maximum": {"kind": "handle", "of": "scalar", "or_value": True}, "minimum": {"kind": "handle", "of": "scalar", "or_value": True}, "output": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def vector(self) -> "Vector":
+        """The input vector."""
+        return self._get("vector")
+
+    @vector.setter
+    def vector(self, value: "Vector") -> None:
+        self._set("vector", value)
+
+    @property
+    def maximum(self) -> "Scalar":
+        """Samples above it become NaN. Default: 1."""
+        return self._get("maximum")
+
+    @maximum.setter
+    def maximum(self, value: Union["Scalar", float]) -> None:
+        self._set("maximum", value)
+
+    @property
+    def minimum(self) -> "Scalar":
+        """Samples below it become NaN. Default: 0."""
+        return self._get("minimum")
+
+    @minimum.setter
+    def minimum(self, value: Union["Scalar", float]) -> None:
+        self._set("minimum", value)
+
+    @property
+    def output(self) -> "Vector":
+        """Output: the result. Read-only."""
+        return self._get("output")
+
 
 class Client(_client.Client):
     """A connection to one kst session, with a method to create each kst type. Use pykst.connect()
     or pykst.start().
     """
+
+    def activity_level(self, *, vector: "Vector", name: str = UNSET, sampling: Union["Scalar", float] = UNSET, window_width: Union["Scalar", float] = UNSET, threshold: Union["Scalar", float] = UNSET) -> ActivityLevel:
+        """Computes the activity level of a signal as the product of standard deviation and number
+        of reversals over a sliding window.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            sampling: Sampling time, in seconds. Default: 0.025.
+            window_width: Window width, in seconds. Default: 3.
+            threshold: Noise threshold. Default: 0.2.
+        """
+        return self.create("activity_level", **{"vector": vector, "name": name, "sampling": sampling, "window_width": window_width, "threshold": threshold})  # type: ignore[return-value]
+
+    def auto_correlation(self, *, vector: "Vector", name: str = UNSET) -> AutoCorrelation:
+        """Generates the auto-correlation of a vector.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("auto_correlation", **{"vector": vector, "name": name})  # type: ignore[return-value]
+
+    def band_pass_filter(self, *, vector: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, central_frequency: Union["Scalar", float] = UNSET, bandwidth: Union["Scalar", float] = UNSET) -> BandPassFilter:
+        """Filters a vector with a zero phase band pass filter with a butterworth amplitude
+        response.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            order: Order of the Butterworth filter. Default: 4.
+            central_frequency: Central frequency as a fraction of the sample rate. Default:
+                0.052.
+            bandwidth: Width of the band as a fraction of the sample rate. Default: 0.096.
+        """
+        return self.create("band_pass_filter", **{"vector": vector, "name": name, "order": order, "central_frequency": central_frequency, "bandwidth": bandwidth})  # type: ignore[return-value]
+
+    def band_stop_filter(self, *, vector: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, central_frequency: Union["Scalar", float] = UNSET, bandwidth: Union["Scalar", float] = UNSET) -> BandStopFilter:
+        """Filters a vector with a zero phase band stop filter with a butterworth amplitude
+        response.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            order: Order of the Butterworth filter. Default: 4.
+            central_frequency: Central frequency as a fraction of the sample rate. Default: 0.2.
+            bandwidth: Width of the band as a fraction of the sample rate. Default: 0.02.
+        """
+        return self.create("band_stop_filter", **{"vector": vector, "name": name, "order": order, "central_frequency": central_frequency, "bandwidth": bandwidth})  # type: ignore[return-value]
+
+    def bin(self, *, vector: "Vector", name: str = UNSET, bin_size: Union["Scalar", float] = UNSET) -> Bin:
+        """Bins data into the given size bins.  Each bin contains the mean of the elements
+        belonging to the bin.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            bin_size: Number of samples averaged into each bin. Default: 10.
+        """
+        return self.create("bin", **{"vector": vector, "name": name, "bin_size": bin_size})  # type: ignore[return-value]
+
+    def boxcar_high_pass_filter(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, stages: int = UNSET, sample_rate: float = UNSET) -> BoxcarHighPassFilter:
+        """Computes the boxcar highpass of the input vector.
+
+        Args:
+            vector: Required. The input vector.
+            samples: Required. Width of the boxcar, in samples.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            stages: Number of boxcar stages applied one after the other. Default: 1.
+            sample_rate: Sample rate; used only to show the cutoff frequency in the dialog.
+                Default: 1.
+        """
+        return self.create("boxcar_high_pass_filter", **{"vector": vector, "samples": samples, "name": name, "stages": stages, "sample_rate": sample_rate})  # type: ignore[return-value]
+
+    def boxcar_low_pass_filter(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, stages: int = UNSET, sample_rate: float = UNSET) -> BoxcarLowPassFilter:
+        """Computes the boxcar lowpass of the input vector.
+
+        Args:
+            vector: Required. The input vector.
+            samples: Required. Width of the boxcar, in samples.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            stages: Number of boxcar stages applied one after the other. Default: 1.
+            sample_rate: Sample rate; used only to show the cutoff frequency in the dialog.
+                Default: 1.
+        """
+        return self.create("boxcar_low_pass_filter", **{"vector": vector, "samples": samples, "name": name, "stages": stages, "sample_rate": sample_rate})  # type: ignore[return-value]
+
+    def chop(self, *, vector: "Vector", name: str = UNSET) -> Chop:
+        """Chops a given data set into odd, even, difference, and Index data sets.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("chop", **{"vector": vector, "name": name})  # type: ignore[return-value]
+
+    def convolve(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET) -> Convolve:
+        """Generates the convolution of one vector with another.
+
+        Args:
+            vector_one: Required. The first input vector.
+            vector_two: Required. The second input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("convolve", **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
+
+    def cross_correlation(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET) -> CrossCorrelation:
+        """Generates the correlation of one vector with another.
+
+        Args:
+            vector_one: Required. The first input vector.
+            vector_two: Required. The second input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("cross_correlation", **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
+
+    def cross_spectrum(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET, fft_length_exponent: Union["Scalar", float] = UNSET, sample_rate: Union["Scalar", float] = UNSET) -> CrossSpectrum:
+        """Generates the cross power spectrum of one vector with another.
+
+        Args:
+            vector_one: Required. The first input vector.
+            vector_two: Required. The second input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            fft_length_exponent: The FFT length is 2 to this power. Default: 10.
+            sample_rate: Sample rate of the vectors. Default: 100.
+        """
+        return self.create("cross_spectrum", **{"vector_one": vector_one, "vector_two": vector_two, "name": name, "fft_length_exponent": fft_length_exponent, "sample_rate": sample_rate})  # type: ignore[return-value]
+
+    def cumulative_average(self, *, vector: "Vector", name: str = UNSET) -> CumulativeAverage:
+        """Computes the cumulative average of the input vector.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("cumulative_average", **{"vector": vector, "name": name})  # type: ignore[return-value]
+
+    def cumulative_sum(self, *, vector: "Vector", scale: Union["Scalar", float], name: str = UNSET) -> CumulativeSum:
+        """Computes the cumulative sum (integral) of the input vector.
+
+        Args:
+            vector: Required. The input vector.
+            scale: Required. dX: each sample is multiplied by it.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("cumulative_sum", **{"vector": vector, "scale": scale, "name": name})  # type: ignore[return-value]
 
     def curve(self, *, x: "Vector", y: "Vector", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, x_error: Optional["Vector"] = UNSET, y_error: Optional["Vector"] = UNSET, x_minus_error: Optional["Vector"] = UNSET, y_minus_error: Optional["Vector"] = UNSET, color: str = UNSET, line_width: float = UNSET, line_style: Literal["solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, has_lines: bool = UNSET, has_points: bool = UNSET, point_type: int = UNSET, point_size: float = UNSET, point_density: int = UNSET, has_bars: bool = UNSET, bar_fill_color: str = UNSET, has_head: bool = UNSET, head_color: str = UNSET) -> Curve:
         """y against x, with optional error bars.
@@ -1368,6 +4267,41 @@ class Client(_client.Client):
         """
         return self.create("data_vector", **{"data_source": data_source, "field": field, "name": name, "start": start, "num_frames": num_frames, "count_from_end": count_from_end, "skip": skip, "skip_average": skip_average})  # type: ignore[return-value]
 
+    def deconvolve(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET) -> Deconvolve:
+        """Generates the deconvolution of one vector with another.
+
+        Args:
+            vector_one: Required. The first input vector.
+            vector_two: Required. The second input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("deconvolve", **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
+
+    def despike_filter(self, *, vector: "Vector", name: str = UNSET, n_sigma: Union["Scalar", float] = UNSET, spacing: Union["Scalar", float] = UNSET) -> DespikeFilter:
+        """Finds and removes spikes using a 3 point difference.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            n_sigma: Samples further than this many sigma from their neighbours are spikes.
+                Default: 5.
+            spacing: Distance, in samples, to the neighbours compared with. Default: 1.
+        """
+        return self.create("despike_filter", **{"vector": vector, "name": name, "n_sigma": n_sigma, "spacing": spacing})  # type: ignore[return-value]
+
+    def differentiation(self, *, vector: "Vector", name: str = UNSET, scale: Union["Scalar", float] = UNSET) -> Differentiation:
+        """Computes the discrete derivative of an input vector
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            scale: dX: the step between samples. Default: 1.
+        """
+        return self.create("differentiation", **{"vector": vector, "name": name, "scale": scale})  # type: ignore[return-value]
+
     def editable_matrix(self, *, values: ArrayLike, name: str = UNSET, x_min: float = UNSET, y_min: float = UNSET, x_step: float = UNSET, y_step: float = UNSET) -> EditableMatrix:
         """A matrix whose values the client sets. Setting values replaces them, size included;
         images using the matrix follow.
@@ -1396,6 +4330,20 @@ class Client(_client.Client):
         """
         return self.create("editable_vector", **{"values": values, "name": name})  # type: ignore[return-value]
 
+    def effective_bandwidth(self, *, x: "Vector", y: "Vector", min_white_noise_frequency: Union["Scalar", float], sample_rate: Union["Scalar", float], k: Union["Scalar", float], name: str = UNSET) -> EffectiveBandwidth:
+        """Calculates effective bandwidth from an amplitude spectrum.
+
+        Args:
+            x: Required. Frequencies of the spectrum.
+            y: Required. The spectrum.
+            min_white_noise_frequency: Required. Lowest frequency of the white-noise part.
+            sample_rate: Required. Sample rate of the data, in Hz.
+            k: Required. Gain of the instrument.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("effective_bandwidth", **{"x": x, "y": y, "min_white_noise_frequency": min_white_noise_frequency, "sample_rate": sample_rate, "k": k, "name": name})  # type: ignore[return-value]
+
     def equation(self, *, equation: str, x: "Vector", name: str = UNSET, interpolate: bool = UNSET) -> Equation:
         """y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in
         brackets, e.g. "sin([V1]) * [X2]".
@@ -1410,6 +4358,81 @@ class Client(_client.Client):
         """
         return self.create("equation", **{"equation": equation, "x": x, "name": name, "interpolate": interpolate})  # type: ignore[return-value]
 
+    def exponential_filter(self, *, vector: "Vector", alpha: Union["Scalar", float], name: str = UNSET) -> ExponentialFilter:
+        """Computes the exponential of an input vector.
+
+        Args:
+            vector: Required. The input vector.
+            alpha: Required. Smoothing factor, 0 to 1.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("exponential_filter", **{"vector": vector, "alpha": alpha, "name": name})  # type: ignore[return-value]
+
+    def exponential_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> ExponentialFit:
+        """Generates an exponential fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("exponential_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+
+    def exponential_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> ExponentialWeightedFit:
+        """Generates an exponential weighted fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            weights: Required. The weight of each sample of y.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("exponential_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+
+    def flag_filter(self, *, vector: "Vector", flag: "Vector", name: str = UNSET, mask: int = UNSET, valid_is_zero: bool = UNSET) -> FlagFilter:
+        """Outputs the input vector flagged NaN when flag is non-zero.
+
+        Args:
+            vector: Required. The input vector.
+            flag: Required. The flags: the output is NaN where a flag is set.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            mask: Bits of the flag that count. Default: 65535.
+            valid_is_zero: A sample is valid where the masked flag is 0 (otherwise where it is
+                not 0). Default: True.
+        """
+        return self.create("flag_filter", **{"vector": vector, "flag": flag, "name": name, "mask": mask, "valid_is_zero": valid_is_zero})  # type: ignore[return-value]
+
+    def gaussian_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, offset: Union["Scalar", float] = UNSET, force_offset: bool = UNSET) -> GaussianFit:
+        """Generates a gaussian fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            offset: The offset used when force_offset is set. Default: 0.
+            force_offset: Fix the offset at offset instead of fitting it. Default: False.
+        """
+        return self.create("gaussian_fit", **{"x": x, "y": y, "name": name, "offset": offset, "force_offset": force_offset})  # type: ignore[return-value]
+
+    def gaussian_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, offset: Union["Scalar", float] = UNSET, force_offset: bool = UNSET) -> GaussianWeightedFit:
+        """Generates a gaussian weighted fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            weights: Required. The weight of each sample of y.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            offset: The offset used when force_offset is set. Default: 0.
+            force_offset: Fix the offset at offset instead of fitting it. Default: False.
+        """
+        return self.create("gaussian_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name, "offset": offset, "force_offset": force_offset})  # type: ignore[return-value]
+
     def generated_vector(self, *, name: str = UNSET, from_: float = UNSET, to: float = UNSET, num_samples: int = UNSET) -> GeneratedVector:
         """Evenly spaced values from 'from' to 'to'.
 
@@ -1421,6 +4444,57 @@ class Client(_client.Client):
             num_samples: Number of values, at least 2. Default: 100.
         """
         return self.create("generated_vector", **{"name": name, "from": from_, "to": to, "num_samples": num_samples})  # type: ignore[return-value]
+
+    def generic_filter(self, *, vector: "Vector", numerator: Union["String", str], denominator: Union["String", str], name: str = UNSET, sample_time: Union["Scalar", float] = UNSET) -> GenericFilter:
+        """Generates a discrete filter from a continuous-time definition.
+
+        Args:
+            vector: Required. The input vector.
+            numerator: Required. Numerator of the transfer function: polynomial coefficients in
+                s, separated by '
+            denominator: Required. Denominator of the transfer function: polynomial coefficients
+                in s, separated by '
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            sample_time: Sampling interval. Default: 0.
+        """
+        return self.create("generic_filter", **{"vector": vector, "numerator": numerator, "denominator": denominator, "name": name, "sample_time": sample_time})  # type: ignore[return-value]
+
+    def gradient_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> GradientFit:
+        """Generates a gradient fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("gradient_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+
+    def gradient_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> GradientWeightedFit:
+        """Generates a gradient weighted fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            weights: Required. The weight of each sample of y.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("gradient_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+
+    def high_pass_filter(self, *, vector: "Vector", name: str = UNSET, cutoff: Union["Scalar", float] = UNSET, order: Union["Scalar", float] = UNSET) -> HighPassFilter:
+        """Filters a vector with a zero phase high pass filter with a butterworth amplitude
+        response.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            cutoff: Cutoff frequency as a fraction of the sample rate. Default: 0.02.
+            order: Order of the Butterworth filter. Default: 4.
+        """
+        return self.create("high_pass_filter", **{"vector": vector, "name": name, "cutoff": cutoff, "order": order})  # type: ignore[return-value]
 
     def histogram(self, *, vector: "Vector", name: str = UNSET, num_bins: int = UNSET, range: Tuple[float, float] = UNSET, auto_range: bool = UNSET, normalization: Literal["number", "percent", "fraction", "peak_one"] = UNSET) -> Histogram:
         """A histogram of a vector.
@@ -1459,6 +4533,235 @@ class Client(_client.Client):
         """
         return self.create("image", **{"matrix": matrix, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "has_color_map": has_color_map, "palette": palette, "z_range": z_range, "z_auto": z_auto, "has_contours": has_contours, "num_contours": num_contours, "contour_color": contour_color, "contour_width": contour_width})  # type: ignore[return-value]
 
+    def interpolation_akima(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationAkima:
+        """Generates a non-rounded Akima interpolation for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            x_new: Required. The x values to interpolate at.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("interpolation_akima", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+
+    def interpolation_akima_periodic(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationAkimaPeriodic:
+        """Generates a non-rounded periodic Akima interpolation for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            x_new: Required. The x values to interpolate at.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("interpolation_akima_periodic", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+
+    def interpolation_cubic_spline(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationCubicSpline:
+        """Generates a spline interpolation for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            x_new: Required. The x values to interpolate at.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("interpolation_cubic_spline", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+
+    def interpolation_cubic_spline_periodic(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationCubicSplinePeriodic:
+        """Generates a cubic spline interpolation for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            x_new: Required. The x values to interpolate at.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("interpolation_cubic_spline_periodic", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+
+    def interpolation_linear(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationLinear:
+        """Generates a linear interpolation for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            x_new: Required. The x values to interpolate at.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("interpolation_linear", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+
+    def interpolation_polynomial(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationPolynomial:
+        """Generates a polynomial interpolation for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            x_new: Required. The x values to interpolate at.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("interpolation_polynomial", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+
+    def knee_frequency_fit(self, *, x: "Vector", y: "Vector", max_red_noise_frequency: Union["Scalar", float], min_white_noise_frequency: Union["Scalar", float], white_noise_c: Union["Scalar", float], name: str = UNSET) -> KneeFrequencyFit:
+        """Generates a knee frequency fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            max_red_noise_frequency: Required. Highest frequency of the 1/f^a part.
+            min_white_noise_frequency: Required. Lowest frequency of the white-noise part.
+            white_noise_c: Required. Initial guess of the white-noise level.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("knee_frequency_fit", **{"x": x, "y": y, "max_red_noise_frequency": max_red_noise_frequency, "min_white_noise_frequency": min_white_noise_frequency, "white_noise_c": white_noise_c, "name": name})  # type: ignore[return-value]
+
+    def line_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> LineFit:
+        """Generates a line of best fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("line_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+
+    def linear_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> LinearFit:
+        """Generates a linear fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("linear_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+
+    def linear_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> LinearWeightedFit:
+        """Generates a linear weighted fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            weights: Required. The weight of each sample of y.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("linear_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+
+    def lock_in(self, *, vector: "Vector", reference: "Vector", name: str = UNSET) -> LockIn:
+        """Lock-In amplifies Input using a Reference carrier wave
+
+        Args:
+            vector: Required. The input vector.
+            reference: Required. Input.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("lock_in", **{"vector": vector, "reference": reference, "name": name})  # type: ignore[return-value]
+
+    def lorentzian_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> LorentzianFit:
+        """Generates a lorentzian fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("lorentzian_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+
+    def lorentzian_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> LorentzianWeightedFit:
+        """Generates a lorentzian weighted fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            weights: Required. The weight of each sample of y.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("lorentzian_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+
+    def low_pass_filter(self, *, vector: "Vector", name: str = UNSET, cutoff: Union["Scalar", float] = UNSET, order: Union["Scalar", float] = UNSET) -> LowPassFilter:
+        """Filters a vector with a zero phase low pass filter with a butterworth amplitude
+        response.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            cutoff: Cutoff frequency as a fraction of the sample rate. Default: 0.1.
+            order: Order of the Butterworth filter. Default: 4.
+        """
+        return self.create("low_pass_filter", **{"vector": vector, "name": name, "cutoff": cutoff, "order": order})  # type: ignore[return-value]
+
+    def moving_average(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, weighted: bool = UNSET) -> MovingAverage:
+        """Computes the moving average of the input vector.
+
+        Args:
+            vector: Required. The input vector.
+            samples: Required. Number of samples averaged.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            weighted: Weight the samples triangularly instead of equally. Default: False.
+        """
+        return self.create("moving_average", **{"vector": vector, "samples": samples, "name": name, "weighted": weighted})  # type: ignore[return-value]
+
+    def moving_median(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET) -> MovingMedian:
+        """Computes the moving median of the input vector.
+
+        Args:
+            vector: Required. The input vector.
+            samples: Required. Number of samples of which the median is taken.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("moving_median", **{"vector": vector, "samples": samples, "name": name})  # type: ignore[return-value]
+
+    def noise_addition(self, *, vector: "Vector", sigma: Union["Scalar", float], name: str = UNSET) -> NoiseAddition:
+        """Adds Gaussian noise to a set of data, of a specified standard deviation.
+
+        Args:
+            vector: Required. The input vector.
+            sigma: Required. Standard deviation of the gaussian noise added.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("noise_addition", **{"vector": vector, "sigma": sigma, "name": name})  # type: ignore[return-value]
+
+    def periodogram(self, *, time: "Vector", data: "Vector", oversampling: Union["Scalar", float], nyquist_factor: Union["Scalar", float], name: str = UNSET) -> Periodogram:
+        """Takes the outputVectorPeriodogram of a given inputVectorData set. The inputVectorData is
+        not assumed to be sampled at equal inputVectorTime intervals.
+
+        Args:
+            time: Required. Input.
+            data: Required. Input.
+            oversampling: Required. Oversampling factor of the frequencies.
+            nyquist_factor: Required. Highest frequency, as a multiple of the average Nyquist
+                frequency.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("periodogram", **{"time": time, "data": data, "oversampling": oversampling, "nyquist_factor": nyquist_factor, "name": name})  # type: ignore[return-value]
+
+    def phase(self, *, time: "Vector", data: "Vector", period: Union["Scalar", float], zero_phase: Union["Scalar", float], name: str = UNSET) -> Phase:
+        """Phases a given data set to the specified period and zero outputVectorPhase.
+
+        Args:
+            time: Required. Input.
+            data: Required. Input.
+            period: Required. Period to fold with, in units of time.
+            zero_phase: Required. Time at which the phase is 0.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("phase", **{"time": time, "data": data, "period": period, "zero_phase": zero_phase, "name": name})  # type: ignore[return-value]
+
     def plot(self, *, name: str = UNSET, tab: int = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, title: str = UNSET, x_label: str = UNSET, y_label: str = UNSET, x_log: bool = UNSET, y_log: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET, x_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, y_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, show_legend: bool = UNSET) -> Plot:
         """A plot. Without pos and size at creation it joins the tab's automatic layout.
 
@@ -1486,6 +4789,97 @@ class Client(_client.Client):
         """
         return self.create("plot", **{"name": name, "tab": tab, "pos": pos, "size": size, "title": title, "x_label": x_label, "y_label": y_label, "x_log": x_log, "y_log": y_log, "x_range": x_range, "y_range": y_range, "x_zoom_mode": x_zoom_mode, "y_zoom_mode": y_zoom_mode, "show_legend": show_legend})  # type: ignore[return-value]
 
+    def polynomial_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET) -> PolynomialFit:
+        """Generates a polynomial fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            order: Order of the polynomial. Default: 2.
+        """
+        return self.create("polynomial_fit", **{"x": x, "y": y, "name": name, "order": order})  # type: ignore[return-value]
+
+    def polynomial_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET) -> PolynomialWeightedFit:
+        """Generates a polynomial weighted fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            weights: Required. The weight of each sample of y.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            order: Order of the polynomial. Default: 2.
+        """
+        return self.create("polynomial_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name, "order": order})  # type: ignore[return-value]
+
+    def shift(self, *, vector: "Vector", name: str = UNSET, dx: Union["Scalar", float] = UNSET) -> Shift:
+        """Shifts (and truncates) a vector.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            dx: Shift, in samples. Default: 0.
+        """
+        return self.create("shift", **{"vector": vector, "name": name, "dx": dx})  # type: ignore[return-value]
+
+    def sinusoid_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, harmonics: Union["Scalar", float] = UNSET, period: Union["Scalar", float] = UNSET) -> SinusoidFit:
+        """Generates a sinusoid fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            harmonics: Number of harmonics fitted besides the fundamental. Default: 0.
+            period: Period of the fundamental, in units of x. Default: 1.
+        """
+        return self.create("sinusoid_fit", **{"x": x, "y": y, "name": name, "harmonics": harmonics, "period": period})  # type: ignore[return-value]
+
+    def sinusoid_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, harmonics: Union["Scalar", float] = UNSET, period: Union["Scalar", float] = UNSET) -> SinusoidWeightedFit:
+        """Generates a sinusoid weighted fit for a set of data.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            weights: Required. The weight of each sample of y.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            harmonics: Number of harmonics fitted besides the fundamental. Default: 0.
+            period: Period of the fundamental, in units of x. Default: 1.
+        """
+        return self.create("sinusoid_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name, "harmonics": harmonics, "period": period})  # type: ignore[return-value]
+
+    def spectrogram(self, *, vector: "Vector", name: str = UNSET, sample_rate: float = UNSET, window_size: int = UNSET, average: bool = UNSET, fft_length_exponent: int = UNSET, apodize: bool = UNSET, apodize_function: Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"] = UNSET, gaussian_sigma: float = UNSET, remove_mean: bool = UNSET, output: Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"] = UNSET, vector_units: str = UNSET, rate_units: str = UNSET) -> Spectrogram:
+        """A spectrogram: the spectrum of successive windows of a vector, as a matrix with one
+        column per window (show it with an image).
+
+        Args:
+            vector: Required. The vector to take the spectrogram of.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            sample_rate: Samples per unit of rate_units (e.g. samples per second, for Hz).
+                Default: 100.
+            window_size: Samples per window, i.e. per column of the matrix. Default: 500.
+            average: Interleaved average of FFTs of length 2^fft_length_exponent within each
+                window. Default: True.
+            fft_length_exponent: The FFT length is 2 to this power. Default: 12.
+            apodize: Apply the apodize_function window before the FFT. Default: True.
+            apodize_function: The window function, if apodize. Default: "original".
+            gaussian_sigma: Width of the gaussian window, if apodize_function is gaussian.
+                Default: 1.
+            remove_mean: Subtract the mean before the FFT. Default: True.
+            output: What each column holds: amplitude or power, as a spectral density or a
+                spectrum. Default: "power_spectral_density".
+            vector_units: Units of the vector, e.g. "V"; used in the spectrum's units. Default:
+                "V".
+            rate_units: Units of sample_rate and of the frequency output, e.g. "Hz". Default:
+                "Hz".
+        """
+        return self.create("spectrogram", **{"vector": vector, "name": name, "sample_rate": sample_rate, "window_size": window_size, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
+
     def spectrum(self, *, vector: "Vector", name: str = UNSET, sample_rate: float = UNSET, average: bool = UNSET, fft_length_exponent: int = UNSET, apodize: bool = UNSET, apodize_function: Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"] = UNSET, gaussian_sigma: float = UNSET, remove_mean: bool = UNSET, output: Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"] = UNSET, vector_units: str = UNSET, rate_units: str = UNSET) -> Spectrum:
         """The spectrum of a vector.
 
@@ -1511,6 +4905,43 @@ class Client(_client.Client):
         """
         return self.create("spectrum", **{"vector": vector, "name": name, "sample_rate": sample_rate, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
 
+    def statistics(self, *, vector: "Vector", name: str = UNSET) -> Statistics:
+        """Determines statistics for a given inputVector set.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("statistics", **{"vector": vector, "name": name})  # type: ignore[return-value]
+
+    def sync_bin(self, *, x: "Vector", y: "Vector", num_bins: Union["Scalar", float], x_min: Union["Scalar", float], x_max: Union["Scalar", float], name: str = UNSET) -> SyncBin:
+        """Synchronously coadd vector Y into inputScalarBins defined by vector X.  Like a 1D map.
+
+        Args:
+            x: Required. The x vector.
+            y: Required. The y vector: the data.
+            num_bins: Required. Input.
+            x_min: Required. Input.
+            x_max: Required. Input.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+        """
+        return self.create("sync_bin", **{"x": x, "y": y, "num_bins": num_bins, "x_min": x_min, "x_max": x_max, "name": name})  # type: ignore[return-value]
+
+    def unwind_filter(self, *, vector: "Vector", name: str = UNSET, maximum: Union["Scalar", float] = UNSET, minimum: Union["Scalar", float] = UNSET, step: Union["Scalar", float] = UNSET) -> UnwindFilter:
+        """Unwinds data that have wrapped.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            maximum: Upper end of the wrapped range. Default: 360.
+            minimum: Lower end of the wrapped range. Default: 0.
+            step: A jump larger than this percentage of the range is a wrap. Default: 50.
+        """
+        return self.create("unwind_filter", **{"vector": vector, "name": name, "maximum": maximum, "minimum": minimum, "step": step})  # type: ignore[return-value]
+
     def vector_scalar(self, *, data_source: "DataSource", field: str, name: str = UNSET, value: float = UNSET, frame: int = UNSET) -> VectorScalar:
         """One frame of a vector field of a data source.
 
@@ -1524,14 +4955,41 @@ class Client(_client.Client):
         """
         return self.create("vector_scalar", **{"data_source": data_source, "field": field, "name": name, "value": value, "frame": frame})  # type: ignore[return-value]
 
+    def window_filter(self, *, vector: "Vector", name: str = UNSET, maximum: Union["Scalar", float] = UNSET, minimum: Union["Scalar", float] = UNSET) -> WindowFilter:
+        """Suppresses data outside of a given range.
+
+        Args:
+            vector: Required. The input vector.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            maximum: Samples above it become NaN. Default: 1.
+            minimum: Samples below it become NaN. Default: 0.
+        """
+        return self.create("window_filter", **{"vector": vector, "name": name, "maximum": maximum, "minimum": minimum})  # type: ignore[return-value]
+
 
 Client._classes = {
     "object": Object,
+    "data_object": DataObject,
+    "plugin": Plugin,
+    "activity_level": ActivityLevel,
+    "auto_correlation": AutoCorrelation,
+    "filter": Filter,
+    "band_pass_filter": BandPassFilter,
+    "band_stop_filter": BandStopFilter,
+    "bin": Bin,
+    "boxcar_high_pass_filter": BoxcarHighPassFilter,
+    "boxcar_low_pass_filter": BoxcarLowPassFilter,
+    "chop": Chop,
+    "convolve": Convolve,
+    "cross_correlation": CrossCorrelation,
+    "cross_spectrum": CrossSpectrum,
+    "cumulative_average": CumulativeAverage,
+    "cumulative_sum": CumulativeSum,
     "relation": Relation,
     "curve": Curve,
     "matrix": Matrix,
     "data_matrix": DataMatrix,
-    "data_object": DataObject,
     "scalar": Scalar,
     "data_scalar": DataScalar,
     "data_source": DataSource,
@@ -1539,25 +4997,84 @@ Client._classes = {
     "data_string": DataString,
     "vector": Vector,
     "data_vector": DataVector,
+    "deconvolve": Deconvolve,
+    "despike_filter": DespikeFilter,
+    "differentiation": Differentiation,
     "editable_matrix": EditableMatrix,
     "editable_vector": EditableVector,
+    "effective_bandwidth": EffectiveBandwidth,
     "equation": Equation,
+    "exponential_filter": ExponentialFilter,
+    "fit": Fit,
+    "exponential_fit": ExponentialFit,
+    "exponential_weighted_fit": ExponentialWeightedFit,
+    "flag_filter": FlagFilter,
+    "gaussian_fit": GaussianFit,
+    "gaussian_weighted_fit": GaussianWeightedFit,
     "generated_vector": GeneratedVector,
+    "generic_filter": GenericFilter,
+    "gradient_fit": GradientFit,
+    "gradient_weighted_fit": GradientWeightedFit,
+    "high_pass_filter": HighPassFilter,
     "histogram": Histogram,
     "image": Image,
+    "interpolation_akima": InterpolationAkima,
+    "interpolation_akima_periodic": InterpolationAkimaPeriodic,
+    "interpolation_cubic_spline": InterpolationCubicSpline,
+    "interpolation_cubic_spline_periodic": InterpolationCubicSplinePeriodic,
+    "interpolation_linear": InterpolationLinear,
+    "interpolation_polynomial": InterpolationPolynomial,
+    "knee_frequency_fit": KneeFrequencyFit,
+    "line_fit": LineFit,
+    "linear_fit": LinearFit,
+    "linear_weighted_fit": LinearWeightedFit,
+    "lock_in": LockIn,
+    "lorentzian_fit": LorentzianFit,
+    "lorentzian_weighted_fit": LorentzianWeightedFit,
+    "low_pass_filter": LowPassFilter,
+    "moving_average": MovingAverage,
+    "moving_median": MovingMedian,
+    "noise_addition": NoiseAddition,
+    "periodogram": Periodogram,
+    "phase": Phase,
     "view_item": ViewItem,
     "plot": Plot,
+    "polynomial_fit": PolynomialFit,
+    "polynomial_weighted_fit": PolynomialWeightedFit,
+    "shift": Shift,
+    "sinusoid_fit": SinusoidFit,
+    "sinusoid_weighted_fit": SinusoidWeightedFit,
+    "spectrogram": Spectrogram,
     "spectrum": Spectrum,
+    "statistics": Statistics,
+    "sync_bin": SyncBin,
+    "unwind_filter": UnwindFilter,
     "vector_scalar": VectorScalar,
+    "window_filter": WindowFilter,
 }
 
 __all__ = [
     "Object",
+    "DataObject",
+    "Plugin",
+    "ActivityLevel",
+    "AutoCorrelation",
+    "Filter",
+    "BandPassFilter",
+    "BandStopFilter",
+    "Bin",
+    "BoxcarHighPassFilter",
+    "BoxcarLowPassFilter",
+    "Chop",
+    "Convolve",
+    "CrossCorrelation",
+    "CrossSpectrum",
+    "CumulativeAverage",
+    "CumulativeSum",
     "Relation",
     "Curve",
     "Matrix",
     "DataMatrix",
-    "DataObject",
     "Scalar",
     "DataScalar",
     "DataSource",
@@ -1565,15 +5082,59 @@ __all__ = [
     "DataString",
     "Vector",
     "DataVector",
+    "Deconvolve",
+    "DespikeFilter",
+    "Differentiation",
     "EditableMatrix",
     "EditableVector",
+    "EffectiveBandwidth",
     "Equation",
+    "ExponentialFilter",
+    "Fit",
+    "ExponentialFit",
+    "ExponentialWeightedFit",
+    "FlagFilter",
+    "GaussianFit",
+    "GaussianWeightedFit",
     "GeneratedVector",
+    "GenericFilter",
+    "GradientFit",
+    "GradientWeightedFit",
+    "HighPassFilter",
     "Histogram",
     "Image",
+    "InterpolationAkima",
+    "InterpolationAkimaPeriodic",
+    "InterpolationCubicSpline",
+    "InterpolationCubicSplinePeriodic",
+    "InterpolationLinear",
+    "InterpolationPolynomial",
+    "KneeFrequencyFit",
+    "LineFit",
+    "LinearFit",
+    "LinearWeightedFit",
+    "LockIn",
+    "LorentzianFit",
+    "LorentzianWeightedFit",
+    "LowPassFilter",
+    "MovingAverage",
+    "MovingMedian",
+    "NoiseAddition",
+    "Periodogram",
+    "Phase",
     "ViewItem",
     "Plot",
+    "PolynomialFit",
+    "PolynomialWeightedFit",
+    "Shift",
+    "SinusoidFit",
+    "SinusoidWeightedFit",
+    "Spectrogram",
     "Spectrum",
+    "Statistics",
+    "SyncBin",
+    "UnwindFilter",
     "VectorScalar",
+    "WindowFilter",
     "Client",
 ]

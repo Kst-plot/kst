@@ -86,6 +86,9 @@ class KSTMATH_EXPORT BasicPlugin : public DataObject {
 
     void createScalars();
     QString label(int precision) const;
+    // Names of the fitted parameters, in the order of the "Parameters Vector"
+    // output (empty for plugins without one, or before the first update).
+    QStringList parameterNames() const;
 
     virtual void internalUpdate();
     virtual bool hasParameterVector() const { return _outputVectors.contains("Parameters Vector");}

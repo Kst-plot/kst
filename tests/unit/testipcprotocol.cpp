@@ -176,12 +176,12 @@ private Q_SLOTS:
   }
 
   void versions() {
-    QCOMPARE(QString::fromLatin1(ProtocolVersion), QStringLiteral("0.2"));
-    QCOMPARE(negotiateVersion({QStringLiteral("0.2")}), QStringLiteral("0.2"));
-    QCOMPARE(negotiateVersion({QStringLiteral("1.0"), QStringLiteral("0.2")}), QStringLiteral("0.2"));
+    QCOMPARE(QString::fromLatin1(ProtocolVersion), QStringLiteral("0.3"));
+    QCOMPARE(negotiateVersion({QStringLiteral("0.3")}), QStringLiteral("0.3"));
+    QCOMPARE(negotiateVersion({QStringLiteral("1.0"), QStringLiteral("0.3")}), QStringLiteral("0.3"));
     // In 0.x the minor version must match exactly.
-    QVERIFY(negotiateVersion({QStringLiteral("0.1")}).isEmpty());
-    QVERIFY(negotiateVersion({QStringLiteral("0.3")}).isEmpty());
+    QVERIFY(negotiateVersion({QStringLiteral("0.2")}).isEmpty());
+    QVERIFY(negotiateVersion({QStringLiteral("0.4")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("0.0")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("1.0")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("garbage")}).isEmpty());

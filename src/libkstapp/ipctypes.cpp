@@ -20,6 +20,7 @@
 #include "colorsequence.h"
 #include "curve.h"
 #include "curveplacement.h"
+#include "csd.h"
 #include "datamatrix.h"
 #include "datascalar.h"
 #include "datasource.h"
@@ -1199,6 +1200,92 @@ void addDataObjects(Registry &r) {
     return target;
   };
   r.add(documented(psd));
+
+  // spectrogram ------------------------------------------------------------
+  TypeInfo csd;
+  csd.name = QStringLiteral("spectrogram");
+  csd.inherits = QStringLiteral("data_object");
+  csd.prefix = QStringLiteral("G");
+  csd.doc = QStringLiteral("A spectrogram: the spectrum of successive windows of a vector, as a matrix with one "
+                           "column per window (show it with an image).");
+  csd.matches = [](const Target &target) { return bool(as<CSD>(target)); };
+  csd.props << required(rw(QStringLiteral("vector"), TypeDesc::handle(QStringLiteral("vector")),
+    [](const Target &target) { return handleOf(as<CSD>(target)->vector()); },
+    [](Context &, const Target &target, const Value &v) { as<CSD>(target)->setVector(as<Vector>(v.target)); },
+    QJsonValue(QJsonValue::Undefined), QStringLiteral("The vector to take the spectrogram of.")));
+  csd.props << rw(QStringLiteral("sample_rate"), t(K::Float),
+    [](const Target &target) { return encodeFloat(as<CSD>(target)->frequency()); },
+    [](Context &, const Target &target, const Value &v) {
+      if (!(v.d > 0)) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'sample_rate' must be > 0"),
+             paramData(QStringLiteral("sample_rate")));
+      }
+      as<CSD>(target)->setFrequency(v.d);
+    }, 100.0, propertyDocs().value(QStringLiteral("spectrum.sample_rate")));
+  csd.props << rw(QStringLiteral("window_size"), t(K::Int),
+    [](const Target &target) { return as<CSD>(target)->windowSize(); },
+    [](Context &, const Target &target, const Value &v) {
+      requireAtLeast(v, 2, QStringLiteral("window_size"));
+      as<CSD>(target)->setWindowSize(int(v.i));
+    }, 500, QStringLiteral("Samples per window, i.e. per column of the matrix."));
+  csd.props << rw(QStringLiteral("average"), t(K::Bool),
+    [](const Target &target) { return as<CSD>(target)->average(); },
+    [](Context &, const Target &target, const Value &v) { as<CSD>(target)->setAverage(v.b); },
+    true, QStringLiteral("Interleaved average of FFTs of length 2^fft_length_exponent within each window."));
+  csd.props << rw(QStringLiteral("fft_length_exponent"), t(K::Int),
+    [](const Target &target) { return as<CSD>(target)->length(); },
+    [](Context &, const Target &target, const Value &v) {
+      if (v.i < 2 || v.i > 30) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("'fft_length_exponent' must be 2 to 30"),
+             paramData(QStringLiteral("fft_length_exponent")));
+      }
+      as<CSD>(target)->setLength(int(v.i));
+    }, 12, propertyDocs().value(QStringLiteral("spectrum.fft_length_exponent")));
+  csd.props << rw(QStringLiteral("apodize"), t(K::Bool),
+    [](const Target &target) { return as<CSD>(target)->apodize(); },
+    [](Context &, const Target &target, const Value &v) { as<CSD>(target)->setApodize(v.b); }, true,
+    propertyDocs().value(QStringLiteral("spectrum.apodize")));
+  csd.props << rw(QStringLiteral("apodize_function"), TypeDesc::enumOf(windows),
+    [=](const Target &target) { return windows.value(int(as<CSD>(target)->apodizeFxn())); },
+    [=](Context &, const Target &target, const Value &v) {
+      as<CSD>(target)->setApodizeFxn(ApodizeFunction(windows.indexOf(v.s)));
+    }, QStringLiteral("original"), propertyDocs().value(QStringLiteral("spectrum.apodize_function")));
+  csd.props << rw(QStringLiteral("gaussian_sigma"), t(K::Float),
+    [](const Target &target) { return encodeFloat(as<CSD>(target)->gaussianSigma()); },
+    [](Context &, const Target &target, const Value &v) { as<CSD>(target)->setGaussianSigma(v.d); }, 1.0,
+    propertyDocs().value(QStringLiteral("spectrum.gaussian_sigma")));
+  csd.props << rw(QStringLiteral("remove_mean"), t(K::Bool),
+    [](const Target &target) { return as<CSD>(target)->removeMean(); },
+    [](Context &, const Target &target, const Value &v) { as<CSD>(target)->setRemoveMean(v.b); }, true,
+    propertyDocs().value(QStringLiteral("spectrum.remove_mean")));
+  csd.props << rw(QStringLiteral("output"), TypeDesc::enumOf(outputs),
+    [=](const Target &target) { return outputs.value(int(as<CSD>(target)->output())); },
+    [=](Context &, const Target &target, const Value &v) {
+      as<CSD>(target)->setOutput(PSDType(outputs.indexOf(v.s)));
+    }, QStringLiteral("power_spectral_density"), QStringLiteral("What each column holds: amplitude or power, as a spectral density or a spectrum."));
+  csd.props << rw(QStringLiteral("vector_units"), t(K::String),
+    [](const Target &target) { return as<CSD>(target)->vectorUnits(); },
+    [](Context &, const Target &target, const Value &v) { as<CSD>(target)->setVectorUnits(v.s); },
+    QStringLiteral("V"), propertyDocs().value(QStringLiteral("spectrum.vector_units")));
+  csd.props << rw(QStringLiteral("rate_units"), t(K::String),
+    [](const Target &target) { return as<CSD>(target)->rateUnits(); },
+    [](Context &, const Target &target, const Value &v) { as<CSD>(target)->setRateUnits(v.s); },
+    QStringLiteral("Hz"), propertyDocs().value(QStringLiteral("spectrum.rate_units")));
+  csd.props << ro(QStringLiteral("matrix"), TypeDesc::handle(QStringLiteral("matrix")),
+    [](const Target &target) { return handleOf(as<CSD>(target)->outputMatrix()); },
+    QStringLiteral("Output: the spectrogram, x = time (window), y = frequency."));
+  csd.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    CSDPtr c = ctx.store->createObject<CSD>();
+    c->writeLock();
+    c->change(as<Vector>(props.value(QStringLiteral("vector")).target), 100.0, true, true, true, WindowOriginal,
+              500, 12, 1.0, PSDPowerSpectralDensity, QStringLiteral("V"), QStringLiteral("Hz"));
+    c->registerChange();
+    c->unlock();
+    Target target;
+    target.object = c;
+    return target;
+  };
+  r.add(documented(csd));
 }
 
 /***************************************************************************/
@@ -1765,6 +1852,7 @@ void registerTypes(Registry &registry) {
   addScalarsAndStrings(registry);
   addMatrices(registry);
   addDataObjects(registry);
+  registerPluginTypes(registry);
   addRelations(registry);
   addImage(registry);
   addViewItems(registry);

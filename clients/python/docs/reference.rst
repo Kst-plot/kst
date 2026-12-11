@@ -75,6 +75,81 @@ Data objects
 .. autoclass:: Equation
 .. autoclass:: Histogram
 .. autoclass:: Spectrum
+.. autoclass:: Spectrogram
+
+Plugins
+~~~~~~~
+
+.. autoclass:: Plugin
+.. autoclass:: Fit
+.. autoclass:: Filter
+
+Fits
+^^^^
+
+.. autoclass:: ExponentialFit
+.. autoclass:: ExponentialWeightedFit
+.. autoclass:: GaussianFit
+.. autoclass:: GaussianWeightedFit
+.. autoclass:: GradientFit
+.. autoclass:: GradientWeightedFit
+.. autoclass:: KneeFrequencyFit
+.. autoclass:: LinearFit
+.. autoclass:: LinearWeightedFit
+.. autoclass:: LorentzianFit
+.. autoclass:: LorentzianWeightedFit
+.. autoclass:: PolynomialFit
+.. autoclass:: PolynomialWeightedFit
+.. autoclass:: SinusoidFit
+.. autoclass:: SinusoidWeightedFit
+
+Filters
+^^^^^^^
+
+.. autoclass:: BandPassFilter
+.. autoclass:: BandStopFilter
+.. autoclass:: BoxcarHighPassFilter
+.. autoclass:: BoxcarLowPassFilter
+.. autoclass:: CumulativeAverage
+.. autoclass:: CumulativeSum
+.. autoclass:: DespikeFilter
+.. autoclass:: Differentiation
+.. autoclass:: ExponentialFilter
+.. autoclass:: FlagFilter
+.. autoclass:: HighPassFilter
+.. autoclass:: LowPassFilter
+.. autoclass:: MovingAverage
+.. autoclass:: MovingMedian
+.. autoclass:: Shift
+.. autoclass:: UnwindFilter
+.. autoclass:: WindowFilter
+
+Other plugins
+^^^^^^^^^^^^^
+
+.. autoclass:: ActivityLevel
+.. autoclass:: AutoCorrelation
+.. autoclass:: Bin
+.. autoclass:: Chop
+.. autoclass:: Convolve
+.. autoclass:: CrossCorrelation
+.. autoclass:: CrossSpectrum
+.. autoclass:: Deconvolve
+.. autoclass:: EffectiveBandwidth
+.. autoclass:: GenericFilter
+.. autoclass:: InterpolationAkima
+.. autoclass:: InterpolationAkimaPeriodic
+.. autoclass:: InterpolationCubicSpline
+.. autoclass:: InterpolationCubicSplinePeriodic
+.. autoclass:: InterpolationLinear
+.. autoclass:: InterpolationPolynomial
+.. autoclass:: LineFit
+.. autoclass:: LockIn
+.. autoclass:: NoiseAddition
+.. autoclass:: Periodogram
+.. autoclass:: Phase
+.. autoclass:: Statistics
+.. autoclass:: SyncBin
 
 Curves and plots
 ~~~~~~~~~~~~~~~~

@@ -61,7 +61,7 @@ static bool isValidUtf8(const QByteArray &bytes) {
   return true;
 }
 
-const char ProtocolVersion[] = "0.2";
+const char ProtocolVersion[] = "0.3";
 
 QString errorName(ErrorCode code) {
   switch (code) {

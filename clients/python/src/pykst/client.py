@@ -343,6 +343,9 @@ class Client:
             return array
         if isinstance(value, np.ndarray):
             return value.item() if value.ndim == 0 else self._encode(desc, value.tolist())
+        if kind == "handle" and (desc or {}).get("or_value") and isinstance(value, str):
+            # A plugin's string input given a string, not a String object.
+            return {"value": value}
         if isinstance(value, KstObject):
             if value._client is not self:
                 raise errors.PykstError(f"{value!r} belongs to another kst session")
@@ -377,7 +380,7 @@ class Client:
             return tuple(decode_float(v) for v in value)
         if kind == "list":
             return [self._decode(desc.get("items"), v) for v in value]
-        if kind == "object" and name == "outputs":
+        if kind == "object" and name in ("outputs", "inputs"):
             return {k: self._wrap(v) for k, v in value.items()}
         return value
 
