@@ -71,6 +71,14 @@ QString string(Kst::DataSourcePtr src, const QString &name) {
   return v;
 }
 
+// Points the update manager at a test's store, and away from it when the test returns, also on
+// a failed check: a store left behind is destroyed with the test, and the update timer would then
+// read it from the next test.
+struct UpdateStore {
+  explicit UpdateStore(Kst::ObjectStore *store) { Kst::UpdateManager::self()->setStore(store); }
+  ~UpdateStore() { Kst::UpdateManager::self()->setStore(nullptr); }
+};
+
 // Pump updates until `cond` or timeout.
 bool pump(const std::function<bool()> &cond, int ms) {
   QElapsedTimer t;
@@ -107,11 +115,13 @@ private Q_SLOTS:
     QTest::qWait(300);
     synth.p.start(bin("ssdb-synth"), {"-t", QString("127.0.0.1:%1").arg(port), "--slow", "2",
                                       "--medium", "1", "--fast", "0", "--matrices", "1",
-                                      "--backfill", "120"});
+                                      "--backfill", "120", "--ready-file", dir.filePath("ready")});
     QVERIFY(synth.p.waitForStarted(5000));
+    // fields are discovered at open (spec §5.6): open once the synth has written its back-fill
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath("ready")), 20000);
 
     Kst::ObjectStore store;
-    Kst::UpdateManager::self()->setStore(&store);
+    UpdateStore updateStore(&store);
     Kst::DataSourcePtr src = Kst::DataSourcePluginManager::findOrLoadSource(
         &store, QString("ssdb://localhost:%1").arg(port));
     QVERIFY(src);
@@ -188,7 +198,6 @@ private Q_SLOTS:
     QTest::qWait(2000);
     disconnect(conn);
     QVERIFY2(updates >= 5, qPrintable(QString::number(updates)));
-    Kst::UpdateManager::self()->setStore(nullptr);
   }
 
   // Changing the frame rate restarts the client: the vectors registered before must come back at
@@ -208,7 +217,7 @@ private Q_SLOTS:
     QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath("ready")), 20000);
 
     Kst::ObjectStore store;
-    Kst::UpdateManager::self()->setStore(&store);
+    UpdateStore updateStore(&store);
     Kst::DataSourcePtr src = Kst::DataSourcePluginManager::findOrLoadSource(
         &store, QString("ssdb://localhost:%1").arg(port));
     QVERIFY(src);
@@ -263,14 +272,13 @@ private Q_SLOTS:
     const double boxEnd0 = box->startFrame();
     QVERIFY(pump([&] { return slow->startFrame() + slow->length() / 2 >= end0 + 3 && exact(2, 200, 100); }, 8000));
     QVERIFY2(pump([&] { return box->startFrame() > boxEnd0; }, 10000), qPrintable(QString::number(box->startFrame())));
-    Kst::UpdateManager::self()->setStore(nullptr);
   }
 
   void sessionWithServerDownLoadsAndConnectsLater() {
     QTemporaryDir dir;
     const quint16 port = freePort();
     Kst::ObjectStore store;
-    Kst::UpdateManager::self()->setStore(&store);
+    UpdateStore updateStore(&store);
     Kst::DataSourcePtr src = Kst::DataSourcePluginManager::findOrLoadSource(
         &store, QString("ssdb://127.0.0.1:%1").arg(port));
     QVERIFY(src);
@@ -280,7 +288,6 @@ private Q_SLOTS:
     Proc db;
     startDatabase(db, dir.path(), port);
     QVERIFY2(pump([&] { return scalar(src, "CONNECTED") == 1.0; }, 10000), qPrintable(string(src, "STATUS")));
-    Kst::UpdateManager::self()->setStore(nullptr);
   }
 
   void sessionAttributes() {
