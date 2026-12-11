@@ -833,6 +833,11 @@ private Q_SLOTS:
     QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
     QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
     c->call("session.wait_for_data");
+    // Loading made a config widget per plugin; one left behind keeps a pointer to
+    // this session's store, and is called on with it after the store is gone.
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+      QVERIFY2(!w->inherits("Kst::DataObjectConfigWidget"), w->metaObject()->className());
+    }
     r = c->call("object.get", obj({{"handle", fit}, {"props", QJsonArray{"type", "force_offset", "offset", "error"}}}));
     QCOMPARE(result(r).value("type").toString(), QStringLiteral("gaussian_fit"));
     QCOMPARE(result(r).value("props").toObject().value("force_offset").toBool(), true);
