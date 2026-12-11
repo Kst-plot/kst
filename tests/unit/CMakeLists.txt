@@ -51,3 +51,16 @@ kst_add_test(testipcprotocol
   SOURCES testipcprotocol.cpp
   LIBS Kst6App
   LABELS unit)
+
+# 1D rail-clustering and span-equalization cleanup layout solver (devel-docs/CLEANUP_LAYOUT_SPEC.md)
+kst_add_test(testcleanuplayout
+  SOURCES testcleanuplayout.cpp ${PROJECT_SOURCE_DIR}/src/libkstapp/cleanuplayoutsolver.cpp
+  LIBS Qt6::Core
+  LABELS unit)
+target_include_directories(testcleanuplayout PRIVATE ${PROJECT_SOURCE_DIR}/src/libkstapp)
+
+# End-to-end View-level cleanup layout, SharedAxisBoxItem delegation, and undo/redo
+kst_add_test(testcleanuplayoutview
+  SOURCES testcleanuplayoutview.cpp
+  LIBS Kst6App
+  LABELS unit)

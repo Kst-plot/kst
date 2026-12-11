@@ -214,7 +214,7 @@ void TabWidget::contextMenu(const QPoint& pos) {
   QMenu layoutMenu;
   layoutMenu.setTitle(tr("Cleanup Layout"));
   layoutMenu.addAction(tr("Automatic"), currentView(), SLOT(createLayout()));
-  layoutMenu.addAction(tr("Custom"), currentView(), SLOT(createCustomLayout()));
+  layoutMenu.addAction(tr("Columns"), currentView(), SLOT(createCustomLayout()));
   m.addMenu(&layoutMenu);
 
   m.exec(tb->mapToGlobal(pos));

@@ -24,6 +24,7 @@ LayoutTab::LayoutTab(QWidget *parent)
   connect(_verMargin, SIGNAL(valueChanged(double)), this, SIGNAL(modified()));
   connect(_horSpacing, SIGNAL(valueChanged(double)), this, SIGNAL(modified()));
   connect(_verSpacing, SIGNAL(valueChanged(double)), this, SIGNAL(modified()));
+  connect(_snapTolerance, SIGNAL(valueChanged(double)), this, SIGNAL(modified()));
 
 }
 
@@ -92,11 +93,28 @@ void LayoutTab::setVerticalSpacing(double verticalSpacing) {
 }
 
 
+double LayoutTab::snapTolerance() const {
+  return _snapTolerance->value() / 100.0;
+}
+
+
+void LayoutTab::setSnapTolerance(double snapTolerance) {
+  _snapTolerance->setValue(snapTolerance * 100.0);
+}
+
+
+void LayoutTab::setSnapToleranceVisible(bool visible) {
+  _snapToleranceLabel->setVisible(visible);
+  _snapTolerance->setVisible(visible);
+}
+
+
 void LayoutTab::clearTabValues() {
   _horMargin->clear();
   _verMargin->clear();
   _horSpacing->clear();
   _verSpacing->clear();
+  _snapTolerance->clear();
 }
 
 }

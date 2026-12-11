@@ -89,6 +89,7 @@ ViewItemDialog::ViewItemDialog(ViewItem *item, QWidget *parent)
     connect(_strokeTab, SIGNAL(apply()), this, SLOT(strokeChanged()));
   }
   _layoutTab = new LayoutTab(this);
+  _layoutTab->setSnapToleranceVisible(false);
   connect(_layoutTab, SIGNAL(apply()), this, SLOT(layoutChanged()));
 
   DialogPageTab *page = new DialogPageTab(this);

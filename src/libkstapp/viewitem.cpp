@@ -129,9 +129,6 @@ ViewItem::ViewItem(View *parentView) :
   registerShortcut(_autoLayoutAction);
   connect(_autoLayoutAction, SIGNAL(triggered()), this, SLOT(createAutoLayout()));
 
-  _protectedLayoutAction = new QAction(tr("Protect Layout"), this);
-  connect(_protectedLayoutAction, SIGNAL(triggered()), this, SLOT(createProtectedLayout()));
-
   _customLayoutAction = new QAction(tr("Columns"), this);
   connect(_customLayoutAction, SIGNAL(triggered()), this, SLOT(createCustomLayout()));
 
@@ -1068,20 +1065,8 @@ void ViewItem::sharePlots(QPainter *painter, bool creation) {
 
 
 void ViewItem::createAutoLayout() {
-  if (parentViewItem()) {
-    LayoutCommand *layout = new LayoutCommand(parentViewItem());
-    layout->createLayout(false);
-  } else if (view()) {
-    view()->createLayout(false);
-  }
-}
-
-void ViewItem::createProtectedLayout() {
-  if (parentViewItem()) {
-    LayoutCommand *layout = new LayoutCommand(parentViewItem());
-    layout->createLayout(true);
-  } else if (view()) {
-    view()->createLayout(true);
+  if (view()) {
+    view()->createLayout();
   }
 }
 
@@ -1100,11 +1085,8 @@ void ViewItem::createCustomLayout(int columns) {
     return;
   }
 
-  if (parentViewItem() && false) {
-    LayoutCommand *layout = new LayoutCommand(parentViewItem());
-    layout->createLayout(false, columns);
-  } else if (view()) {
-    view()->createLayout(false, columns);
+  if (view()) {
+    view()->createLayout(columns);
   }
 }
 
@@ -1257,14 +1239,12 @@ void ViewItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
   QMenu *layoutMenu = menu.addMenu(tr("Cleanup Layout"));
   layoutMenu->setTitle(tr("Cleanup Layout"));
   layoutMenu->addAction(_autoLayoutAction);
-  //layoutMenu->addAction(_protectedLayoutAction);
   layoutMenu->addAction(_customLayoutAction);
   layoutMenu->addAction(_oneColumnLayoutAction);
   layoutMenu->addAction(_twoColumnLayoutAction);
   layoutMenu->addAction(_threeColumnLayoutAction);
   //}
-
-  menu.addAction(_editAction);
+menu.addAction(_editAction);
 
   addToMenuForContextEvent(menu);
 
@@ -2555,68 +2535,69 @@ void CreateCommand::creationComplete() {
 }
 
 
-void LayoutCommand::undo() {
-  Q_ASSERT(_layout);
-  _layout->reset();
+CleanupLayoutCommand::CleanupLayoutCommand(View *view, const QVector<Entry> &entries)
+    : QUndoCommand(QObject::tr("Cleanup Layout")),
+      _view(view),
+      _entries(entries) {
 }
 
 
-void LayoutCommand::redo() {
-  Q_ASSERT(_layout);
-  _layout->apply();
-}
-
-
-void LayoutCommand::createLayout(bool preserve, int columns) {
-  Q_ASSERT(_item);
-  Q_ASSERT(_item->view());
-
-  QList<ViewItem*> viewItems;
-  QList<QGraphicsItem*> list = _item->QGraphicsItem::childItems();
-  if (list.isEmpty()) {
-    return; //not added to undostack
-  }
-
-  viewItems = _item->view()->layoutableViewItems();
-
-  if (viewItems.isEmpty()) {
-    return; //not added to undostack
-  }
-
-  _layout = new ViewGridLayout(_item);
-
-  FormatGridHelper grid(viewItems, preserve);
-
-  if (columns == 0) {
-    int n_view_items = viewItems.size();
-    for (int i_view_item = 0; i_view_item<n_view_items; i_view_item++) {
-      ViewItem *v = viewItems.at(i_view_item);
-      struct AutoFormatRC rc = grid.rcList.at(i_view_item);
-      _layout->addViewItem(v, rc.row, rc.col, rc.row_span, rc.col_span);
+void CleanupLayoutCommand::undo() {
+  for (const Entry &entry : std::as_const(_entries)) {
+    if (!entry.item) {
+      continue;
     }
+    entry.item->setTransform(entry.oldTransform);
+    entry.item->setPos(entry.oldPos);
+    entry.item->setViewRect(entry.oldRect);
+    entry.item->updateRelativeSize();
+    if (PlotItem *plotItem = qobject_cast<PlotItem*>(entry.item)) {
+      emit plotItem->updatePlotRect();
+    }
+  }
+  if (_view) {
+    _view->setPlotBordersDirty(true);
+  }
+  if (kstApp && kstApp->mainWindow() && kstApp->mainWindow()->document()) {
+    kstApp->mainWindow()->document()->setChanged(true);
+  }
+}
 
-  } else {
-    int row = 0;
-    int col = 0;
-    int n_view_items = viewItems.size();
 
-    for (int i_view_item = 0; i_view_item<n_view_items; i_view_item++) {
-      ViewItem *v = viewItems.at(i_view_item);
-      _layout->addViewItem(v, row, col, 1, 1);
-      col++;
-      if (col>=columns) {
-        col = 0;
-        row++;
+void CleanupLayoutCommand::redo() {
+  for (const Entry &entry : std::as_const(_entries)) {
+    if (!entry.item) {
+      continue;
+    }
+    QRectF itemRect = entry.newSceneRect;
+    if (entry.item->fixedSize()) {
+      itemRect.setSize(entry.oldRect.size());
+    } else if (entry.item->lockAspectRatio() && entry.oldRect.height() > 0.0 && itemRect.height() > 0.0) {
+      qreal newWidth = itemRect.width();
+      qreal newHeight = itemRect.height();
+      const qreal aspectRatio = entry.oldRect.width() / entry.oldRect.height();
+      if ((newWidth / newHeight) > aspectRatio) {
+        newWidth = newHeight * aspectRatio;
+      } else {
+        newHeight = newWidth / aspectRatio;
       }
+      itemRect.setSize(QSizeF(newWidth, newHeight));
+    }
+
+    entry.item->resetTransform();
+    entry.item->setPos(itemRect.topLeft());
+    entry.item->setViewRect(QRectF(QPointF(0.0, 0.0), itemRect.size()));
+    entry.item->updateRelativeSize();
+    if (PlotItem *plotItem = qobject_cast<PlotItem*>(entry.item)) {
+      emit plotItem->updatePlotRect();
     }
   }
-  if (qobject_cast<LayoutBoxItem*>(_item)) {
-    QObject::connect(_layout, SIGNAL(enabledChanged(bool)),
-                     _item, SLOT(setEnabled(bool)));
+  if (_view) {
+    _view->setPlotBordersDirty(true);
   }
-
-  _layout->apply();
-  _item->view()->undoStack()->push(this);
+  if (kstApp && kstApp->mainWindow() && kstApp->mainWindow()->document()) {
+    kstApp->mainWindow()->document()->setChanged(true);
+  }
 }
 
 
@@ -2673,14 +2654,11 @@ void AppendLayoutCommand::appendLayout(CurvePlacement::Layout layout, ViewItem* 
   if (columns == 0) {
     int row = -1;
     int col = -1;
-    for (int i_col = 0; i_col<grid.n_cols; i_col++) {
-      for (int i_row = 0; i_row<grid.n_rows; i_row++) {
-        if (grid.a[i_row][i_col]==0) {
+    for (int i_col = 0; i_col < grid.n_cols && row < 0; i_col++) {
+      for (int i_row = 0; i_row < grid.n_rows; i_row++) {
+        if (grid.a[i_row][i_col] == 0) {
           row = i_row;
           col = i_col;
-          break;
-        }
-        if (row>=0) {
           break;
         }
       }
@@ -2707,12 +2685,11 @@ void AppendLayoutCommand::appendLayout(CurvePlacement::Layout layout, ViewItem* 
     int row = 0;
     int col = 0;
     int n_views = viewItems.size();
-
-    for (int i_view = 0; i_view<n_views; i_view++) {
+    for (int i_view = 0; i_view < n_views; i_view++) {
       ViewItem *v = viewItems.at(i_view);
       _layout->addViewItem(v, row, col, 1, 1);
       col++;
-      if (col>=columns) {
+      if (col >= columns) {
         col = 0;
         row++;
       }

@@ -33,10 +33,19 @@ private Q_SLOTS:
     auto *s = Kst::ApplicationSettings::self();
     s->setMinimumUpdatePeriod(47);
     s->setReferenceViewWidthCM(12.5);
+    QCOMPARE(s->layoutSnapTolerance(), 0.04);
+    s->setLayoutSnapTolerance(0.08);
+    QCOMPARE(s->layoutSnapTolerance(), 0.08);
+    s->setLayoutSnapTolerance(0.001);
+    QCOMPARE(s->layoutSnapTolerance(), 0.01);
+    s->setLayoutSnapTolerance(0.50);
+    QCOMPARE(s->layoutSnapTolerance(), 0.15);
+    s->setLayoutSnapTolerance(0.06);
     QSettings check(settingsFile, QSettings::IniFormat);
     check.sync();
     QCOMPARE(check.value("application/minimumupdateperiod").toInt(), 47);
     QCOMPARE(check.value("application/referenceviewwidth").toDouble(), 12.5);
+    QCOMPARE(check.value("layout/snaptolerance").toDouble(), 0.06);
   }
 };
 

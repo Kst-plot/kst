@@ -24,6 +24,9 @@
 #include "document.h"
 #include "plotitemmanager.h"
 #include "plotitem.h"
+#include "sharedaxisboxitem.h"
+#include "boxitem.h"
+#include "cleanuplayoutsolver.h"
 #include "plotaxis.h"
 #include "dialogdefaults.h"
 #include "datacollection.h"
@@ -98,10 +101,7 @@ void View::init()
   _autoLayoutAction = new QAction(tr("Automatic"), this);
   //_autoLayoutAction->setShortcut(Qt::Key_U);
   //registerShortcut(_autoLayoutAction);
-  connect(_autoLayoutAction, SIGNAL(triggered()), this, SLOT(createUnprotectedLayout()));
-
-  _protectedLayoutAction = new QAction(tr("Protect Layout"), this);
-  connect(_protectedLayoutAction, SIGNAL(triggered()), this, SLOT(createLayout()));
+  connect(_autoLayoutAction, SIGNAL(triggered()), this, SLOT(createLayout()));
 
   _customLayoutAction = new QAction(tr("Columns"), this);
   connect(_customLayoutAction, SIGNAL(triggered()), this, SLOT(createCustomLayout()));
@@ -362,27 +362,129 @@ void View::createCustomLayout() {
   int default_cols = qMax(1,int(sqrt((qreal)Data::self()->plotList().count())));
   askInt(this, tr("Kst: Column Layout"),
          tr("Layout in columns in order of creation.\nSelect number of columns:"), default_cols, 1, 15, 1,
-         [this](int columns) { createLayout(false, columns); });
+         [this](int columns) { createLayout(columns); });
 }
 
 
-void View::createLayout(bool preserve, int columns) {
+void View::createLayout(int columns) {
   PlotItemManager::self()->clearFocusedPlots();
 
-  LayoutCommand *layout = new LayoutCommand(new LayoutBoxItem(this));
-  layout->createLayout(preserve, columns);
+  QVector<ViewItem*> structuralItems;
+  const QList<QGraphicsItem*> graphicsItems = scene()->items();
+  for (QGraphicsItem *graphicsItem : graphicsItems) {
+    ViewItem *item = dynamic_cast<ViewItem*>(graphicsItem);
+    if (!item || item->parentViewItem() || !item->isVisible() ||
+        item->hasStaticGeometry() || !item->allowsLayout()) {
+      continue;
+    }
+    if (!qobject_cast<PlotItem*>(item) &&
+        !qobject_cast<SharedAxisBoxItem*>(item) &&
+        !qobject_cast<BoxItem*>(item)) {
+      continue;
+    }
+    structuralItems.append(item);
+  }
 
-  if (_layoutBoxItem) {
-    _layoutBoxItem->setEnabled(false);
-    delete _layoutBoxItem;
-    _layoutBoxItem = 0;
+  if (structuralItems.isEmpty()) {
+    return;
+  }
+
+  const QRectF bounds = sceneRect();
+  const QSizeF margins = ApplicationSettings::self()->layoutMargins();
+  const QSizeF spacing = ApplicationSettings::self()->layoutSpacing();
+
+  QVector<QRectF> inputRects;
+  QVector<QRectF> targetRects;
+  QVector<bool> shouldApply;
+
+  if (columns == 0) {
+    inputRects.reserve(structuralItems.size());
+    for (ViewItem *item : std::as_const(structuralItems)) {
+      inputRects.append(item->mapToScene(item->rect()).boundingRect());
+    }
+
+    const CleanupLayoutResult result = solveCleanupLayout(
+        inputRects,
+        bounds,
+        margins,
+        spacing,
+        ApplicationSettings::self()->layoutSnapTolerance());
+    targetRects = result.rects;
+    shouldApply = result.modified;
+  } else {
+    std::sort(structuralItems.begin(), structuralItems.end(), shortNameLessThan);
+    const int n = structuralItems.size();
+    const int cols = qMin(qMax(1, columns), n);
+    const int rows = (n + cols - 1) / cols;
+
+    const QSizeF layoutSize(qMax<qreal>(1.0, bounds.width() - margins.width() * 2.0),
+                            qMax<qreal>(1.0, bounds.height() - margins.height() * 2.0));
+    const QPointF layoutTopLeft = bounds.topLeft() + QPointF(margins.width(), margins.height());
+    const qreal cellWidth = layoutSize.width() / cols;
+    const qreal cellHeight = layoutSize.height() / rows;
+
+    inputRects.reserve(n);
+    targetRects.reserve(n);
+    shouldApply.fill(true, n);
+
+    for (int i = 0; i < n; ++i) {
+      inputRects.append(structuralItems[i]->mapToScene(structuralItems[i]->rect()).boundingRect());
+      const int row = i / cols;
+      const int col = i % cols;
+      QRectF cellRect(layoutTopLeft + QPointF(cellWidth * col, cellHeight * row),
+                      QSizeF(cellWidth, cellHeight));
+      if (row > 0) {
+        cellRect.setTop(cellRect.top() + spacing.height() * 0.5);
+      }
+      if (col > 0) {
+        cellRect.setLeft(cellRect.left() + spacing.width() * 0.5);
+      }
+      if (row < rows - 1) {
+        cellRect.setBottom(cellRect.bottom() - spacing.height() * 0.5);
+      }
+      if (col < cols - 1) {
+        cellRect.setRight(cellRect.right() - spacing.width() * 0.5);
+      }
+      targetRects.append(cellRect);
+    }
+  }
+
+  auto rectNearlyEqual = [](const QRectF &a, const QRectF &b) {
+    constexpr qreal kEps = 0.5;
+    return qAbs(a.left() - b.left()) <= kEps &&
+           qAbs(a.top() - b.top()) <= kEps &&
+           qAbs(a.right() - b.right()) <= kEps &&
+           qAbs(a.bottom() - b.bottom()) <= kEps;
+  };
+
+  QVector<CleanupLayoutCommand::Entry> entries;
+  entries.reserve(structuralItems.size());
+  for (int i = 0; i < structuralItems.size(); ++i) {
+    if (!shouldApply[i]) {
+      continue;
+    }
+    ViewItem *item = structuralItems[i];
+    if (item->transform().isIdentity() && rectNearlyEqual(inputRects[i], targetRects[i])) {
+      continue;
+    }
+    CleanupLayoutCommand::Entry entry;
+    entry.item = item;
+    entry.oldTransform = item->transform();
+    entry.oldPos = item->pos();
+    entry.oldRect = item->rect();
+    entry.newSceneRect = targetRects[i];
+    entries.append(entry);
+  }
+
+  if (!entries.isEmpty()) {
+    _undoStack->push(new CleanupLayoutCommand(this, entries));
   }
 }
 
 
 void View::appendToLayout(CurvePlacement::Layout layout, ViewItem* item, int columns) {
-  AppendLayoutCommand *appendlayout = new AppendLayoutCommand(new LayoutBoxItem(this));
-  appendlayout->appendLayout(layout, item, columns);
+  AppendLayoutCommand appendlayout(new LayoutBoxItem(this));
+  appendlayout.appendLayout(layout, item, columns);
   if (_layoutBoxItem) {
     LayoutBoxItem *layoutBox = _layoutBoxItem;
     _layoutBoxItem->setEnabled(false);
@@ -648,7 +750,6 @@ void View::configurePlotFontDefaults(PlotItem *plot) {
     foreach(PlotItem* plotItem, PlotItemManager::self()->plotsForView(this)) {
       if (plot != plotItem) {
         plot->setGlobalFont(plotItem->globalFont());
-        plot->setGlobalFontScale(plotItem->globalFontScale());
         plot->setGlobalFontColor(plotItem->globalFontColor());
 
         plot->leftLabelDetails()->setFontUseGlobal(plotItem->leftLabelDetails()->fontUseGlobal());
@@ -697,7 +798,6 @@ void View::viewContextMenuEvent() {
   QMenu layoutMenu;
   layoutMenu.setTitle(tr("Cleanup Layout"));
   layoutMenu.addAction(_autoLayoutAction);
-  //layoutMenu.addAction(_protectedLayoutAction);
   layoutMenu.addAction(_customLayoutAction);
   menu.addMenu(&layoutMenu);
 

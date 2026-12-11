@@ -42,6 +42,10 @@ class LayoutTab : public DialogTab, Ui::LayoutTab {
     bool verticalSpacingDirty() const;
     void setVerticalSpacing(double verticalSpacing);
 
+    double snapTolerance() const;
+    void setSnapTolerance(double snapTolerance);
+    void setSnapToleranceVisible(bool visible);
+
     void clearTabValues();
 };
 

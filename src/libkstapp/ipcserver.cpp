@@ -686,7 +686,7 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
         fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'columns' must be at least 1").arg(method),
              paramData(method, QStringLiteral("columns")));
       }
-      view->createLayout(false, int(columns.i));
+      view->createLayout(int(columns.i));
     }
     return QJsonObject();
   }

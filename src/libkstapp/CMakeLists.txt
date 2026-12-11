@@ -122,6 +122,7 @@ target_sources(Kst6App PRIVATE
     circledimensionstab.h
     circleitem.h
     circleitemdialog.h
+    cleanuplayoutsolver.h
     commandlineparser.h
     contenttab.h
     csddialog.h
@@ -249,6 +250,7 @@ target_sources(Kst6App PRIVATE
     circledimensionstab.cpp
     circleitem.cpp
     circleitemdialog.cpp
+    cleanuplayoutsolver.cpp
     commandlineparser.cpp
     contenttab.cpp
     csddialog.cpp

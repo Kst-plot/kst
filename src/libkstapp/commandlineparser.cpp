@@ -557,7 +557,7 @@ bool CommandLineParser::processCommandLine(bool *ok) {
       *ok = _setStringArg(tab_name,tr("Usage: -T <tab name>\n"));
       if (dataPlotted) {
         if (_num_cols > 0) {
-          _mainWindow->tabWidget()->currentView()->createLayout(false, _num_cols);
+          _mainWindow->tabWidget()->currentView()->createLayout(_num_cols);
         }
         createOrFindTab(tab_name);
       } else {
@@ -957,8 +957,8 @@ bool CommandLineParser::processCommandLine(bool *ok) {
   }
   if (dataPlotted) {
     if (_num_cols > 0) {
-      _mainWindow->tabWidget()->currentView()->createLayout(false, _num_cols);
-      _mainWindow->tabWidget()->currentView()->createLayout(false);
+      _mainWindow->tabWidget()->currentView()->createLayout(_num_cols);
+      _mainWindow->tabWidget()->currentView()->createLayout();
     }
     _document->updateRecentDataFiles(_fileNames);
 
