@@ -77,9 +77,20 @@ class TestExamples(unittest.TestCase):
         self.assertAlmostEqual(float(values["A".rjust(8)]), 3.0, delta=0.1)
         self.assertIn("reduced chi^2", out)
 
+    def test_boxcar_filter(self):
+        out = self.run_example("boxcar_filter.py")
+        lines = [line for line in out.splitlines() if "rms error" in line]
+        self.assertEqual(len(lines), 2, out)
+        self.assertTrue(lines[0].startswith("25 samples, 2 stages"), out)
+        self.assertTrue(lines[1].startswith("50 samples, 2 stages"), out)
+        for line in lines:   # the filter removes most of the noise
+            rms, noise = (float(x) for x in line.replace(")", "").split()[-3::2])
+            self.assertLess(rms, noise / 2, line)
+
     def test_every_example_is_tested(self):
         tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py", "image_viewer.py",
-                  "batch_export.py", "fit_gaussian.py"}
+                  "batch_export.py", "fit_gaussian.py",
+                  "boxcar_filter.py"}
         present = {f for f in os.listdir(EXAMPLES) if f.endswith(".py")}
         self.assertEqual(present, tested)
 
