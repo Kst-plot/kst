@@ -108,6 +108,13 @@ DataObjectPtr BasicPluginFactory::generateObject(ObjectStore *store, QXmlStreamR
             attrs = xml.attributes();
             QString type = attrs.value("type").toString();
             QString tagName = attrs.value("tag").toString();
+            const QString renamed = dataObject->renamedOutputScalar(type);
+            if (renamed != type) {
+              if (tagName == type) {
+                tagName = renamed;
+              }
+              type = renamed;
+            }
             dataObject->setOutputScalar(type, tagName);
           } else if (xml.isStartElement() && xml.name().toString() == "outputstring") {
             expectedEnd = xml.name().toString();

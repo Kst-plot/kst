@@ -48,6 +48,7 @@ class FitLorentzianUnweightedSource : public Kst::BasicPlugin {
     ~FitLorentzianUnweightedSource();
 
     virtual QString parameterName(int index) const;
+    virtual QString renamedOutputScalar(const QString &savedName) const;
 
   friend class Kst::ObjectStore;
 

@@ -93,6 +93,9 @@ class KSTMATH_EXPORT BasicPlugin : public DataObject {
     virtual void internalUpdate();
     virtual bool hasParameterVector() const { return _outputVectors.contains("Parameters Vector");}
     virtual QString parameterVectorToString() const { return label(9);}
+    // The current name of an output scalar that older sessions saved under another name
+    // (a misspelt fit parameter, say). Session loading uses it; the default keeps the name.
+    virtual QString renamedOutputScalar(const QString &savedName) const { return savedName; }
 
 
   protected:
