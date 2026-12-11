@@ -70,6 +70,7 @@ ScalarSelector::ScalarSelector(QWidget *parent, ObjectStore *store)
 
 
 ScalarSelector::~ScalarSelector() {
+  delete ui;
 }
 
 int ScalarSelector::iconWidth() const {

@@ -38,7 +38,9 @@ ColorPalette::ColorPalette(QWidget *parent)
 }
 
 
-ColorPalette::~ColorPalette() {}
+ColorPalette::~ColorPalette() {
+  delete ui;
+}
 
 
 void ColorPalette::updatePalette(const QString &palette) {
