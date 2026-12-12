@@ -47,7 +47,6 @@ target_sources(Kst6Math PRIVATE
     histogramfactory.h
     image.h
     imagefactory.h
-    kstmath_export.h
     labelparser.h
     linestyle.h
     objectfactory.h
