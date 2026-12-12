@@ -230,7 +230,7 @@ ObjectPtr FilterFitDialog::createNewDataObject() {
       }
       case CurvePlacement::NewPlotNewTab:
           _document->createView();
-          // fall through to case NewPlot.
+          [[fallthrough]];
       case CurvePlacement::NewPlot:
       {
           CreatePlotForCurve *cmd = new CreatePlotForCurve();

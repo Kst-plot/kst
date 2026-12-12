@@ -373,7 +373,7 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
     QPointF _parentRelativeLeft;
     QPointF _parentRelativeRight;
     qreal _parentRelativeHeight, _parentRelativeWidth;
-    const double dpi() { return _dpi;}
+    double dpi() const { return _dpi; }
 
   private:
     GripMode _gripMode;

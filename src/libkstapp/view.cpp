@@ -328,6 +328,7 @@ bool View::eventFilter(QObject *obj, QEvent *event) {
         emit creationPolygonChanged(MousePress);
         return true; //filter this otherwise something can grab our mouse...
       }
+      break;
     }
   case QEvent::GraphicsSceneMouseRelease:
     {

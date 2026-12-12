@@ -170,7 +170,7 @@ int ITSreadimage(ITSfile *its, int frame, int i_img, ITSimage *I) {
 
   // Second: read the header in the data file
   offset = lseek(its->fp_data, index, SEEK_SET);
-  if (offset != index) {
+  if (offset != (off_t)index) {
     I->w = I->h = I->x = I->y = 0;
     return 0;
   }
