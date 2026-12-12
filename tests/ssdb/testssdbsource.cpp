@@ -18,6 +18,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 
 #include "datamatrix.h"
@@ -55,6 +56,14 @@ void startDatabase(Proc &db, const QString &root, quint16 port) {
   db.p.setArguments({"-R", root, "--read-from-disk", "--port", QString::number(port)});
   db.p.start();
   QVERIFY(db.p.waitForStarted(5000));
+  // wait until it listens
+  for (int i = 0; i < 100; ++i) {
+    QTcpSocket s;
+    s.connectToHost(QHostAddress::LocalHost, port);
+    if (s.waitForConnected(100)) return;
+    QTest::qWait(50);
+  }
+  QFAIL("the database did not start listening");
 }
 
 double scalar(Kst::DataSourcePtr src, const QString &name) {
@@ -112,7 +121,6 @@ private Q_SLOTS:
     const quint16 port = freePort();
     Proc db, synth;
     startDatabase(db, dir.path(), port);
-    QTest::qWait(300);
     synth.p.start(bin("ssdb-synth"), {"-t", QString("127.0.0.1:%1").arg(port), "--slow", "2",
                                       "--medium", "1", "--fast", "0", "--matrices", "1",
                                       "--backfill", "120", "--ready-file", dir.filePath("ready")});
@@ -195,9 +203,8 @@ private Q_SLOTS:
       ++updates;
       Kst::UpdateManager::self()->viewItemUpdateFinished();
     });
-    QTest::qWait(2000);
+    QTRY_VERIFY2_WITH_TIMEOUT(updates >= 5, qPrintable(QString::number(updates)), 10000);
     disconnect(conn);
-    QVERIFY2(updates >= 5, qPrintable(QString::number(updates)));
   }
 
   // Changing the frame rate restarts the client: the vectors registered before must come back at
@@ -208,7 +215,6 @@ private Q_SLOTS:
     const quint16 port = freePort();
     Proc db, synth;
     startDatabase(db, dir.path(), port);
-    QTest::qWait(300);
     synth.p.start(bin("ssdb-synth"), {"-t", QString("127.0.0.1:%1").arg(port), "--slow", "2",
                                       "--medium", "1", "--fast", "0", "--matrices", "0",
                                       "--backfill", "120", "--ready-file", dir.filePath("ready")});

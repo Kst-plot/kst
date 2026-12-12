@@ -30,6 +30,7 @@
 #include <QtTest>
 
 #include "application.h"
+#include "datasourcepreparation.h"
 #include "datasourceselector.h"
 #include "datawizard.h"
 #include "document.h"
@@ -255,9 +256,12 @@ private Q_SLOTS:
     auto *value = page(wizard, QString("ssdb://127.0.0.1:%1").arg(proxy.serverPort()));
     QTRY_VERIFY_WITH_TIMEOUT(proxy.connections > 0, 2000);
     wizard.reject();
+    auto *preparation = value->findChild<Kst::DataSourcePreparationController *>();
+    QVERIFY(preparation);
+    QVERIFY(preparation->busy());
     proxy.release();
-    // long enough for the probe to finish (or time out) with the real replies
-    QTest::qWait(1500);
+    // the probe finishes with the real replies, and its outcome is discarded
+    QTRY_VERIFY_WITH_TIMEOUT(!preparation->busy(), 10000);
     QVERIFY(store()->dataSourceList().isEmpty());
     verifyIncomplete(wizard, value);
   }
