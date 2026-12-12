@@ -19,9 +19,6 @@
 #include <QCoreApplication>
 
 #include <QDebug>
-#ifdef Q_WS_X11
-#include <QX11Info>
-#endif
 
 
 namespace Kst {
@@ -147,10 +144,7 @@ void ApplicationSettings::setUseRaster(bool val) {
 
 
 int ApplicationSettings::referenceViewWidth() const {
-  qreal dpiScale = 72.0;
-#ifdef Q_WS_X11
-    dpiScale = QX11Info::appDpiX();
-#endif
+  const qreal dpiScale = 72.0;
   return int(_refViewWidth * dpiScale * 0.3937008);
 }
 
@@ -168,10 +162,7 @@ void ApplicationSettings::setReferenceViewWidthCM(const qreal width) {
 
 
 int ApplicationSettings::referenceViewHeight() const {
-  qreal dpiScale = 72.0;
-#ifdef Q_WS_X11
-    dpiScale = QX11Info::appDpiY();
-#endif
+  const qreal dpiScale = 72.0;
   return int(_refViewHeight * dpiScale * 0.3937008);
 }
 

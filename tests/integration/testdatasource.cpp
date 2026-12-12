@@ -326,7 +326,7 @@ void TestDataSource::testAscii() {
     rvp->writeLock();
     rvp->reload();
     rvp->unlock();
-#ifndef Q_WS_WIN32
+#ifndef Q_OS_WIN
     // Win32 you can't erase a file that's open
     QVERIFY(!rvp->isValid());
 #endif
