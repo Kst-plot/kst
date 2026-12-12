@@ -34,10 +34,10 @@
 namespace Kst {
 
 class DialogPage;
+class ObjectStore;
 class ViewGridLayout;
 class ViewItem;
 class ViewItemDialog;
-class ScriptInterface;
 
 typedef QList<ViewItem *> ViewItemList;
 
@@ -78,7 +78,7 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
     virtual ~ViewItem();
 
     virtual void save(QXmlStreamWriter &xml);
-    bool parse(QXmlStreamReader &xml, bool &validChildTag);
+    bool parse(QXmlStreamReader &xml, bool &validChildTag, ObjectStore *store);
     enum { Type = UserType + 1 };
     int type() const { return Type; }
 
@@ -259,9 +259,7 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
     void storePen(const QPen &pen) {_storedPen = pen; setPen(pen);}
     QPen storedPen() const { return _storedPen;}
 
-    virtual ScriptInterface *createScriptInterface();
 
-    ScriptInterface *scriptInterface();
 
     virtual bool updateViewItemParent(bool force_toplevel = false);
 
@@ -276,7 +274,6 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
     virtual void raise();
     virtual void lower();
     virtual void createAutoLayout();
-    virtual void createProtectedLayout();
     virtual void createCustomLayout(int columns = 0);
     virtual void createOneColLayout() {createCustomLayout(1);}
     virtual void createTwoColLayout() {createCustomLayout(2);}
@@ -346,7 +343,6 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
     QAction *_raiseAction;
     QAction *_lowerAction;
     QAction *_autoLayoutAction;
-    QAction *_protectedLayoutAction;
     QAction *_customLayoutAction;
     QAction *_oneColumnLayoutAction;
     QAction *_twoColumnLayoutAction;
@@ -419,7 +415,6 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
 
     ViewItemDialog *_editDialog;
     QPen _storedPen;
-    ScriptInterface *_interface;
     double _dpi;
 };
 
@@ -461,19 +456,26 @@ class CreateCommand : public QObject, public ViewCommand
     QPointer<ViewItem> _item;
 };
 
-class LayoutCommand : public ViewItemCommand
+class CleanupLayoutCommand : public QUndoCommand
 {
   public:
-    explicit LayoutCommand(ViewItem *item)
-        : ViewItemCommand(item, QObject::tr("Create layout"), false) {}
+    struct Entry {
+      QPointer<ViewItem> item;
+      QTransform oldTransform;
+      QPointF oldPos;
+      QRectF oldRect;
+      QRectF newSceneRect;
+    };
 
-    virtual ~LayoutCommand() {}
+    CleanupLayoutCommand(View *view, const QVector<Entry> &entries);
+    ~CleanupLayoutCommand() override {}
 
-    virtual void undo();
-    virtual void redo();
-    void createLayout(bool preserve = true, int columns = 0);
+    void undo() override;
+    void redo() override;
+
   private:
-    QPointer<ViewGridLayout> _layout;
+    QPointer<View> _view;
+    QVector<Entry> _entries;
 };
 
 class AppendLayoutCommand : public ViewItemCommand

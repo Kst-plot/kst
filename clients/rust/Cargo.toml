@@ -1,0 +1,15 @@
+[package]
+name = "kstrs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Script the kst plotting program from Rust"
+license = "GPL-2.0-or-later"
+repository = "https://invent.kde.org/graphics/kst-plot"
+homepage = "https://kst-plot.kde.org/"
+readme = "README.md"
+keywords = ["kst", "plotting", "ipc"]
+categories = ["visualization", "api-bindings"]
+
+[dependencies]
+serde_json = "1"

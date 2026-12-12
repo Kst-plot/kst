@@ -44,6 +44,7 @@ class FitGaussianWeightedSource : public Kst::BasicPlugin {
     virtual QStringList outputStringList() const;
 
     virtual void saveProperties(QXmlStreamWriter &s);
+    virtual void setProperty(const QString &key, const QString &val);
     bool _forceOffset;
 
   protected:

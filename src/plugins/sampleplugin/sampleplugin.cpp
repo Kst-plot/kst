@@ -276,6 +276,4 @@ Kst::DataObjectConfigWidget *SamplePlugin::configWidget(QSettings *settingsObjec
   return widget;
 }
 
-Q_EXPORT_PLUGIN2(kstplugin_sampleplugin, SamplePlugin)
-
 // vim: ts=2 sw=2 et

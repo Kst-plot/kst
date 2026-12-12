@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kst version="2.1.0" sessionName="amplfix">
+    <data/>
+    <variables>
+        <editablevector descriptiveNameIsManual="true" descriptiveName="x" initialVNum="1" initialXNum="1">
+            <data>AAABSHicVdAxDsIwDAXQCCGEEKpo4T7+N2+P0CN07NihQwcGJHgLXp6ixI7t6dW+MT05sOeDHe+88coLzzzxRxvfPLhz48qFc/uLci735X3JL/VK/fJf5Ec/0V/0G/3HPDFfzBvzxz5iP7Gv2N8Hhish9w==</data>
+        </editablevector>
+        <editablevector descriptiveNameIsManual="true" descriptiveName="y" initialVNum="2" initialXNum="14">
+            <data>AAABSHics79xp/fEnd6T9jdX8tVO3ZNgf2vi3OgZK6Xsb89OvzgpYZf9nTMgcNb+nu765cc9He3vH3/88cefOvsHl+9s6LU9bf/wXYTbvKct9o9tDTZf5razfwJV/2zNdZuQU0b2Lz6AwEf71xuthTdai9i/57ItWHydy/5jLxjYf2EAA/tvj+ZXbilttP+lnlQGRPZ/Z4LALAeGNDBwYJzoI73mp6gDE0Q9nA+Vh6mH64eZBzMfZh/Mfph7YO6DuRfmfph/YP6D+Rfmf1h4QMMHAFL4q+I=</data>
+        </editablevector>
+    </variables>
+    <objects>
+        <plugin type="Lorentzian Fit" initialVNum="3" initialXNum="27" initialPNum="1">
+            <inputvector type="X Vector" tag="x (V1)"/>
+            <inputvector type="Y Vector" tag="y (V2)"/>
+            <outputvector type="Fit" tag="Fit"/>
+            <outputvector type="Residuals" tag="Residuals"/>
+            <outputvector type="Parameters Vector" tag="Parameters Vector"/>
+            <outputvector type="Covariance" tag="Covariance"/>
+            <outputscalar type="chi^2/nu" tag="chi^2/nu"/>
+            <outputscalar type="Amplitide" tag="Amplitide"/>
+            <outputscalar type="x_o" tag="x_o"/>
+            <outputscalar type="Half Width" tag="Half Width"/>
+            <outputscalar type="Offset" tag="Offset"/>
+        </plugin>
+        <equation expression="[y Lorentzian:Amplitide (X80)]*0+x" xvector="x (V1)" descriptiveNameIsManual="true" descriptiveName="uses amplitude" initialVNum="7" initialXNum="84" initialENum="1"/>
+    </objects>
+    <relations/>
+    <graphics currentTab="0">
+        <view name="View &amp;1" width="528" height="437" color="#ffffff" style="1"/>
+    </graphics>
+</kst>

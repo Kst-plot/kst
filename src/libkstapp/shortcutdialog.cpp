@@ -21,6 +21,12 @@
 
 #include <QStringList>
 
+// Kst6App is a static library, so its resources must be registered explicitly. The macro cannot
+// be used inside a namespace.
+static void initHelpPages() {
+  Q_INIT_RESOURCE(helppages);
+}
+
 namespace Kst {
 
 ShortcutDialog::ShortcutDialog(QWidget *parent)
@@ -29,13 +35,18 @@ ShortcutDialog::ShortcutDialog(QWidget *parent)
 
    //int charWidth = fontMetrics().averageCharWidth();
 
+   initHelpPages();
    QFile htmlfile(":html/bindings.html");
-   htmlfile.open(QIODevice::ReadOnly | QIODevice::Text);
+   QString msg;
+   if (htmlfile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+     msg = htmlfile.readAll();
+   } else {
+     qWarning() << "Unable to open shortcut help resource:" << htmlfile.errorString();
+     msg = tr("Unable to load keyboard shortcut help.");
+   }
 
-   QString msg(htmlfile.readAll());
-
-  text->setText(msg);
-  text->setReadOnly(true);
+   text->setText(msg);
+   text->setReadOnly(true);
 
 }
 

@@ -100,6 +100,7 @@ void ApplicationSettingsDialog::setupLayout() {
   _layoutTab->setVerticalMargin(ApplicationSettings::self()->layoutMargins().height());
   _layoutTab->setHorizontalSpacing(ApplicationSettings::self()->layoutSpacing().width());
   _layoutTab->setVerticalSpacing(ApplicationSettings::self()->layoutSpacing().height());
+  _layoutTab->setSnapTolerance(ApplicationSettings::self()->layoutSnapTolerance());
 }
 
 
@@ -147,6 +148,7 @@ void ApplicationSettingsDialog::layoutChanged() {
   ApplicationSettings::self()->blockSignals(true);
   ApplicationSettings::self()->setLayoutMargins(QSizeF(_layoutTab->horizontalMargin(), _layoutTab->verticalMargin()));
   ApplicationSettings::self()->setLayoutSpacing(QSizeF(_layoutTab->horizontalSpacing(), _layoutTab->verticalSpacing()));
+  ApplicationSettings::self()->setLayoutSnapTolerance(_layoutTab->snapTolerance());
   ApplicationSettings::self()->blockSignals(false);
 
   emit ApplicationSettings::self()->modified();

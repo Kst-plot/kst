@@ -133,7 +133,7 @@ def main():
     print(f"wrote {a.output} ({vnum - 1} vectors, {cnum - 1} curves) for {url}")
 
 
-# A plot as Kst saves it (from tests/matlab.kst); hand-written variants of it fail to load
+# A plot as Kst saves it (from tests/data/sessions/matlab.kst); hand-written variants of it fail to load
 PLOT = """<plot tiedxzoom="false" tiedyzoom="false" leftlabelvisible="true" bottomlabelvisible="true" rightlabelvisible="true" toplabelvisible="true" globalfont="Arial,11,-1,0,50,0,0,0,0,0" globalfontscale="11" globalfontcolor="#000000" showlegend="true" hidebottomaxislabel="false" hidetopaxislabel="false" hideleftaxislabel="false" hiderightaxislabel="false" initialPlotNum="{num}" name="Plot">
     <position x="{x}" y="{y}" z="500"/>
     <rect x="0" y="0" width="{w}" height="{h}"/>

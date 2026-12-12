@@ -1,9 +1,9 @@
-Document: tutorial
-Title: The KST Tutorial
+Document: kst-handbook
+Title: The Kst Handbook
 Author: Barth Netterfield and Rick Chern
 Abstract: KST is a data plotting and manipulation program with powerful plugin support
 Section: Science/Data Analysis
 
 Format: HTML
-Index: /usr/share/doc/kst-doc/tutorial/index.html
-Files: /usr/share/doc/kst-doc/tutorial/*.html
+Index: /usr/share/kst/handbook/html/index.html
+Files: /usr/share/kst/handbook/html/*.html

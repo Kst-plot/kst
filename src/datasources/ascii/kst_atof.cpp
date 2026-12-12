@@ -30,6 +30,24 @@
 
 
 //-------------------------------------------------------------------------------------------
+bool LexicalCast::specialValue(const char* signedp, int sign, double* v)
+{
+  const unsigned char* p = (const unsigned char*)signedp;
+  // compared one character at a time, so a terminator ends the comparison
+  const unsigned char c0 = *p | 0x20; // lower case for letters
+  if (c0 == 'n' && (p[1] | 0x20) == 'a' && (p[2] | 0x20) == 'n') {
+    *v = NAN; // not _previousValue: in PreviousValue mode, later empty fields repeat a number
+    return true;
+  }
+  if (c0 == 'i' && (p[1] | 0x20) == 'n' && (p[2] | 0x20) == 'f') {
+    *v = sign < 0 ? -INFINITY : INFINITY;
+    _previousValue = *v;
+    return true;
+  }
+  return false;
+}
+
+//-------------------------------------------------------------------------------------------
 #ifdef KST_USE_KST_ATOF
 double LexicalCast::fromDouble(const char* signedp) const
 {
@@ -51,6 +69,10 @@ double LexicalCast::fromDouble(const char* signedp) const
     --p;
 
   if (_nanMode != NullValue && c != '-' && c != '+' && c != _separator && !isDigit(c)) {
+    double special;
+    if (specialValue((const char*)p, neg, &special)) {
+      return special;
+    }
     return nanValue();
   }
 
@@ -74,6 +96,16 @@ double LexicalCast::fromDouble(const char* signedp) const
       }
     nd++;
     }
+  }
+
+  if (nd == 0) [[unlikely]] {
+    // no digits: an explicit "nan" or "inf"? (c, the first character that is not a digit, was
+    // read at p - 1). Kept off the path of ordinary numbers: see specialValue().
+    double special;
+    if (specialValue((const char*)p - 1, neg, &special)) {
+      return special;
+    }
+    return nanValue(); // unparsable ("-", ".", "-abc"): the empty value, not -0
   }
 
   negexp = 1;
@@ -142,6 +174,7 @@ LexicalCast::AutoReset::~AutoReset()
   instance().resetLocal();
   instance()._isFormattedTime = false;
   instance()._timeFormat.clear();
+  instance()._timeFormatLength = 0;
   instance()._nanMode = NullValue;
 }
 
@@ -155,6 +188,7 @@ LexicalCast& LexicalCast::instance()
 //-------------------------------------------------------------------------------------------
 LexicalCast::LexicalCast() :
   _nanMode(NullValue),
+  _timeFormatLength(0),
   _isFormattedTime(false),
   _timeWithDate(false)
 {
@@ -212,6 +246,9 @@ void LexicalCast::setTimeFormat(const QString& format)
 //-------------------------------------------------------------------------------------------
 double LexicalCast::fromTime(const char* p) const
 {
+  if (!_isFormattedTime) // without a format any text "parsed" as 00:00:00, i.e. 0, whatever the NaN mode
+    return nanValue();
+
   for (int i = 0; i < _timeFormatLength; i++) {
     if (*(p + i) == '\0')
       return nanValue();

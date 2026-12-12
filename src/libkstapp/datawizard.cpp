@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "datawizard.h"
+#include "interactive.h"
 
 #include <QFileInfo>
 #include <QMessageBox>
@@ -1096,7 +1097,7 @@ void DataWizard::finished() {
   ds->unlock();
   if (memoryRequested > memoryAvailable) {
     QApplication::restoreOverrideCursor();
-    QMessageBox::warning(this, tr("Insufficient Memory"), tr("You requested to read in %1 MB of data but it seems that you only have approximately %2 MB of usable memory available.  You cannot load this much data.").arg(memoryRequested/(1024*1024)).arg(memoryAvailable/(1024*1024)));
+    showMessageBox(this, QMessageBox::Warning, tr("Insufficient Memory"), tr("You requested to read in %1 MB of data but it seems that you only have approximately %2 MB of usable memory available.  You cannot load this much data.").arg(memoryRequested/(1024*1024)).arg(memoryAvailable/(1024*1024)));
     return;
   }
 
@@ -1301,7 +1302,7 @@ void DataWizard::finished() {
         curve->setColor(color);
         curve->setHasPoints(_pagePlot->drawLinesAndPoints() || _pagePlot->drawPoints());
         curve->setHasLines(_pagePlot->drawLinesAndPoints() || _pagePlot->drawLines());
-        curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0).toInt());
+        curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0.75).toDouble());
         curve->setPointSize(dialogDefaults().value("curves/pointSize",CURVE_DEFAULT_POINT_SIZE).toDouble());
         curve->setPointType(ptype++ % KSTPOINT_MAXTYPE);
 
@@ -1378,7 +1379,7 @@ void DataWizard::finished() {
           curve->setYVector(powerspectrum->vY());
           curve->setHasPoints(_pagePlot->drawLinesAndPoints() || _pagePlot->drawPoints());
           curve->setHasLines(_pagePlot->drawLinesAndPoints() || _pagePlot->drawLines());
-          curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0).toInt());
+          curve->setLineWidth(dialogDefaults().value("curves/lineWidth",0.75).toDouble());
           curve->setPointSize(dialogDefaults().value("curves/pointSize",CURVE_DEFAULT_POINT_SIZE).toDouble());
           curve->setPointType(ptype++ % KSTPOINT_MAXTYPE);
 

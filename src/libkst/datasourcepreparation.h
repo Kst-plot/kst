@@ -32,6 +32,8 @@ public:
   ~DataSourcePreparationController() override;
   void start(DataSourcePreparationPtr, int timeoutMs = 5000);
   void cancel();
+  // A worker is running, perhaps for a cancelled job whose outcome will be discarded.
+  bool busy() const { return _workerBusy; }
 
 Q_SIGNALS:
   void finished(Kst::DataSourcePreparationPtr);

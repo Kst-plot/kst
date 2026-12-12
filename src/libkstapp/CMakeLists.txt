@@ -87,19 +87,9 @@ set(Kst6App_UI_FILES
 
 qt_wrap_ui(Kst6App_UI_HEADERS ${Kst6App_UI_FILES})
 
-# set(AUTHORS ${kst_dir}/AUTHORS)
-# set_source_files_properties(${AUTHORS} PROPERTIES GENERATED TRUE HEADER_FILE_ONLY TRUE)
-# file(READ ${AUTHORS} data)
-# string(REPLACE "\n" ";" kst_authors ${data})
-# file(WRITE ${CMAKE_BINARY_DIR}/authors.h.tmp "static const char* kst_authors = \"${kst_authors}\";\n")
-
-# execute_process(COMMAND ${CMAKE_COMMAND}
-#     -E copy_if_different
-#     ${CMAKE_BINARY_DIR}/authors.h.tmp ${CMAKE_BINARY_DIR}/authors.h
-# )
-
 target_sources(Kst6App PRIVATE
     ${CMAKE_SOURCE_DIR}/src/images/icons.qrc
+    ${CMAKE_SOURCE_DIR}/src/kst/helppages.qrc  # bindings.html, for ShortcutDialog
     aboutdialog.h
     application.h
     applicationsettings.h
@@ -107,7 +97,6 @@ target_sources(Kst6App PRIVATE
     arrowitem.h
     arrowitemdialog.h
     arrowpropertiestab.h
-    arrowscriptinterface.h
     axis.h
     axistab.h
     baddatasourcedialog.h
@@ -116,7 +105,6 @@ target_sources(Kst6App PRIVATE
     bugreportwizard.h
     builtindatasources.h
     builtingraphics.h
-    buttonitem.h
     cartesianrenderitem.h
     changedatasampledialog.h
     changefiledialog.h
@@ -124,6 +112,7 @@ target_sources(Kst6App PRIVATE
     circledimensionstab.h
     circleitem.h
     circleitemdialog.h
+    cleanuplayoutsolver.h
     commandlineparser.h
     contenttab.h
     csddialog.h
@@ -163,6 +152,7 @@ target_sources(Kst6App PRIVATE
     generaltab.h
     graphicsfactory.h
     gridtab.h
+    handbook.h
     histogramdialog.h
     imagedialog.h
     labelcreator.h
@@ -171,20 +161,23 @@ target_sources(Kst6App PRIVATE
     labelitemdialog.h
     labelpropertiestab.h
     labelrenderer.h
-    labelscriptinterface.h
     labeltab.h
     layoutboxitem.h
     layouttab.h
     legenditem.h
     legenditemdialog.h
-    legendscriptinterface.h
     legendtab.h
     linedimensionstab.h
-    lineedititem.h
     lineitem.h
     lineitemdialog.h
     logdialog.h
     logwidget.h
+    ipcexport.h
+    ipciothread.h
+    ipcprotocol.h
+    ipcqueue.h
+    ipcregistry.h
+    ipcserver.h
     mainwindow.h
     markerstab.h
     matrixdialog.h
@@ -198,7 +191,6 @@ target_sources(Kst6App PRIVATE
     plotitemmanager.h
     plotmarkers.h
     plotrenderitem.h
-    plotscriptinterface.h
     pluginmenuitemaction.h
     powerspectrumdialog.h
     primitivemodel.h
@@ -206,7 +198,6 @@ target_sources(Kst6App PRIVATE
     scalardialog.h
     scalarmodel.h
     scene.h
-    scriptserver.h
     selectionrect.h
     sessionmodel.h
     sharedaxisboxitem.h
@@ -217,6 +208,7 @@ target_sources(Kst6App PRIVATE
     svgitem.h
     tabwidget.h
     themedialog.h
+    translations.h
     vectordialog.h
     vectormodel.h
     view.h
@@ -225,7 +217,6 @@ target_sources(Kst6App PRIVATE
     viewgridlayout.h
     viewitem.h
     viewitemdialog.h
-    viewitemscriptinterface.h
     viewmatrixdialog.h
     viewprimitivedialog.h
     viewvectordialog.h
@@ -236,7 +227,6 @@ target_sources(Kst6App PRIVATE
     arrowitem.cpp
     arrowitemdialog.cpp
     arrowpropertiestab.cpp
-    arrowscriptinterface.cpp
     axis.cpp
     axistab.cpp
     baddatasourcedialog.cpp
@@ -245,7 +235,6 @@ target_sources(Kst6App PRIVATE
     bugreportwizard.cpp
     builtindatasources.cpp
     builtingraphics.cpp
-    buttonitem.cpp
     cartesianrenderitem.cpp
     changedatasampledialog.cpp
     changefiledialog.cpp
@@ -253,6 +242,7 @@ target_sources(Kst6App PRIVATE
     circledimensionstab.cpp
     circleitem.cpp
     circleitemdialog.cpp
+    cleanuplayoutsolver.cpp
     commandlineparser.cpp
     contenttab.cpp
     csddialog.cpp
@@ -291,6 +281,7 @@ target_sources(Kst6App PRIVATE
     generaltab.cpp
     graphicsfactory.cpp
     gridtab.cpp
+    handbook.cpp
     histogramdialog.cpp
     imagedialog.cpp
     labelcreator.cpp
@@ -299,20 +290,25 @@ target_sources(Kst6App PRIVATE
     labelitemdialog.cpp
     labelpropertiestab.cpp
     labelrenderer.cpp
-    labelscriptinterface.cpp
     labeltab.cpp
     layoutboxitem.cpp
     layouttab.cpp
     legenditem.cpp
     legenditemdialog.cpp
-    legendscriptinterface.cpp
     legendtab.cpp
     linedimensionstab.cpp
-    lineedititem.cpp
     lineitem.cpp
     lineitemdialog.cpp
     logdialog.cpp
     logwidget.cpp
+    ipcexport.cpp
+    ipciothread.cpp
+    ipcprotocol.cpp
+    ipcqueue.cpp
+    ipcregistry.cpp
+    ipcserver.cpp
+    ipctypes.cpp
+    ipcplugins.cpp
     mainwindow.cpp
     markerstab.cpp
     matrixdialog.cpp
@@ -326,7 +322,6 @@ target_sources(Kst6App PRIVATE
     plotitemmanager.cpp
     plotmarkers.cpp
     plotrenderitem.cpp
-    plotscriptinterface.cpp
     pluginmenuitemaction.cpp
     powerspectrumdialog.cpp
     primitivemodel.cpp
@@ -334,7 +329,6 @@ target_sources(Kst6App PRIVATE
     scalardialog.cpp
     scalarmodel.cpp
     scene.cpp
-    scriptserver.cpp
     selectionrect.cpp
     sessionmodel.cpp
     sharedaxisboxitem.cpp
@@ -345,6 +339,7 @@ target_sources(Kst6App PRIVATE
     svgitem.cpp
     tabwidget.cpp
     themedialog.cpp
+    translations.cpp
     vectordialog.cpp
     vectormodel.cpp
     view.cpp
@@ -353,7 +348,6 @@ target_sources(Kst6App PRIVATE
     viewgridlayout.cpp
     viewitem.cpp
     viewitemdialog.cpp
-    viewitemscriptinterface.cpp
     viewmatrixdialog.cpp
     viewprimitivedialog.cpp
     viewvectordialog.cpp

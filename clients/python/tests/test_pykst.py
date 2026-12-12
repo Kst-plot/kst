@@ -1,0 +1,623 @@
+"""pykst against a headless kst (devel-docs/ipc_protocol.md).
+
+Needs a kst binary: $KST_BINARY, else ``kst`` on the PATH; skipped without one.
+Run from clients/python:  python3 -m unittest discover -s tests
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+
+import pykst  # noqa: E402
+from pykst import errors  # noqa: E402
+
+KST = os.environ.get("KST_BINARY") or shutil.which("kst")
+
+
+def write_data(directory: str, rows: int = 100) -> str:
+    path = os.path.join(directory, "data.dat")
+    with open(path, "w") as f:
+        for i in range(1, rows + 1):
+            f.write(f"{i} {i * i}\n")
+    return path
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestPykst(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="pykst-test-")
+        cls.data = write_data(cls.dir)
+        cls.k = pykst.start(kst=KST, headless=True, keep=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.k.close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.k.clear()
+
+    # ---- connection
+
+    def test_hello(self):
+        self.assertEqual(self.k.protocol_version, "0.3")
+        self.assertTrue(self.k.kst_version)
+        info = self.k.session_info()
+        self.assertTrue(info["private"])
+        self.assertTrue(info["headless"])
+        self.assertEqual(info["socket"], self.k.socket)
+
+    def test_private_session_is_not_listed(self):
+        self.assertNotIn(self.k.socket, [s.socket for s in pykst.sessions()])
+
+    # ---- objects
+
+    def test_data_vectors_and_curve(self):
+        k = self.k
+        ds = k.data_source(file=self.data)
+        self.assertIsInstance(ds, pykst.DataSource)
+        self.assertEqual(ds.fields[:2], ["INDEX", "Column 1"])
+        x = k.data_vector(data_source=ds, field="Column 1")
+        y = k.data_vector(data_source=ds, field="Column 2", name="squares")
+        k.wait_for_data()
+        self.assertEqual(y.length, 100)
+        self.assertEqual(y.max, 10000.0)
+        self.assertEqual(y.name, "squares")
+        self.assertEqual(y.data_source, ds)
+        y.num_frames = 10
+        k.wait_for_data()
+        self.assertEqual(y.length, 10)
+        c = k.curve(x=x, y=y, color="red", line_width=2)
+        self.assertEqual(c.color, "#ff0000")
+        self.assertEqual(c.x, x)
+        self.assertIsNone(c.y_error)
+        c.y_error = y
+        self.assertEqual(c.y_error, y)
+        c.y_error = None
+        self.assertIsNone(c.y_error)
+        self.assertEqual(k[c.handle], c)
+        self.assertIsInstance(k[c.handle], pykst.Curve)
+
+    def test_existing_data_source_is_reused(self):
+        a = self.k.data_source(file=self.data)
+        b = self.k.data_source(file=self.data)
+        self.assertEqual(a, b)
+
+    def test_relative_paths_are_the_scripts(self):
+        cwd = os.getcwd()
+        os.chdir(self.dir)
+        try:
+            ds = self.k.data_source(file="data.dat")
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(ds.file, self.data)
+
+    def test_floats(self):
+        s = self.k.scalar(value=math.nan)
+        self.assertTrue(math.isnan(s.value))
+        s.value = math.inf
+        self.assertEqual(s.value, math.inf)
+        s.value = 2.5
+        self.assertEqual(s.value, 2.5)
+        self.assertTrue(s.editable)
+
+    def test_keyword_property_names(self):
+        g = self.k.generated_vector(from_=-1, to=1, num_samples=5)
+        self.assertEqual(g.from_, -1.0)
+        g.from_ = -2
+        self.assertEqual(g.get("from", "to"), {"from": -2.0, "to": 1.0})
+
+    def test_data_objects(self):
+        k = self.k
+        x = k.generated_vector(from_=0, to=1, num_samples=11)
+        e = k.equation(equation="x^2", x=x)
+        k.wait_for_data()
+        self.assertEqual(e.x, x)
+        self.assertEqual(e.y_out.max, 1.0)
+        self.assertEqual(set(e.outputs), {"XO", "O"})
+        h = k.histogram(vector=e.y_out, num_bins=5)
+        self.assertEqual(h.num_bins, 5)
+        sp = k.spectrum(vector=x, sample_rate=10)
+        self.assertEqual(sp.sample_rate, 10.0)
+        self.assertIsInstance(sp.spectrum, pykst.Vector)
+
+    def test_plots(self):
+        k = self.k
+        x = k.generated_vector()
+        c = k.curve(x=x, y=x)
+        p = k.plot(title="T")
+        p.add(object=c)
+        self.assertEqual(p.relations, [c])
+        p.y_log = True
+        p.y_range = (0.001, 10)
+        self.assertEqual(p.y_zoom_mode, "fixed")
+        self.assertEqual(p.y_range, (0.001, 10.0))
+        p.auto_zoom()
+        p.remove(object=c)
+        self.assertEqual(p.relations, [])
+        placed = k.plot(pos=(0.25, 0.75), size=(0.5, 0.5))
+        self.assertAlmostEqual(placed.size[0], 0.5, places=3)
+        self.assertAlmostEqual(placed.pos[1], 0.75, places=2)
+        self.assertEqual({o.handle for o in k.objects("plot")}, {p.handle, placed.handle})
+
+    def test_lookup_and_list(self):
+        k = self.k
+        v = k.generated_vector(name="ramp")
+        self.assertEqual(k.objects(name="ramp"), [v])
+        self.assertIn(v, k.objects("vector"))
+        with self.assertRaises(errors.NoSuchObject):
+            k["V999"]
+
+    # ---- errors
+
+    def test_errors(self):
+        k = self.k
+        ds = k.data_source(file=self.data)
+        with self.assertRaises(errors.DataSourceError) as cm:
+            k.data_vector(data_source=ds, field="nope")
+        self.assertEqual(cm.exception.param, "field")
+        with self.assertRaises(errors.InvalidParams):
+            k.data_vector(data_source=ds, field="Column 1", start="zero")
+        with self.assertRaises(errors.DataSourceError):
+            k.data_source(file=os.path.join(self.dir, "missing.dat"))
+        with self.assertRaises(errors.NoSuchType):
+            k.create("vector")
+        with self.assertRaises(errors.OperationFailed):
+            k.equation(equation="sin((", x=k.generated_vector())
+        x = k.generated_vector()
+        c = k.curve(x=x, y=x)
+        with self.assertRaises(errors.InUse) as cm:
+            x.delete()
+        self.assertEqual(cm.exception.used_by, [c.handle])
+        self.assertEqual(set(x.delete(cascade=True)), {x.handle, c.handle})
+        with self.assertRaises(errors.UnknownMethod):
+            k.request("no.such.method")
+        self.assertIsInstance(cm.exception, errors.KstError)
+
+    def test_timeout_and_cancel(self):
+        # A request that cannot finish in time is cancelled.
+        with self.assertRaises(errors.Timeout):
+            self.k.request("session.wait_for_data", timeout=0.0)
+        # The connection is still fine afterwards.
+        self.assertEqual(self.k.tabs()[0].index, 0)
+
+    # ---- batches
+
+    def test_batch(self):
+        k = self.k
+        with k.batch():
+            x = k.generated_vector(from_=0, to=1, num_samples=11)
+            e = k.equation(equation="x^2", x=x)
+            p = k.plot()
+            p.add(object=k.curve(x=x, y=x))
+        self.assertTrue(x.handle.startswith("V"))
+        self.assertTrue(e.handle.startswith("E"))
+        self.assertEqual(len(p.relations), 1)
+
+    def test_batch_errors(self):
+        k = self.k
+        with self.assertRaises(errors.NoSuchType) as cm:
+            with k.batch():
+                bad = k.create("no_such_type")
+                k.curve(x=bad, y=bad)
+        self.assertEqual([type(e) for e in cm.exception.errors], [errors.NoSuchType, errors.DependencyFailed])
+        with self.assertRaises(errors.PykstError):
+            with k.batch():
+                v = k.generated_vector()
+                v.length   # reading inside a batch
+
+    # ---- session
+
+    def test_session(self):
+        k = self.k
+        index = k.add_tab("R&D")
+        self.assertEqual(k.current_tab, index)
+        self.assertEqual(k.tabs()[index].name, "R&D")
+        k.rename_tab(index, "two")
+        k.cleanup_layout(columns=2)
+        k.remove_tab(index)
+        self.assertEqual(len(k.tabs()), index)
+        k.session_name = "pykst test"
+        self.assertEqual(k.session_name, "pykst test")
+        k.paused = True
+        self.assertTrue(k.paused)
+        k.paused = False
+        k.scalar(value=42, name="answer")
+        file = os.path.join(self.dir, "s.kst")
+        self.assertEqual(k.save(file), file)
+        k.clear()
+        self.assertEqual(k.objects(name="answer"), [])
+        k.open(file)
+        self.assertEqual(k.objects(name="answer")[0].value, 42.0)
+        with self.assertRaises(errors.OperationFailed):
+            k.open(os.path.join(self.dir, "missing.kst"))
+
+    def test_describe(self):
+        d = self.k.describe()
+        self.assertEqual(d["protocol_version"], "0.3")
+        for name in pykst.Client._classes:
+            self.assertIn(name, d["types"])
+
+    def test_several_clients(self):
+        other = pykst.connect(path=self.k.socket)
+        try:
+            v = other.generated_vector(name="from other")
+            self.assertEqual(self.k.objects(name="from other"), [self.k[v.handle]])
+            results = []
+
+            def work(client, n):
+                for i in range(n):
+                    results.append(client.scalar(value=i).handle)
+
+            threads = [threading.Thread(target=work, args=(c, 20)) for c in (self.k, other, other)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(len(set(results)), 60)
+        finally:
+            other.close()
+
+    # ---- arrays (phase 2)
+
+    def test_editable_vector(self):
+        v = self.k.editable_vector(values=np.arange(5, dtype=np.uint16))
+        self.assertIsInstance(v, pykst.EditableVector)
+        values = v.values
+        self.assertIsInstance(values, np.ndarray)
+        self.assertEqual(values.dtype, np.float64)
+        np.testing.assert_array_equal(values, [0, 1, 2, 3, 4])
+        # Bulk: not in a plain get.
+        self.assertNotIn("values", v.get())
+        v.values = [1.5, math.nan, 3.0]            # lists work, the length changes
+        values = v.values
+        self.assertEqual(len(values), 3)
+        self.assertTrue(math.isnan(values[1]))
+        self.assertEqual(v.length, 3)
+        big = np.linspace(0, 1, 1_000_000)
+        v.values = big
+        np.testing.assert_array_equal(v.values, big)
+        for dtype in (np.float32, np.int8, np.int64, np.uint32, ">f8", bool):
+            a = np.array([1, 0, 1], dtype=dtype)
+            v.values = a
+            np.testing.assert_array_equal(v.values, a.astype(np.float64))
+        values = v.values
+        values[0] = 7.0                            # arrays handed out are the caller's
+        with self.assertRaises(errors.InvalidParams):
+            v.values = np.zeros((2, 2))
+        with self.assertRaises(errors.InvalidParams):
+            v.values = []
+        with self.assertRaises(errors.PykstError):
+            self.k.editable_vector(values=np.array(["a"]))
+
+    def test_vector_values(self):
+        ds = self.k.data_source(file=self.data)
+        y = self.k.data_vector(data_source=ds, field="Column 2")
+        self.k.wait_for_data()
+        np.testing.assert_array_equal(y.values, np.arange(1, 101) ** 2)
+        g = self.k.generated_vector(from_=0, to=1, num_samples=11)
+        np.testing.assert_allclose(g.values, np.linspace(0, 1, 11))
+
+    def test_editable_matrix_and_image(self):
+        img = np.arange(12, dtype=np.int32).reshape(3, 4)     # 3 rows (y) by 4 columns (x)
+        m = self.k.editable_matrix(values=img, x_min=-1, y_step=0.5)
+        self.assertEqual((m.width, m.height), (4, 3))
+        np.testing.assert_array_equal(m.values, img)
+        self.assertEqual((m.x_min, m.y_min, m.x_step, m.y_step), (-1, 0, 1, 0.5))
+        im = self.k.image(matrix=m, palette="hot_cold", z_range=(0, 5))
+        self.assertFalse(im.z_auto)
+        self.assertEqual(im.z_range, (0, 5))
+        self.assertEqual(im.palette, "hot_cold")
+        self.assertEqual(im.matrix, m)
+        p = self.k.plot()
+        p.add(object=im)
+        p.x_range = (0, 1)
+        m.values = np.random.default_rng(1).random((30, 40))  # bigger: the image and zoom stay
+        self.k.wait_for_data()
+        self.assertEqual((m.width, m.height), (40, 30))
+        self.assertEqual(p.x_range, (0, 1))
+        self.assertIn(im, p.relations)
+        im.has_contours = True
+        im.num_contours = 3
+        self.assertTrue(im.has_color_map and im.has_contours)
+        with self.assertRaises(errors.InvalidParams):
+            im.set(has_color_map=False, has_contours=False)
+        im.z_range_spike_insensitive(fraction=0.01)
+        self.assertFalse(im.z_auto)
+        with self.assertRaises(errors.InvalidParams):
+            m.values = np.zeros(3)
+
+    def test_arrays_in_a_batch(self):
+        with self.k.batch():
+            a = self.k.editable_vector(values=np.arange(3.0))
+            b = self.k.editable_vector(values=np.arange(4, dtype=np.int16))
+            c = self.k.curve(x=a, y=a)
+        self.assertEqual((a.length, b.length), (3, 4))
+        self.assertEqual(c.y, a)
+
+    # ---- plugins (phase 1b)
+
+    def gaussian(self):
+        x = np.linspace(-5, 5, 201)
+        y = 3 * np.exp(-0.5 * ((x - 0.7) / 1.2) ** 2) + 0.5
+        return self.k.editable_vector(values=x), self.k.editable_vector(values=y)
+
+    def test_fit(self):
+        k = self.k
+        x, y = self.gaussian()
+        fit = k.gaussian_fit(x=x, y=y, name="peak")
+        self.assertIsInstance(fit, pykst.GaussianFit)
+        self.assertIsInstance(fit, pykst.Fit)
+        self.assertIsInstance(fit, pykst.Plugin)
+        k.wait_for_data()
+        self.assertEqual(fit.plugin, "Gaussian Fit")
+        self.assertEqual(fit.error, "")
+        self.assertEqual((fit.x, fit.y), (x, y))
+        self.assertEqual(fit.parameter_names, ["A", "\\sigma", "x_o", "C"])
+        np.testing.assert_allclose(fit.parameters.values, [3, 1.2, 0.7, 0.5], atol=1e-4)
+        self.assertEqual(fit.fit.length, 201)
+        np.testing.assert_allclose(fit.residuals.values, 0, atol=1e-4)
+        self.assertEqual(fit.covariance.length, 16)
+        self.assertIsInstance(fit.reduced_chi2, pykst.Scalar)
+        self.assertAlmostEqual(fit.outputs["x_o"].value, 0.7, places=4)
+        self.assertEqual(fit.inputs["X Vector"], x)
+        # a fit's outputs go into plots like any vector
+        c = k.curve(x=x, y=fit.fit)
+        k.plot().add(object=c)
+        # settings and scalar inputs
+        fit.force_offset = True
+        fit.offset = 0.5
+        self.assertTrue(fit.force_offset)
+        self.assertEqual(fit.offset.value, 0.5)
+        k.wait_for_data()
+        np.testing.assert_allclose(fit.parameters.values[:3], [3, 1.2, 0.7], atol=1e-4)
+
+    def test_fit_order_and_scalar_inputs(self):
+        k = self.k
+        x, y = self.gaussian()
+        fit = k.polynomial_fit(x=x, y=y, order=3)
+        k.wait_for_data()
+        self.assertEqual(len(fit.parameter_names), 4)
+        order = fit.order
+        fit.order = 5
+        k.wait_for_data()
+        self.assertEqual(fit.order, order)   # the same hidden scalar, changed
+        self.assertEqual(order.value, 5)
+        self.assertEqual(len(fit.parameters.values), 6)
+        mine = k.scalar(value=2)
+        fit.order = mine
+        self.assertEqual(fit.order, mine)
+
+    def test_filters_and_other_plugins(self):
+        k = self.k
+        x, y = self.gaussian()
+        lp = k.low_pass_filter(vector=y, cutoff=0.05)
+        self.assertIsInstance(lp, pykst.Filter)
+        ff = k.flag_filter(vector=y, flag=x, mask=0x0f, valid_is_zero=False)
+        gf = k.generic_filter(vector=y, numerator="1", denominator="1;0.1")
+        st = k.statistics(vector=y)
+        cs = k.cross_spectrum(vector_one=y, vector_two=y, fft_length_exponent=6)
+        k.wait_for_data()
+        self.assertEqual(lp.output.length, 201)
+        self.assertEqual(lp.cutoff.value, 0.05)
+        self.assertEqual((ff.mask, ff.valid_is_zero), (0x0f, False))
+        self.assertEqual(gf.numerator.value, "1")
+        self.assertEqual(gf.error, "")
+        self.assertAlmostEqual(st.maximum.value, y.max, places=6)
+        self.assertGreater(cs.frequency.length, 1)
+        self.assertEqual({p.type for p in k.objects("filter")}, {"low_pass_filter", "flag_filter"})
+        lp.delete()
+        self.assertNotIn(lp, k.objects("plugin"))
+
+    def test_spectrogram(self):
+        k = self.k
+        v = k.editable_vector(values=np.sin(0.3 * np.arange(4096)))
+        g = k.spectrogram(vector=v, window_size=512, fft_length_exponent=8)
+        k.wait_for_data()
+        self.assertGreater(g.matrix.width, 1)
+        k.image(matrix=g.matrix)
+
+    # ---- export (phase 2)
+
+    def test_export(self):
+        x = self.k.editable_vector(values=np.linspace(0, 1, 50))
+        p = self.k.plot(title="export")
+        p.add(object=self.k.curve(x=x, y=x))
+        self.k.add_tab("Second")
+        self.k.wait_for_data()
+        self.assertIn("pdf", self.k.session_info()["export_formats"])
+
+        png = self.k.export(tabs=0, size=(200, 100))
+        self.assertIsInstance(png, bytes)
+        self.assertTrue(png.startswith(b"\x89PNG"))
+        self.assertEqual(png[16:24], (200).to_bytes(4, "big") + (100).to_bytes(4, "big"))
+        pages = self.k.export(format="svg", tabs="all", size=(200, 100))
+        self.assertEqual(len(pages), 2)
+        self.assertIn(b"<svg", pages[1])
+        pdf = self.k.export(format="pdf", tabs=["Second", 0], size=(200, 100))
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        plot_png = self.k.export(item=p, size=(300, 0))
+        self.assertEqual(int.from_bytes(plot_png[16:20], "big"), 300)
+
+        files = self.k.export(os.path.join(self.dir, "out.png"), tabs="all", size=(64, 48))
+        self.assertEqual(len(files), 2)
+        self.assertEqual(os.path.basename(files[1]), "out_Second.png")
+        for f in files:
+            self.assertTrue(os.path.getsize(f) > 0)
+        rel = os.path.join(os.path.relpath(self.dir), "rel.pdf")
+        self.assertEqual(self.k.export(rel, tabs="all"), [os.path.abspath(rel)])
+
+        with self.assertRaises(errors.InvalidParams):
+            self.k.export(format="doc")
+        with self.assertRaises(errors.InvalidParams):
+            self.k.export(tabs=9)
+        with self.assertRaises(errors.PykstError):
+            self.k.export(tabs="No such tab")
+        with self.assertRaises(errors.OperationFailed):
+            self.k.export("/nonexistent/dir/x.png")
+
+
+def fake_kst(directory: str, name: str, version: str, exits: bool) -> str:
+    """A program that answers --version like kst ``version`` and otherwise runs on (or exits)."""
+    path = os.path.join(directory, name)
+    with open(path, "w") as f:
+        f.write("#!/bin/sh\n"
+                f'if [ "$1" = "--version" ]; then echo "Kst {version}"; exit 0; fi\n'
+                + ("exit 1\n" if exits else "exec sleep 60\n"))
+    os.chmod(path, 0o755)
+    return path
+
+
+class TestOldKst(unittest.TestCase):
+    """Section 7.1: a kst without the scripting interface gives KstTooOld."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="pykst-old-")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_old_kst_that_runs_on(self):
+        old = fake_kst(self.dir, "kst-old", "3.2.1", exits=False)
+        began = time.monotonic()
+        with self.assertRaises(errors.KstTooOld) as cm:
+            pykst.start(kst=old, headless=True, keep=False)
+        self.assertLess(time.monotonic() - began, 15)   # not the 30 s startup timeout
+        self.assertEqual(cm.exception.version, "3.2.1")
+        self.assertIn("kst 3.2.1 at", str(cm.exception))
+        self.assertIn("needs kst 3.3.0 or newer", str(cm.exception))
+        self.assertIsInstance(cm.exception, errors.StartupFailed)
+
+    def test_old_kst_that_exits(self):
+        old = fake_kst(self.dir, "kst-older", "2.0.8", exits=True)
+        with self.assertRaises(errors.KstTooOld) as cm:
+            pykst.start(kst=old, headless=True, keep=True, name="pykst-old-test")
+        self.assertEqual(cm.exception.version, "2.0.8")
+
+    def test_new_kst_that_fails_is_not_too_old(self):
+        new = fake_kst(self.dir, "kst-new", "3.2.90", exits=True)
+        with self.assertRaises(errors.StartupFailed) as cm:
+            pykst.start(kst=new, headless=True, keep=False)
+        self.assertNotIsInstance(cm.exception, errors.KstTooOld)
+
+    def test_not_running_mentions_old_kst(self):
+        with self.assertRaises(errors.NotRunning) as cm:
+            pykst.connect("no-such-session-name-here")
+        self.assertIn("older than 3.3.0", str(cm.exception))
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestLifecycle(unittest.TestCase):
+
+    def test_owned_session_exits_with_its_client(self):
+        k = pykst.start(kst=KST, headless=True, keep=False)
+        process = k._process.process
+        k.close()
+        self.assertIsNotNone(process.poll())
+        self.assertEqual(process.returncode, 0)
+
+    def test_quit_closes_the_connection(self):
+        k = pykst.start(kst=KST, headless=True, keep=False)
+        events = []
+        k.add_event_handler(lambda method, params: events.append(method))
+        k.quit()
+        with self.assertRaises(errors.ConnectionClosed) as cm:
+            k.tabs()
+        self.assertEqual(cm.exception.reason, "quit")
+        self.assertIn("session.closing", events)
+        k.close()
+
+    def test_startup_failure(self):
+        with self.assertRaises(errors.StartupFailed):
+            pykst.start(kst="/bin/false", headless=True, keep=False)
+
+    def test_not_running(self):
+        with self.assertRaises(errors.NotRunning):
+            pykst.connect(path="/nonexistent/kst.sock")
+
+    def test_discovery(self):
+        # A listed session in a runtime directory of our own.
+        runtime = tempfile.mkdtemp(prefix="pykst-runtime-")
+        old = os.environ.get("XDG_RUNTIME_DIR"), os.environ.pop("KST_SESSION", None)
+        os.environ["XDG_RUNTIME_DIR"] = runtime
+        import subprocess
+        process = subprocess.Popen([KST, "--headless", "--session-name", "listed"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            import time
+            deadline = time.monotonic() + 30
+            while not pykst.sessions() and time.monotonic() < deadline:
+                time.sleep(0.1)
+            found = pykst.sessions()
+            self.assertEqual([s.name for s in found], ["listed"])
+            self.assertEqual(found[0].pid, process.pid)
+            with pykst.connect() as k:
+                self.assertEqual(k.session_info()["pid"], process.pid)
+            with pykst.connect("listed") as k:
+                k.quit()
+            process.wait(10)
+            with self.assertRaises(errors.NotRunning):
+                pykst.connect()
+        finally:
+            if process.poll() is None:
+                process.kill()
+            if old[0] is None:
+                os.environ.pop("XDG_RUNTIME_DIR", None)
+            else:
+                os.environ["XDG_RUNTIME_DIR"] = old[0]
+            if old[1] is not None:
+                os.environ["KST_SESSION"] = old[1]
+            shutil.rmtree(runtime, ignore_errors=True)
+
+    def test_kept_session_outlives_its_client(self):
+        runtime = tempfile.mkdtemp(prefix="pykst-runtime-")
+        old = os.environ.get("XDG_RUNTIME_DIR"), os.environ.pop("KST_SESSION", None)
+        os.environ["XDG_RUNTIME_DIR"] = runtime
+        process = None
+        try:
+            k = pykst.start(kst=KST, headless=True, keep=True, name="kept")
+            process = k._process.process
+            self.assertFalse(k.session_info()["private"])
+            k.scalar(value=7, name="seven")
+            with self.assertRaises(errors.StartupFailed) as cm:
+                pykst.start(kst=KST, headless=True, keep=True, name="kept")
+            self.assertIn("already running", str(cm.exception))
+            self.assertEqual(len(pykst.sessions()), 1)
+            k.close()
+            self.assertIsNone(process.poll())
+            self.assertEqual([s.name for s in pykst.sessions()], ["kept"])
+            with pykst.connect("kept") as k2:
+                self.assertEqual(len(k2.objects(name="seven")), 1)
+                k2.quit()
+            process.wait(10)
+            self.assertEqual(process.returncode, 0)
+        finally:
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait()
+            if old[0] is None:
+                os.environ.pop("XDG_RUNTIME_DIR", None)
+            else:
+                os.environ["XDG_RUNTIME_DIR"] = old[0]
+            if old[1] is not None:
+                os.environ["KST_SESSION"] = old[1]
+            shutil.rmtree(runtime, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

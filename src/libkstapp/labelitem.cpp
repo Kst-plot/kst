@@ -24,7 +24,6 @@
 #include "plotitem.h"
 #include "cartesianrenderitem.h"
 
-#include "labelscriptinterface.h"
 
 #include <QDebug>
 #include <QInputDialog>
@@ -43,11 +42,6 @@ LabelItem::LabelItem(View *parent, const QString& txt)
 
   applyDefaults();
 }
-
-ScriptInterface* LabelItem::createScriptInterface() {
-  return new LabelSI(this);
-}
-
 
 bool LabelItem::inputsChanged(qint64 serial) {
   bool no_change = true;
@@ -379,7 +373,7 @@ ViewItem* LabelItemFactory::generateGraphics(QXmlStreamReader& xml, ObjectStore 
         }
       } else {
         Q_ASSERT(rc);
-        if (!rc->parse(xml, validTag) && validTag) {
+        if (!rc->parse(xml, validTag, store) && validTag) {
           ViewItem *i = GraphicsFactory::parse(xml, store, view, rc);
           if (!i) {
           }

@@ -211,11 +211,10 @@ void Matrix::calcNoSpikeRange(double per) {
 
   if (per>0.5) per = 0.49;
 
-  // count number of points which aren't nans.
+  // count number of points which aren't nans, and find their range.
   for (i=n_notnan=0; i<_NS; ++i) {
     if (!KST_ISNAN(_z[i])) {
       n_notnan++;
-    } else {
       max = qMax(max, _z[i]);
       min = qMin(min, _z[i]);
     }
@@ -473,23 +472,6 @@ bool Matrix::resizeZ(int sz, bool reinit) {
   }
   return true;
 }
-
-
-#if 0
-bool Matrix::resize(int xSize, int ySize, bool reinit) {
-  int oldNX = _nX;
-  int oldNY = _nY;
-  _nX = xSize;
-  _nY = ySize;
-  if (resizeZ(xSize*ySize, reinit)) {
-    return true;
-  } else {
-    _nX = oldNX;
-    _nY = oldNY;
-    return false;
-  }
-}
-#endif
 
 
 // Resize the matrix to xSize x ySize, maintaining the values in the current

@@ -4,7 +4,7 @@ set(QT_MIN_VERSION "6.4.0")
 
 set(kst_version_major 3)
 set(kst_version_minor 2)
-set(kst_version_patch 1)
+set(kst_version_patch 90)
 set(kst_version ${kst_version_major}.${kst_version_minor}.${kst_version_patch})
 set(kst_version_string ${kst_version})
 
@@ -78,43 +78,17 @@ include_directories(${CMAKE_BINARY_DIR})
 
 
 add_subdirectory(src)
+add_subdirectory(docbook)
 
-# Tests are not part of the Kst build system.
-# option(BUILD_TESTING "Build standalone regression tests" OFF)
-# include(CTest)
-# if(BUILD_TESTING)
-#     add_subdirectory(tests/regressions)
-# endif()
-
-# Core tests (DataVector with growing and streaming sources).
-option(KST_BUILD_TESTS "Build the core tests" OFF)
+# Tests (see tests/CMakeLists.txt and devel-docs/test_plan.md). Keep this OFF by default, and
+# don't switch to the standard BUILD_TESTING (default ON): packaging builds such as the Launchpad
+# PPA would then build and run the tests. KDE GitLab CI turns it on (.kde-ci.yml).
+option(KST_BUILD_TESTS "Build the tests" OFF)
 if(KST_BUILD_TESTS)
     enable_testing()
-    add_subdirectory(tests/core)
+    add_subdirectory(tests)
 endif()
 
 if (NOT APPLE)
     add_subdirectory(misc)
-endif()
-
-
-#adapted from [trojita.git] / CMakeLists.txt
-if(Qt6LinguistTools_FOUND)
-    file(GLOB_RECURSE kst_PO "${CMAKE_SOURCE_DIR}/po/kst_common_*.po")
-    set(language_summary "")
-    foreach(po ${kst_PO})
-        string(REGEX REPLACE "^(.*)/kst_common_(.*).po" "\\2" lang ${po})
-        list(APPEND language_summary ${lang})
-    endforeach()
-    list(SORT language_summary)
-    list(LENGTH language_summary num_languages)
-    if(num_languages)
-        message(STATUS "Available languages: ${language_summary}")
-        qt_add_translations(kst PO_FILES ${kst_PO})
-        install(DIRECTORY ${CMAKE_BINARY_DIR}/locale/ DESTINATION ${CMAKE_INSTALL_LOCALEDIR} FILES_MATCHING PATTERN *.qm)
-    else()
-        message(STATUS "No .po files found, will not install any languages")
-    endif()
-else()
-    message(STATUS "Qt Linguist (lupdate/lrelease/lconvert) not found, disabling localization support")
 endif()

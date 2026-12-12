@@ -22,6 +22,9 @@
 #include <qdebug.h>
 
 #include "datasourcepluginmanager.h"
+#include "interactive.h"
+
+#include <cstdio>
 
 #include "ksttimers.h"
 
@@ -98,6 +101,13 @@ void Debug::log(const QString& msg, LogLevel level) {
 
   if (level == Error) {
     _hasNewError = true;
+  }
+
+  // Nobody reads the debug dialog when kst runs non-interactively: warnings
+  // and errors go to stderr as well.
+  if ((level == Error || level == Warning) && !isInteractive()) {
+    fprintf(stderr, "kst: %s: %s\n", qPrintable(label(level)), qPrintable(msg));
+    fflush(stderr);
   }
 
   if (_handler) {

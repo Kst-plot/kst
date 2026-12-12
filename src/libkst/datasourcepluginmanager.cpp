@@ -24,7 +24,9 @@
 #include <QFileInfo>
 #include <QLibraryInfo>
 #include <QPluginLoader>
+#include <QMutex>
 #include <QRecursiveMutex>
+#include <QSet>
 #include <QTextDocument>
 #include <QUrl>
 #include <QXmlStreamWriter>
@@ -47,6 +49,10 @@ using namespace Kst;
 // Protect shared plugin admission/cache state, never the network preparation.
 static QRecursiveMutex managerMutex;
 
+// Missing files already reported by loadSource().
+static QMutex reportedMissingMutex;
+static QSet<QString> reportedMissing;
+
 QStringList Kst::pluginSearchPaths()
 {
   QStringList pluginPaths;
@@ -56,9 +62,6 @@ QStringList Kst::pluginSearchPaths()
   QString path = rootDir.canonicalPath() + '/';
   pluginPaths << path + QLatin1String("plugins");
   pluginPaths << path + QLatin1String(KST_INSTALL_PLUGINS);
-#if defined(__QNX__)
-  pluginPaths << "app/native/plugins";
-#endif
 
   // rootDir.cdUp();
   // path = rootDir.canonicalPath() + '/';
@@ -376,7 +379,7 @@ DataSourcePtr DataSourcePluginManager::adoptPreparedSource(ObjectStore *store,
 }
 
 
-DataSourcePtr DataSourcePluginManager::loadSource(ObjectStore *store, const QString& filename, const QString& type) {
+DataSourcePtr DataSourcePluginManager::loadSource(ObjectStore *store, const QString& filename, const QString& type, QString *reason) {
 
 #ifndef Q_OS_WIN32
   //if (filename == "stdin" || filename == "-") {
@@ -390,8 +393,26 @@ DataSourcePtr DataSourcePluginManager::loadSource(ObjectStore *store, const QStr
   }
 
   if (!QFileInfo(fn).exists() && !pluginRecognizesNonFileSource(filename, fn, type)) {
-    Debug::self()->log(QObject::tr("File '%1' does not exist.").arg(fn), Debug::Warning);
+    // Every vector, matrix, scalar and string read from a missing file tries
+    // to load it again: report each missing file once, until it turns up.
+    const QString msg = QObject::tr("File '%1' does not exist.").arg(fn);
+    if (reason) {
+      *reason = msg;
+    }
+    bool firstReport;
+    {
+      QMutexLocker lock(&reportedMissingMutex);
+      firstReport = !reportedMissing.contains(fn);
+      reportedMissing.insert(fn);
+    }
+    if (firstReport && !reason) {
+      Debug::self()->log(msg, Debug::Warning);
+    }
     return 0;
+  }
+  {
+    QMutexLocker lock(&reportedMissingMutex);
+    reportedMissing.remove(fn);
   }
 
   DataSourcePtr dataSource = findPluginFor(store, fn, type);
@@ -573,38 +594,6 @@ QStringList DataSourcePluginManager::fieldListForSource(const QString& filename,
   return rc;
 }
 */
-
-# if 0
-QStringList DataSourcePluginManager::matrixListForSource(const QString& filename, const QString& type, QString *outType, bool *complete) {
-  if (filename == "stdin" || filename == "-") {
-    return QStringList();
-  }
-
-  QString fn = obtainFile(filename);
-  if (fn.isEmpty()) {
-    return QStringList();
-  }
-
-  QList<PluginSortContainer> bestPlugins = bestPluginsForSource(fn, type);
-  QStringList rc;
-  for (QList<PluginSortContainer>::Iterator i = bestPlugins.begin(); i != bestPlugins.end(); ++i) {
-    QString typeSuggestion;
-    rc = (*i).plugin->matrixList(settingsObject(), fn, QString(), &typeSuggestion, complete);
-    if (!rc.isEmpty()) {
-      if (outType) {
-        if (typeSuggestion.isEmpty()) {
-          *outType = (*i).plugin->provides()[0];
-        } else {
-          *outType = typeSuggestion;
-        }
-      }
-      break;
-    }
-  }
-
-  return rc;
-}
-#endif
 
 
 QStringList DataSourcePluginManager::scalarListForSource(const QString& filename, const QString& type, QString *outType, bool *complete) {

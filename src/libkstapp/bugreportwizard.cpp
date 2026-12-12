@@ -25,7 +25,6 @@ BugReportWizard::BugReportWizard(QWidget *parent)
 
   setupUi(this);
 
-  QString mac_os9 = QT_TR_NOOP("Mac OS 9");
   QString mac_osx = QT_TR_NOOP("Mac OS X");
   QString win32 = QT_TR_NOOP("Windows 32-Bit");
   QString win64 = QT_TR_NOOP("Windows 64-Bit");
@@ -35,14 +34,12 @@ BugReportWizard::BugReportWizard(QWidget *parent)
 
   _kstVersion->setText(version);
 
-#if defined(Q_OS_MAC9)
-  os_en = mac_os9;
-#elif defined(Q_WS_MACX)
+#if defined(Q_OS_MACOS)
   os_en = mac_osx;
-#elif defined(Q_OS_WIN32)
-  os_en = win32;
 #elif defined(Q_OS_WIN64)
   os_en = win64;
+#elif defined(Q_OS_WIN)
+  os_en = win32;
 #else
   os_en = lin;
 #endif

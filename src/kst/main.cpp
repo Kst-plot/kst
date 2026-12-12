@@ -12,11 +12,11 @@
 
 #include "application.h"
 #include "settings.h"
+#include "debug.h"
+#include "ipcserver.h"
+#include "translations.h"
 
-#include <QLibraryInfo>
 #include <QLoggingCategory>
-#include <QTranslator>
-#include <QLocale>
 #include <QDebug>
 #include <time.h>
 
@@ -38,40 +38,33 @@ int main(int argc, char *argv[]) {
 #ifdef QT_NO_WARNING_OUTPUT
   qInstallMessageHandler(nullMessageOutput);
 #endif
-  bool translator_loaded = false;
-
   srand(time(NULL));
+
+  // --headless: no window system.  This must be decided before the
+  // application object exists.
+  for (int i = 1; i < argc; ++i) {
+    if (qstrcmp(argv[i], "--headless") == 0) {
+      qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+  }
   Kst::Application app(argc, argv);
 
   Q_INIT_RESOURCE(icons);
-  QTranslator qtTranslator;
-  translator_loaded = qtTranslator.load(QLatin1String("qt_") + QLocale::system().name(),
-                    QLibraryInfo::path(QLibraryInfo::TranslationsPath));
-  app.installTranslator(&qtTranslator);
-
-  QString localeName(QLatin1String("kst_common_") + QLocale::system().name());
-
-  // The "installed to system" localization:
-  // FIXME: see https://bugs.kde.org/show_bug.cgi?id=323197
-#ifdef PKGDATADIR
-  QLatin1String localeSuffix("/locale/");
-  QTranslator appSystemTranslator;
-  appSystemTranslator.load(localeName, PKGDATADIR + localeSuffix);
-  app.installTranslator(&appSystemTranslator);
-#endif
-
-  // The "in the directory with the binary" localization
-  QTranslator kstDirectoryTranslator;
-  //bool ok = kstDirectoryTranslator.load(localeName, app.applicationDirPath() + "/../share/kst" + localeSuffix);
-  // qDebug() << "Translation file " + localeName + " loaded:" << ok;
-  // qDebug() << "Dir = " + app.applicationDirPath() + "/../share/kst" + localeSuffix;
-  app.installTranslator(&kstDirectoryTranslator);
-
+  Kst::installTranslations(app);
 
   app.initMainWindow();
   if (app.mainWindow()->initFromCommandLine()) {
+    Kst::Ipc::Server server(Kst::Ipc::Server::optionsFromArguments(app.arguments()));
+    server.start();
     app.mainWindow()->show();
-    return app.exec();
+    const int status = app.exec();
+    server.shutdown();
+    return status;
+  }
+  // Command-line export (--png, --print) or bad arguments: done.  When run
+  // non-interactively, errors went to stderr; report them in the exit status.
+  if (!app.isInteractive() && Kst::Debug::self()->hasNewError()) {
+    return 1;
   }
   return 0;
 }

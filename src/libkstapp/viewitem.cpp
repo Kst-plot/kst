@@ -11,6 +11,8 @@
  ***************************************************************************/
 
 #include "viewitem.h"
+#include "interactive.h"
+#include "objectstore.h"
 #include "applicationsettings.h"
 #include "viewitemdialog.h"
 #include "viewgridlayout.h"
@@ -22,7 +24,6 @@
 #include "formatgridhelper.h"
 #include "dialogdefaults.h"
 #include "cartesianrenderitem.h"
-#include "viewitemscriptinterface.h"
 
 #include "layoutboxitem.h"
 
@@ -39,6 +40,7 @@
 #include <QDrag>
 #include <QMimeData>
 #include <QtAlgorithms>
+#include <QtMath>
 
 static const qreal ONE_PI = 3.14159265358979323846264338327950288419717;
 static qreal TWO_PI = 2.0 * ONE_PI;
@@ -84,10 +86,12 @@ ViewItem::ViewItem(View *parentView) :
                 TopMidGrip | RightMidGrip | BottomMidGrip | LeftMidGrip),
     _lockPosToData(false),
     _editDialog(0),
-    _interface(0),
     _dpi(71.0)
 {
   _initializeShortName();
+  // Line widths are in reference-page points: start at 0.75 pt, the width an
+  // old session's default 1-pixel pen is converted to on load.
+  _storedPen.setWidthF(0.75);
   setZValue(DRAWING_ZORDER);
   setAcceptHoverEvents(true);
   setFlags(ItemIsMovable | ItemIsSelectable | ItemIsFocusable);
@@ -124,9 +128,6 @@ ViewItem::ViewItem(View *parentView) :
   _autoLayoutAction->setShortcut(Qt::Key_U);
   registerShortcut(_autoLayoutAction);
   connect(_autoLayoutAction, SIGNAL(triggered()), this, SLOT(createAutoLayout()));
-
-  _protectedLayoutAction = new QAction(tr("Protect Layout"), this);
-  connect(_protectedLayoutAction, SIGNAL(triggered()), this, SLOT(createProtectedLayout()));
 
   _customLayoutAction = new QAction(tr("Columns"), this);
   connect(_customLayoutAction, SIGNAL(triggered()), this, SLOT(createCustomLayout()));
@@ -358,7 +359,7 @@ void ViewItem::applyDataLockedDimensions() {
   }
 }
 
-bool ViewItem::parse(QXmlStreamReader &xml, bool &validChildTag) {
+bool ViewItem::parse(QXmlStreamReader &xml, bool &validChildTag, ObjectStore *store) {
   bool knownTag = false;
   QString expectedTag;
   if (xml.isStartElement()) {
@@ -429,7 +430,11 @@ bool ViewItem::parse(QXmlStreamReader &xml, bool &validChildTag) {
       }
       av = attrs.value("width");
       if (!av.isNull()) {
-        pen.setWidthF(av.toString().toDouble());
+        qreal width = av.toString().toDouble();
+        if (store) {
+          width = store->migratedLineWidth(width);
+        }
+        pen.setWidthF(width);
       }
       av = attrs.value("miterlimit");
       if (!av.isNull()) {
@@ -953,7 +958,7 @@ void ViewItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, 
   _dpi = painter->device()->logicalDpiX();
 
   QPen rescaled_pen(_storedPen);
-  rescaled_pen.setWidthF(Curve::lineDim(painter->window(),rescaled_pen.widthF()));
+  rescaled_pen.setWidthF(view()->scaledLineWidth(rescaled_pen.widthF(), *painter->device()));
   setPen(rescaled_pen);
 
   painter->save();
@@ -1060,41 +1065,28 @@ void ViewItem::sharePlots(QPainter *painter, bool creation) {
 
 
 void ViewItem::createAutoLayout() {
-  if (parentViewItem()) {
-    LayoutCommand *layout = new LayoutCommand(parentViewItem());
-    layout->createLayout(false);
-  } else if (view()) {
-    view()->createLayout(false);
-  }
-}
-
-void ViewItem::createProtectedLayout() {
-  if (parentViewItem()) {
-    LayoutCommand *layout = new LayoutCommand(parentViewItem());
-    layout->createLayout(true);
-  } else if (view()) {
-    view()->createLayout(true);
+  if (view()) {
+    view()->createLayout();
   }
 }
 
 
 void ViewItem::createCustomLayout(int columns) {
-  bool ok = true;
-  int default_cols = qMax(1,int(sqrt((qreal)Data::self()->plotList().count())));
-
   if (columns<1) {
-    columns = QInputDialog::getInt(view(), tr("Kst: Column Layout"),
-                                       tr("Layout in columns in order of creation.\nSelect number of columns:"),default_cols, 1,
-                                       15, 1, &ok);
+    int default_cols = qMax(1,int(sqrt((qreal)Data::self()->plotList().count())));
+    QPointer<ViewItem> self(this);
+    askInt(view(), tr("Kst: Column Layout"),
+           tr("Layout in columns in order of creation.\nSelect number of columns:"), default_cols, 1, 15, 1,
+           [self](int columns) {
+             if (self) {
+               self->createCustomLayout(columns);
+             }
+           });
+    return;
   }
 
-  if (ok) {
-    if (parentViewItem() && false) {
-      LayoutCommand *layout = new LayoutCommand(parentViewItem());
-      layout->createLayout(false, columns);
-    } else if (view()) {
-      view()->createLayout(false, columns);
-    }
+  if (view()) {
+    view()->createLayout(columns);
   }
 }
 
@@ -1247,14 +1239,12 @@ void ViewItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
   QMenu *layoutMenu = menu.addMenu(tr("Cleanup Layout"));
   layoutMenu->setTitle(tr("Cleanup Layout"));
   layoutMenu->addAction(_autoLayoutAction);
-  //layoutMenu->addAction(_protectedLayoutAction);
   layoutMenu->addAction(_customLayoutAction);
   layoutMenu->addAction(_oneColumnLayoutAction);
   layoutMenu->addAction(_twoColumnLayoutAction);
   layoutMenu->addAction(_threeColumnLayoutAction);
   //}
-
-  menu.addAction(_editAction);
+menu.addAction(_editAction);
 
   addToMenuForContextEvent(menu);
 
@@ -1301,9 +1291,10 @@ void ViewItem::startDragging(QWidget *widget, const QPointF& hotspot) {
   qreal w = fabs(rect().width()*cos(theta)) + fabs(rect().height()*sin(theta));
   qreal h = fabs(rect().width()*sin(theta)) + fabs(rect().height()*cos(theta));
 
-  int device_pixel_ratio = view()->devicePixelRatio();
+  qreal device_pixel_ratio = qMax(qreal(1.0), view()->devicePixelRatioF());
 
-  QPixmap pixmap(device_pixel_ratio*(w+2), device_pixel_ratio*(h+2));
+  QPixmap pixmap(qMax(1, qCeil(device_pixel_ratio * (w + 2.0))),
+                 qMax(1, qCeil(device_pixel_ratio * (h + 2.0))));
 
   pixmap.setDevicePixelRatio(device_pixel_ratio);
 
@@ -2473,17 +2464,6 @@ QString ViewItem::descriptionTip() const {
   return typeName();
 }
 
-ScriptInterface* ViewItem::createScriptInterface() {
-  return new ViewItemSI(this);
-}
-
-ScriptInterface* ViewItem::scriptInterface() {
-  if (!_interface) {
-    _interface = createScriptInterface();
-  }
-  return _interface;
-}
-
 #ifndef QT_NO_DEBUG_STREAM
 QDebug operator<<(QDebug dbg, ViewItem *viewItem) {
     dbg.nospace() << viewItem->typeName();
@@ -2555,68 +2535,69 @@ void CreateCommand::creationComplete() {
 }
 
 
-void LayoutCommand::undo() {
-  Q_ASSERT(_layout);
-  _layout->reset();
+CleanupLayoutCommand::CleanupLayoutCommand(View *view, const QVector<Entry> &entries)
+    : QUndoCommand(QObject::tr("Cleanup Layout")),
+      _view(view),
+      _entries(entries) {
 }
 
 
-void LayoutCommand::redo() {
-  Q_ASSERT(_layout);
-  _layout->apply();
-}
-
-
-void LayoutCommand::createLayout(bool preserve, int columns) {
-  Q_ASSERT(_item);
-  Q_ASSERT(_item->view());
-
-  QList<ViewItem*> viewItems;
-  QList<QGraphicsItem*> list = _item->QGraphicsItem::childItems();
-  if (list.isEmpty()) {
-    return; //not added to undostack
-  }
-
-  viewItems = _item->view()->layoutableViewItems();
-
-  if (viewItems.isEmpty()) {
-    return; //not added to undostack
-  }
-
-  _layout = new ViewGridLayout(_item);
-
-  FormatGridHelper grid(viewItems, preserve);
-
-  if (columns == 0) {
-    int n_view_items = viewItems.size();
-    for (int i_view_item = 0; i_view_item<n_view_items; i_view_item++) {
-      ViewItem *v = viewItems.at(i_view_item);
-      struct AutoFormatRC rc = grid.rcList.at(i_view_item);
-      _layout->addViewItem(v, rc.row, rc.col, rc.row_span, rc.col_span);
+void CleanupLayoutCommand::undo() {
+  for (const Entry &entry : std::as_const(_entries)) {
+    if (!entry.item) {
+      continue;
     }
+    entry.item->setTransform(entry.oldTransform);
+    entry.item->setPos(entry.oldPos);
+    entry.item->setViewRect(entry.oldRect);
+    entry.item->updateRelativeSize();
+    if (PlotItem *plotItem = qobject_cast<PlotItem*>(entry.item)) {
+      emit plotItem->updatePlotRect();
+    }
+  }
+  if (_view) {
+    _view->setPlotBordersDirty(true);
+  }
+  if (kstApp && kstApp->mainWindow() && kstApp->mainWindow()->document()) {
+    kstApp->mainWindow()->document()->setChanged(true);
+  }
+}
 
-  } else {
-    int row = 0;
-    int col = 0;
-    int n_view_items = viewItems.size();
 
-    for (int i_view_item = 0; i_view_item<n_view_items; i_view_item++) {
-      ViewItem *v = viewItems.at(i_view_item);
-      _layout->addViewItem(v, row, col, 1, 1);
-      col++;
-      if (col>=columns) {
-        col = 0;
-        row++;
+void CleanupLayoutCommand::redo() {
+  for (const Entry &entry : std::as_const(_entries)) {
+    if (!entry.item) {
+      continue;
+    }
+    QRectF itemRect = entry.newSceneRect;
+    if (entry.item->fixedSize()) {
+      itemRect.setSize(entry.oldRect.size());
+    } else if (entry.item->lockAspectRatio() && entry.oldRect.height() > 0.0 && itemRect.height() > 0.0) {
+      qreal newWidth = itemRect.width();
+      qreal newHeight = itemRect.height();
+      const qreal aspectRatio = entry.oldRect.width() / entry.oldRect.height();
+      if ((newWidth / newHeight) > aspectRatio) {
+        newWidth = newHeight * aspectRatio;
+      } else {
+        newHeight = newWidth / aspectRatio;
       }
+      itemRect.setSize(QSizeF(newWidth, newHeight));
+    }
+
+    entry.item->resetTransform();
+    entry.item->setPos(itemRect.topLeft());
+    entry.item->setViewRect(QRectF(QPointF(0.0, 0.0), itemRect.size()));
+    entry.item->updateRelativeSize();
+    if (PlotItem *plotItem = qobject_cast<PlotItem*>(entry.item)) {
+      emit plotItem->updatePlotRect();
     }
   }
-  if (qobject_cast<LayoutBoxItem*>(_item)) {
-    QObject::connect(_layout, SIGNAL(enabledChanged(bool)),
-                     _item, SLOT(setEnabled(bool)));
+  if (_view) {
+    _view->setPlotBordersDirty(true);
   }
-
-  _layout->apply();
-  _item->view()->undoStack()->push(this);
+  if (kstApp && kstApp->mainWindow() && kstApp->mainWindow()->document()) {
+    kstApp->mainWindow()->document()->setChanged(true);
+  }
 }
 
 
@@ -2673,14 +2654,11 @@ void AppendLayoutCommand::appendLayout(CurvePlacement::Layout layout, ViewItem* 
   if (columns == 0) {
     int row = -1;
     int col = -1;
-    for (int i_col = 0; i_col<grid.n_cols; i_col++) {
-      for (int i_row = 0; i_row<grid.n_rows; i_row++) {
-        if (grid.a[i_row][i_col]==0) {
+    for (int i_col = 0; i_col < grid.n_cols && row < 0; i_col++) {
+      for (int i_row = 0; i_row < grid.n_rows; i_row++) {
+        if (grid.a[i_row][i_col] == 0) {
           row = i_row;
           col = i_col;
-          break;
-        }
-        if (row>=0) {
           break;
         }
       }
@@ -2707,12 +2685,11 @@ void AppendLayoutCommand::appendLayout(CurvePlacement::Layout layout, ViewItem* 
     int row = 0;
     int col = 0;
     int n_views = viewItems.size();
-
-    for (int i_view = 0; i_view<n_views; i_view++) {
+    for (int i_view = 0; i_view < n_views; i_view++) {
       ViewItem *v = viewItems.at(i_view);
       _layout->addViewItem(v, row, col, 1, 1);
       col++;
-      if (col>=columns) {
+      if (col >= columns) {
         col = 0;
         row++;
       }

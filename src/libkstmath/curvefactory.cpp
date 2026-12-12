@@ -33,7 +33,8 @@ RelationPtr CurveFactory::generateRelation(ObjectStore *store, QXmlStreamReader&
 
   Q_ASSERT(store);
 
-  int lineStyle=0, lineWidth=0, pointType=0, pointDensity=0, pointSize = 0, headType=0;
+  int lineStyle=0, pointType=0, pointDensity=0, pointSize = 0, headType=0;
+  double lineWidth=0.0;
   QString xVectorName, yVectorName, legend, errorXVectorName, errorYVectorName, errorXMinusVectorName;
   QString errorYMinusVectorName;
   QString colorName;
@@ -79,7 +80,8 @@ RelationPtr CurveFactory::generateRelation(ObjectStore *store, QXmlStreamReader&
         errorYMinusVectorName = attrs.value("erroryminusvector").toString();
 
         hasLines = attrs.value("haslines").toString() == "true" ? true : false;
-        lineWidth = attrs.value("linewidth").toString().toInt();
+        lineWidth = attrs.value("linewidth").toString().toDouble();
+        lineWidth = store->migratedLineWidth(lineWidth);
         lineStyle = attrs.value("linestyle").toString().toInt();
 
         hasPoints = attrs.value("haspoints").toString() == "true" ? true : false;

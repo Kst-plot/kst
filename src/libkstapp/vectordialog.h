@@ -72,6 +72,7 @@ class VectorTab : public DataTab, Ui::VectorTab {
 
     void hideGeneratedOptions();
     void hideDataOptions();
+    void hideAllOptions();
     void enableSingleEditOptions(bool enabled);
     void clearTabValues();
 
@@ -110,7 +111,6 @@ class VectorDialog : public DataDialog {
     virtual ~VectorDialog();
 
     void setField(QString field) {_vectorTab->setField(field);}
-    virtual void waitForValidation();
 
   protected:
 //     virtual QString tagString() const;

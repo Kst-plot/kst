@@ -537,7 +537,7 @@ QStringList ITSSourcePlugin::fieldList(QSettings *cfg,
 int ITSSourcePlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
 
-  if (!QFile::exists(filename) || QFileInfo(filename).isDir()) {
+  if (!QFileInfo(filename).isFile()) {
     return 0;
   }
 

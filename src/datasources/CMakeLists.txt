@@ -8,11 +8,6 @@ if(MSVC OR MINGW)
 	add_definitions(-DKST_USE_KST_ATOF)
 endif()
 
-if(CMAKE_COMPILER_IS_GNUCC AND NOT GCC_VERSION VERSION_GREATER 4.2)
-    add_definitions(-DKST_NO_THREAD_LOCAL)
-endif()
-
-
 if(UNIX)
   # speedup on Linux x2.7
   add_definitions(-DKST_USE_KST_ATOF)
@@ -23,6 +18,9 @@ kst_add_plugin(. qimagesource)
 kst_add_plugin(. sourcelist)
 kst_add_plugin(. its)
 
+# Template for new data sources: built so it keeps compiling, but not installed
+kst_add_plugin(. sampledatasource NO_INSTALL)
+
 if(TARGET Getdata::getdata)
 	include_directories(${GETDATA_INCLUDE_DIR})
   kst_add_plugin(. dirfilesource LINK_LIBRARIES ${GETDATA_LIBRARIES})
@@ -32,8 +30,6 @@ endif()
 if(TARGET CFITSIO::CFITSIO)
 	include_directories(${CFITSIO_INCLUDE_DIR})
 	kst_add_plugin(. fitsimage LINK_LIBRARIES ${CFITSIO_LIBRARIES})
-  #kst_add_plugin(. fitstable)
-	#kst_add_plugin(. healpix)
 endif()
 
 if(TARGET Netcdf::Netcdf)

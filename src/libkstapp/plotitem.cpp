@@ -39,7 +39,6 @@
 
 #include "applicationsettings.h"
 #include "updatemanager.h"
-#include "plotscriptinterface.h"
 #include "math_kst.h"
 
 #include "dialogdefaults.h"
@@ -48,6 +47,7 @@
 #include <QDebug>
 #include <QGraphicsSceneMouseEvent>
 #include <QClipboard>
+#include <QtMath>
 
 // Benchmark drawing
 // undefined = None, 1 = PlotItem, 2 = More Details
@@ -158,11 +158,6 @@ PlotItem::PlotItem(View *parent)
   applyDialogDefaultsLockPosToData();
 }
 
-ScriptInterface* PlotItem::createScriptInterface() {
-  return new PlotSI(this);
-}
-
-
 QColor PlotItem::nextColor() {
     ColorSequence::self().setIndex(curveList().count());
     return ColorSequence::self().current();
@@ -230,6 +225,7 @@ void PlotItem::applyDefaults() {
   xAxis()->setAxisInterpret(dialogDefaults().value(defaultsGroupName()+"/xAxisInterpret", false).toBool());
   xAxis()->setAxisInterpretation((AxisInterpretationType)dialogDefaults().value(defaultsGroupName()+"/xAxisInterpretation", 1).toInt());
   xAxis()->setAxisDisplay((AxisDisplayType)dialogDefaults().value(defaultsGroupName()+"/xAxisDisplay", 4).toInt());
+  xAxis()->setAxisDisplayFormatString(dialogDefaults().value(defaultsGroupName()+"/xAxisDisplayFormatString", "hh:mm:ss.zzz").toString());
   xAxis()->setTimezoneName(dialogDefaults().value(defaultsGroupName()+"/xAxisTimezone", "GMT").toString());
   xAxis()->setAxisMajorTickMode((MajorTickMode)dialogDefaults().value(defaultsGroupName()+"/xAxisMajorTickMode", 5).toInt());
   xAxis()->setAxisMinorTickCount(dialogDefaults().value(defaultsGroupName()+"/xAxisMinorTickCount", 5).toInt());
@@ -240,12 +236,12 @@ void PlotItem::applyDefaults() {
   xAxis()->setDrawAxisMinorGridLines(dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMinorGridLines", false).toBool());
 
   xAxis()->setAxisMajorGridLineStyle((Qt::PenStyle)dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMajorGridLineStyle", 2).toInt());
-  xAxis()->setAxisMajorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMajorGridLineWidth",1).toDouble());
+  xAxis()->setAxisMajorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMajorGridLineWidth",0.75).toDouble());
   color = dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMajorGridLineColor", "#a0a0a4").value<QColor>();
   xAxis()->setAxisMajorGridLineColor(color);
 
   xAxis()->setAxisMinorGridLineStyle((Qt::PenStyle)dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMinorGridLineStyle", 2).toInt());
-  xAxis()->setAxisMinorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMinorGridLineWidth",1).toDouble());
+  xAxis()->setAxisMinorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMinorGridLineWidth",0.75).toDouble());
   color = dialogDefaults().value(defaultsGroupName()+"/xAxisDrawMinorGridLineColor", "#a0a0a4").value<QColor>();
   xAxis()->setAxisMinorGridLineColor(color);
 
@@ -262,6 +258,7 @@ void PlotItem::applyDefaults() {
   yAxis()->setAxisInterpret(dialogDefaults().value(defaultsGroupName()+"/yAxisInterpret", false).toBool());
   yAxis()->setAxisInterpretation((AxisInterpretationType)dialogDefaults().value(defaultsGroupName()+"/yAxisInterpretation", 1).toInt());
   yAxis()->setAxisDisplay((AxisDisplayType)dialogDefaults().value(defaultsGroupName()+"/yAxisDisplay", 4).toInt());
+  yAxis()->setAxisDisplayFormatString(dialogDefaults().value(defaultsGroupName()+"/yAxisDisplayFormatString", "hh:mm:ss.zzz").toString());
   yAxis()->setTimezoneName(dialogDefaults().value(defaultsGroupName()+"/yAxisTimezone", "GMT").toString());
   yAxis()->setAxisMajorTickMode((MajorTickMode)dialogDefaults().value(defaultsGroupName()+"/yAxisMajorTickMode", 5).toInt());
   yAxis()->setAxisMinorTickCount(dialogDefaults().value(defaultsGroupName()+"/yAxisMinorTickCount", 5).toInt());
@@ -272,12 +269,12 @@ void PlotItem::applyDefaults() {
   yAxis()->setDrawAxisMinorGridLines(dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMinorGridLines", false).toBool());
 
   yAxis()->setAxisMajorGridLineStyle((Qt::PenStyle)dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMajorGridLineStyle", 2).toInt());
-  yAxis()->setAxisMajorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMajorGridLineWidth",1).toDouble());
+  yAxis()->setAxisMajorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMajorGridLineWidth",0.75).toDouble());
   color = dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMajorGridLineColor", "#a0a0a4").value<QColor>();
   yAxis()->setAxisMajorGridLineColor(color);
 
   yAxis()->setAxisMinorGridLineStyle((Qt::PenStyle)dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMinorGridLineStyle", 2).toInt());
-  yAxis()->setAxisMinorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMinorGridLineWidth",1).toDouble());
+  yAxis()->setAxisMinorGridLineWidth(dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMinorGridLineWidth",0.75).toDouble());
   color = dialogDefaults().value(defaultsGroupName()+"/yAxisDrawMinorGridLineColor", "#a0a0a4").value<QColor>();
   yAxis()->setAxisMinorGridLineColor(color);
 
@@ -1028,7 +1025,7 @@ void PlotItem::calculateBorders(QPainter *painter) {
 }
 
 
-void PlotItem::updatePlotPixmap() {
+void PlotItem::updatePlotPixmap(qreal dpr) {
 #if BENCHMARK
   QTime bench_time;
   bench_time.start();
@@ -1039,9 +1036,13 @@ void PlotItem::updatePlotPixmap() {
     return;
   }
 
-  int device_pixel_ratio = view()->devicePixelRatio();
+  qreal device_pixel_ratio = (dpr > 0.0) ? dpr : view()->devicePixelRatioF();
+  if (device_pixel_ratio < 1.0) {
+    device_pixel_ratio = 1.0;
+  }
 
-  QPixmap pixmap(device_pixel_ratio*(rect().width()+1), device_pixel_ratio*(rect().height()+1));
+  QPixmap pixmap(qMax(1, qCeil(device_pixel_ratio * (rect().width() + 1.0))),
+                 qMax(1, qCeil(device_pixel_ratio * (rect().height() + 1.0))));
   pixmap.setDevicePixelRatio(device_pixel_ratio);
 
   pixmap.fill(Qt::transparent);
@@ -1076,8 +1077,12 @@ void PlotItem::paint(QPainter *painter) {
   if (view()->isPrinting()) {
     paintPixmap(painter);
   } else {
-    if (_plotPixmapDirty && rect().isValid()) {
-      updatePlotPixmap();
+    qreal dpr = (painter && painter->device()) ? painter->device()->devicePixelRatioF() : view()->devicePixelRatioF();
+    if (dpr < 1.0) {
+      dpr = 1.0;
+    }
+    if ((_plotPixmapDirty || _plotPixmap.isNull() || !qFuzzyCompare(_plotPixmap.devicePixelRatio(), dpr)) && rect().isValid()) {
+      updatePlotPixmap(dpr);
     }
     painter->save();
     painter->setPen(Qt::NoPen);
@@ -1443,7 +1448,7 @@ void PlotItem::paintMajorGridLines(QPainter *painter) {
   if (xAxis()->drawAxisMajorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_xAxis->axisMajorGridLineColor()),
-                         Curve::lineDim(painter->window(),_xAxis->axisMajorGridLineWidth()),
+                         view()->scaledLineWidth(_xAxis->axisMajorGridLineWidth(), *painter->device()),
                          _xAxis->axisMajorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_xMajorGridLines);
@@ -1453,7 +1458,7 @@ void PlotItem::paintMajorGridLines(QPainter *painter) {
   if (yAxis()->drawAxisMajorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_yAxis->axisMajorGridLineColor()),
-                         Curve::lineDim(painter->window(),_yAxis->axisMajorGridLineWidth()),
+                         view()->scaledLineWidth(_yAxis->axisMajorGridLineWidth(), *painter->device()),
                          _yAxis->axisMajorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_yMajorGridLines);
@@ -1466,7 +1471,7 @@ void PlotItem::paintMinorGridLines(QPainter *painter) {
   if (xAxis()->drawAxisMinorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_xAxis->axisMinorGridLineColor()),
-                         Curve::lineDim(painter->window(),_xAxis->axisMinorGridLineWidth()),
+                         view()->scaledLineWidth(_xAxis->axisMinorGridLineWidth(), *painter->device()),
                          _xAxis->axisMinorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_xMinorGridLines);
@@ -1476,7 +1481,7 @@ void PlotItem::paintMinorGridLines(QPainter *painter) {
   if (yAxis()->drawAxisMinorGridLines()) {
     painter->save();
     painter->setPen(QPen(QBrush(_yAxis->axisMinorGridLineColor()),
-                         Curve::lineDim(painter->window(),_yAxis->axisMinorGridLineWidth()),
+                         view()->scaledLineWidth(_yAxis->axisMinorGridLineWidth(), *painter->device()),
                          _yAxis->axisMinorGridLineStyle()));
     painter->setRenderHint(QPainter::Antialiasing, ApplicationSettings::self()->antialiasPlots());
     painter->drawLines(_yMinorGridLines);
@@ -1698,7 +1703,7 @@ void PlotItem::paintPlotMarkers(QPainter *painter) {
   if (!_xPlotMarkerLines.isEmpty()) {
     painter->save();
     painter->setPen(QPen(QBrush(_xAxis->axisPlotMarkers().lineColor()),
-                         Curve::lineDim(painter->window(),_xAxis->axisPlotMarkers().lineWidth()),
+                         view()->scaledLineWidth(_xAxis->axisPlotMarkers().lineWidth(), *painter->device()),
                          _xAxis->axisPlotMarkers().lineStyle()));
     painter->drawLines(_xPlotMarkerLines);
     painter->restore();
@@ -1706,7 +1711,7 @@ void PlotItem::paintPlotMarkers(QPainter *painter) {
   if (!_yPlotMarkerLines.isEmpty()) {
     painter->save();
     painter->setPen(QPen(QBrush(_yAxis->axisPlotMarkers().lineColor()),
-                         Curve::lineDim(painter->window(),_yAxis->axisPlotMarkers().lineWidth()),
+                         view()->scaledLineWidth(_yAxis->axisPlotMarkers().lineWidth(), *painter->device()),
                          _yAxis->axisPlotMarkers().lineStyle()));
     painter->drawLines(_yPlotMarkerLines);
     painter->restore();
@@ -3991,7 +3996,7 @@ ViewItem* PlotItemFactory::generateGraphics(QXmlStreamReader& xml, ObjectStore *
         validTag = rc->legend()->configureFromXml(xml, store);
       } else {
         Q_ASSERT(rc);
-        if (!rc->parse(xml, validTag) && validTag) {
+        if (!rc->parse(xml, validTag, store) && validTag) {
           ViewItem *i = GraphicsFactory::parse(xml, store, view, rc);
           if (!i) {
           }

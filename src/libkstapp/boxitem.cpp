@@ -79,7 +79,7 @@ ViewItem* BoxItemFactory::generateGraphics(QXmlStreamReader& xml, ObjectStore *s
         // Add any new specialized BoxItem Properties here.
       } else {
         Q_ASSERT(rc);
-        if (!rc->parse(xml, validTag) && validTag) {
+        if (!rc->parse(xml, validTag, store) && validTag) {
           ViewItem *i = GraphicsFactory::parse(xml, store, view, rc);
           if (!i) {
           }

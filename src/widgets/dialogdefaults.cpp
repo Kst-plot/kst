@@ -13,15 +13,75 @@
 #include "dialogdefaults.h"
 #include "datasource.h"
 #include "settings.h"
+#include "objectstore.h"
 
 #include <QPen>
 
 
 namespace Kst {
 
+// Line widths used to be in rough pixels; from session format 2.1.0 they are
+// reference-page points.  Convert saved line-width defaults once, with the
+// same rule used for old session files.
+static void migrateLineWidthDefaults(QSettings &settings) {
+  const int currentUnits = 2;
+  const QString unitsKey("lineWidthUnits");
+  if (settings.value(unitsKey, 1).toInt() >= currentUnits) {
+    return;
+  }
+  const QStringList keys = settings.allKeys();
+  for (const QString &key : keys) {
+    const QString lower = key.toLower();
+    if (!lower.endsWith("linewidth") && !lower.endsWith("strokewidth")) {
+      continue;
+    }
+    bool ok = false;
+    const double width = settings.value(key).toDouble(&ok);
+    if (ok) {
+      settings.setValue(key, ObjectStore::migratedLineWidth(width, 0));
+    }
+  }
+  settings.setValue(unitsKey, currentUnits);
+}
+
+// Axis defaults used to be saved under different spellings from the ones
+// PlotItem reads, so they never took effect.  Move any value saved under an
+// old spelling to the key that is read.  Remove first, then write, so that on
+// case-insensitive stores (the Windows registry) the value is kept.
+static void renameLegacyAxisKeys(QSettings &settings) {
+  static const char *const renames[][2] = {
+    {"AxisAutoMinorTickCount", "AxisautoMinorTickCount"},
+    {"AxisDrawMajorGridLinecolor", "AxisDrawMajorGridLineColor"},
+    {"AxisDrawMinorGridLinecolor", "AxisDrawMinorGridLineColor"},
+    {"AxisDrawMajorGridLinestyle", "AxisDrawMajorGridLineStyle"},
+    {"AxisDrawMinorGridLinestyle", "AxisDrawMinorGridLineStyle"},
+    {"AxisDrawMajorGridLinewidth", "AxisDrawMajorGridLineWidth"},
+    {"AxisDrawMinorGridLinewidth", "AxisDrawMinorGridLineWidth"},
+  };
+  const QStringList keys = settings.allKeys();
+  for (const QString &key : keys) {
+    for (const auto &rename : renames) {
+      const QString oldSuffix = QString::fromLatin1(rename[0]);
+      if (key.endsWith(oldSuffix)) {
+        const QString newKey = key.left(key.size() - oldSuffix.size()) + QString::fromLatin1(rename[1]);
+        const QVariant value = settings.value(key);
+        settings.remove(key);
+        settings.setValue(newKey, value);
+        break;
+      }
+    }
+  }
+}
+
 QSettings& dialogDefaults()
 {
   static QSettings& settingsObject = createSettings("dialog");
+  static bool migrated = false;
+  if (!migrated) {
+    migrated = true;
+    migrateLineWidthDefaults(settingsObject);
+    renameLegacyAxisKeys(settingsObject);
+  }
   return settingsObject;
 }
 
@@ -138,7 +198,7 @@ QPen dialogDefaultsPen(const QString &group_name, bool default_no_pen) {
   } else {
     pen.setStyle((Qt::PenStyle)dialogDefaults().value(group_name +"/strokeStyle", 1).toInt());
   }
-  pen.setWidthF(dialogDefaults().value(group_name +"/strokeWidth",0).toDouble());
+  pen.setWidthF(dialogDefaults().value(group_name +"/strokeWidth",0.75).toDouble());
   pen.setJoinStyle((Qt::PenJoinStyle)dialogDefaults().value(group_name +"/strokeJoinStyle",64).toInt());
   pen.setCapStyle((Qt::PenCapStyle)dialogDefaults().value(group_name +"/strokeCapStyle",16).toInt());
   color = dialogDefaults().value(group_name +"/strokeBrushColor",QColor(Qt::black)).value<QColor>();

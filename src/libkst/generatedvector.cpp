@@ -15,7 +15,6 @@
  *                                                                         *
  ***************************************************************************/
 #include "generatedvector.h"
-#include "vectorscriptinterface.h"
 
 #include <QDebug>
 #include <QXmlStreamWriter>
@@ -38,17 +37,12 @@ QString GeneratedVector::typeString() const {
 }
 
 
-ScriptInterface* GeneratedVector::createScriptInterface() {
-  return new GeneratedVectorSI(this);
-}
-
-
 void GeneratedVector::save(QXmlStreamWriter &s) {
   s.writeStartElement("generatedvector");
-  s.writeAttribute("first", QString::number(value(0)));
-  s.writeAttribute("last", QString::number(value(length()-1)));
-  s.writeAttribute("min", QString::number(min()));
-  s.writeAttribute("max", QString::number(max()));
+  s.writeAttribute("first", QString::number(value(0), 'g', 17));
+  s.writeAttribute("last", QString::number(value(length()-1), 'g', 17));
+  s.writeAttribute("min", QString::number(min(), 'g', 17));
+  s.writeAttribute("max", QString::number(max(), 'g', 17));
   s.writeAttribute("count", QString::number(length()));
   saveNameInfo(s, VECTORNUM|SCALARNUM);
 

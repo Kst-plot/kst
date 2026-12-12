@@ -1,0 +1,1356 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The IPC server (devel-docs/ipc_protocol.md), spoken to over its socket with raw frames.
+//
+// The server runs in this process, on a private socket, so the tests can open a modal dialog or
+// a nested event loop and check the execution gate. The client is a plain QLocalSocket driven by
+// this thread's event loop; the server's I/O thread answers it while the GUI thread (this one)
+// runs the queued requests between event loop iterations.
+//
+// The last test starts the kst binary itself (--headless --ipc-socket --ipc-owned).
+
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocalSocket>
+#include <QProcess>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <cmath>
+#include <functional>
+#include <memory>
+
+#include "application.h"
+#include "applicationsettingsdialog.h"
+#include "config.h"
+#include "document.h"
+#include "editablevector.h"
+#include "matrix.h"
+#include "interactive.h"
+#include "ipcprotocol.h"
+#include "ipcregistry.h"
+#include "ipcserver.h"
+#include "mainwindow.h"
+#include "objectstore.h"
+#include "tabwidget.h"
+
+using namespace Kst;
+
+namespace {
+
+MainWindow *window() { return kstApp->mainWindow(); }
+
+const int Timeout = 10000;
+
+// A raw protocol client.
+class Client {
+  public:
+    explicit Client(const QString &path) {
+      _socket.connectToServer(path);
+      _connected = _socket.waitForConnected(Timeout);
+    }
+    bool connected() const { return _connected; }
+    bool isOpen() {
+      pump();
+      return _socket.state() == QLocalSocket::ConnectedState;
+    }
+
+    void sendRaw(const QByteArray &bytes) {
+      _socket.write(bytes);
+      _socket.flush();
+    }
+    void send(const QJsonValue &message, const QList<QByteArray> &blobs = {}) {
+      const QByteArray json = message.isArray() ? QJsonDocument(message.toArray()).toJson(QJsonDocument::Compact)
+                                                : QJsonDocument(message.toObject()).toJson(QJsonDocument::Compact);
+      sendRaw(Ipc::encodeFrame(json, blobs));
+    }
+    // A request whose frame carries blobs.
+    QJsonObject callWithBlobs(const QString &method, const QJsonObject &params, const QList<QByteArray> &blobs) {
+      const QJsonValue id(++_nextId);
+      send(makeRequest(method, params, id), blobs);
+      return waitFor(id).toObject();
+    }
+    // The blobs of the message waitFor() returned last.
+    QList<QByteArray> lastBlobs;
+    // Sends a request; returns its id.
+    QJsonValue request(const QString &method, const QJsonObject &params = QJsonObject(),
+                       const QJsonValue &id = QJsonValue()) {
+      const QJsonValue theId = id.isUndefined() || id.isNull() ? QJsonValue(++_nextId) : id;
+      send(makeRequest(method, params, theId));
+      return theId;
+    }
+    static QJsonObject makeRequest(const QString &method, const QJsonObject &params, const QJsonValue &id) {
+      QJsonObject r;
+      r.insert("jsonrpc", "2.0");
+      r.insert("method", method);
+      if (!id.isUndefined()) {
+        r.insert("id", id);
+      }
+      if (!params.isEmpty()) {
+        r.insert("params", params);
+      }
+      return r;
+    }
+
+    // Waits for the response with this id (or, for a batch, the array holding it).
+    QJsonValue waitFor(const QJsonValue &id, int timeout = Timeout) {
+      QJsonValue found(QJsonValue::Undefined);
+      auto take = [&]() {
+        pump();
+        for (int i = 0; i < _inbox.size(); ++i) {
+          if (matches(_inbox[i], id)) {
+            found = _inbox.takeAt(i);
+            lastBlobs = _inboxBlobs.takeAt(i);
+            return true;
+          }
+        }
+        return false;
+      };
+      if (!take()) {
+        QTest::qWaitFor(take, timeout);
+      }
+      return found;
+    }
+    // The response to a request that is expected not to arrive (yet).
+    bool arrivesWithin(const QJsonValue &id, int ms) {
+      return !waitFor(id, ms).isUndefined();
+    }
+    QJsonObject call(const QString &method, const QJsonObject &params = QJsonObject()) {
+      return waitFor(request(method, params)).toObject();
+    }
+    QJsonObject hello() {
+      QJsonObject p;
+      p.insert("protocol_versions", QJsonArray{"0.3"});
+      p.insert("client", "testipcserver");
+      return call("hello", p);
+    }
+    // Events (messages without id) received so far.
+    QList<QJsonObject> events() {
+      pump();
+      QList<QJsonObject> out;
+      for (const QJsonValue &v : _inbox) {
+        if (v.isObject() && !v.toObject().contains("id")) {
+          out << v.toObject();
+        }
+      }
+      return out;
+    }
+    bool waitForDisconnect(int timeout = Timeout) {
+      return QTest::qWaitFor([this]() { return !isOpen(); }, timeout);
+    }
+
+  private:
+    static bool matches(const QJsonValue &message, const QJsonValue &id) {
+      if (message.isArray()) {
+        for (const QJsonValue &v : message.toArray()) {
+          if (v.toObject().value("id") == id) {
+            return true;
+          }
+        }
+        return false;
+      }
+      return message.toObject().contains("id") && message.toObject().value("id") == id;
+    }
+    void pump() {
+      _buffer += _socket.readAll();
+      while (_buffer.size() >= 8) {
+        const quint32 length = qFromLittleEndian<quint32>(_buffer.constData());
+        const quint32 jsonLength = qFromLittleEndian<quint32>(_buffer.constData() + 4);
+        if (quint32(_buffer.size()) < 4 + length) {
+          return;
+        }
+        const QByteArray json = _buffer.mid(8, jsonLength);
+        QList<QByteArray> blobs;
+        QString error;
+        Ipc::decodeBlobs(_buffer.mid(8 + jsonLength, length - 4 - jsonLength), &blobs, &error);
+        _buffer.remove(0, 4 + length);
+        const QJsonDocument doc = QJsonDocument::fromJson(json);
+        _inbox << (doc.isArray() ? QJsonValue(doc.array()) : QJsonValue(doc.object()));
+        _inboxBlobs << blobs;
+      }
+    }
+
+    QLocalSocket _socket;
+    bool _connected = false;
+    QByteArray _buffer;
+    QList<QJsonValue> _inbox;
+    QList<QList<QByteArray>> _inboxBlobs;
+    int _nextId = 0;
+};
+
+QJsonObject obj(std::initializer_list<QPair<QString, QJsonValue>> members) {
+  QJsonObject o;
+  for (const auto &m : members) {
+    o.insert(m.first, m.second);
+  }
+  return o;
+}
+
+int errorCode(const QJsonObject &response) {
+  return response.value("error").toObject().value("code").toInt();
+}
+QString errorName(const QJsonObject &response) {
+  return response.value("error").toObject().value("data").toObject().value("name").toString();
+}
+QJsonObject result(const QJsonObject &response) {
+  return response.value("result").toObject();
+}
+
+// waitForFinished() is false for a process that has already finished, which it may have while
+// the test waited for something else.
+bool finishes(QProcess &process) {
+  return process.state() == QProcess::NotRunning || process.waitForFinished(Timeout);
+}
+
+QByteArray u32(quint32 v) {
+  QByteArray b(4, '\0');
+  qToLittleEndian(v, b.data());
+  return b;
+}
+
+QByteArray doubles(const QVector<double> &v) {
+  return Ipc::encodeDoubles(v.constData(), v.size());
+}
+
+QJsonObject blobRef(int index, const QString &dtype, const QJsonArray &shape) {
+  return obj({{"$blob", index}, {"dtype", dtype}, {"shape", shape}});
+}
+
+// The doubles of an f8 blob reference in a reply.
+QVector<double> blobDoubles(const QJsonValue &ref, const QList<QByteArray> &blobs) {
+  const QJsonObject r = ref.toObject();
+  if (r.value("dtype").toString() != QLatin1String("f8")) {
+    return QVector<double>();
+  }
+  return Ipc::decodeArray(blobs.value(r.value("$blob").toInt()), "f8");
+}
+
+}
+
+class TestIpcServer : public QObject {
+  Q_OBJECT
+
+  QTemporaryDir _dir;
+  QString _socket;
+  QString _data;
+  std::unique_ptr<Ipc::Server> _server;
+
+  std::unique_ptr<Client> connectClient(bool hello = true) {
+    auto c = std::make_unique<Client>(_socket);
+    if (c->connected() && hello) {
+      c->hello();
+    }
+    return c;
+  }
+
+private Q_SLOTS:
+  void initTestCase() {
+    QVERIFY(_dir.isValid());
+    _socket = _dir.filePath("kst.sock");
+    _data = _dir.filePath("data.dat");
+    QFile f(_data);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    for (int i = 1; i <= 100; ++i) {
+      f.write(QByteArray::number(i) + ' ' + QByteArray::number(i * i) + '\n');
+    }
+    f.close();
+
+    Ipc::Server::Options options;
+    options.socketPath = _socket;
+    _server = std::make_unique<Ipc::Server>(options);
+    QVERIFY(_server->start());
+    QVERIFY(_server->isListening());
+    QCOMPARE(qgetenv("KST_SESSION"), QFile::encodeName(_socket));
+    QVERIFY(QFileInfo(_socket).exists());
+  }
+
+  void cleanupTestCase() {
+    _server->shutdown();
+    QVERIFY(!QFileInfo::exists(_socket));
+    _server.reset();
+  }
+
+  void init() {
+    window()->clearSession();
+  }
+
+  void cleanup() {
+    while (QWidget *w = QApplication::activeModalWidget()) {
+      w->close();
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+  }
+
+  // ---- Handshake
+
+  void pingBeforeHello() {
+    auto c = connectClient(false);
+    QVERIFY(c->connected());
+    const QJsonObject r = c->call("ping");
+    QVERIFY(r.contains("result"));
+    QVERIFY(result(r).value("gui").toObject().contains("heartbeat_age_ms"));
+    QCOMPARE(result(r).value("queue").toObject().value("pending").toInt(), 0);
+  }
+
+  void helloRequired() {
+    auto c = connectClient(false);
+    const QJsonObject r = c->call("object.list");
+    QCOMPARE(errorCode(r), 2);
+    QCOMPARE(errorName(r), QStringLiteral("hello_required"));
+  }
+
+  void hello() {
+    auto c = connectClient(false);
+    const QJsonObject r = c->hello();
+    const QJsonObject res = result(r);
+    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.3"));
+    QVERIFY(res.value("client_id").toInt() > 0);
+    QCOMPARE(res.value("kst_version").toString(), QStringLiteral(KSTVERSION));
+    QCOMPARE(res.value("session").toObject().value("private").toBool(), true);
+    QCOMPARE(res.value("session").toObject().value("socket").toString(), _socket);
+    QCOMPARE(res.value("limits").toObject().value("max_json_length").toDouble(), double(Ipc::MaxJsonLength));
+    QVERIFY(result(c->call("session.info")).value("clients").toInt() >= 1);
+  }
+
+  void versionMismatch() {
+    auto c = connectClient(false);
+    const QJsonObject r = c->call("hello", obj({{"protocol_versions", QJsonArray{"0.1", "1.0"}}}));
+    QCOMPARE(errorName(r), QStringLiteral("version_mismatch"));
+    QCOMPARE(errorCode(r), 1);
+    const QJsonObject data = r.value("error").toObject().value("data").toObject();
+    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.3"));
+    // Still not past hello.
+    QCOMPARE(errorName(c->call("object.list")), QStringLiteral("hello_required"));
+  }
+
+  // ---- Malformed input
+
+  void parseError() {
+    auto c = connectClient();
+    c->sendRaw(Ipc::encodeFrame("{not json"));
+    const QJsonObject r = c->waitFor(QJsonValue(QJsonValue::Null)).toObject();
+    QCOMPARE(errorCode(r), -32700);
+    QVERIFY(c->isOpen());   // a parse error does not end the connection
+    QVERIFY(c->call("ping").contains("result"));
+  }
+
+  void invalidRequests_data() {
+    QTest::addColumn<QByteArray>("json");
+    QTest::newRow("not an object") << QByteArray("5");
+    QTest::newRow("no jsonrpc") << QByteArray(R"({"id":1,"method":"ping"})");
+    QTest::newRow("jsonrpc 1.0") << QByteArray(R"({"jsonrpc":"1.0","id":1,"method":"ping"})");
+    QTest::newRow("method not a string") << QByteArray(R"({"jsonrpc":"2.0","id":1,"method":3})");
+    QTest::newRow("positional params") << QByteArray(R"({"jsonrpc":"2.0","id":1,"method":"describe","params":[1]})");
+    QTest::newRow("negative id") << QByteArray(R"({"jsonrpc":"2.0","id":-1,"method":"ping"})");
+    QTest::newRow("fractional id") << QByteArray(R"({"jsonrpc":"2.0","id":1.5,"method":"ping"})");
+    QTest::newRow("empty batch") << QByteArray("[]");
+    QTest::newRow("ping in a batch") << QByteArray(R"([{"jsonrpc":"2.0","id":1,"method":"ping"}])");
+  }
+  void invalidRequests() {
+    QFETCH(QByteArray, json);
+    auto c = connectClient();
+    c->sendRaw(Ipc::encodeFrame(json));
+    QJsonValue v = c->waitFor(QJsonValue(1), 1000);
+    if (v.isUndefined()) {
+      v = c->waitFor(QJsonValue(QJsonValue::Null));
+    }
+    QCOMPARE(errorCode(v.toObject()), -32600);
+    QVERIFY(c->isOpen());
+  }
+
+  void badFrameClosesConnection_data() {
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::newRow("length below 4") << (u32(2) + u32(0));
+    QTest::newRow("json_length beyond the frame") << (u32(6) + u32(9) + QByteArray("{}"));
+    QTest::newRow("bad blob area") << (u32(8) + u32(2) + QByteArray("{}xx"));
+    QTest::newRow("invalid UTF-8") << Ipc::encodeFrame("{\"a\":\"\xc3\x28\"}");
+    QTest::newRow("frame over 1 GiB") << (u32(0xffffffffu) + u32(4));
+  }
+  void badFrameClosesConnection() {
+    QFETCH(QByteArray, bytes);
+    auto c = connectClient();
+    c->sendRaw(bytes);
+    QVERIFY(c->waitForDisconnect());
+    // The server is still fine.
+    auto other = connectClient();
+    QVERIFY(other->call("ping").contains("result"));
+  }
+
+  void unknownMethod() {
+    auto c = connectClient();
+    const QJsonObject r = c->call("object.frobnicate");
+    QCOMPARE(errorCode(r), -32601);
+    QCOMPARE(errorName(r), QStringLiteral("unknown_method"));
+  }
+
+  void notificationsGetNoResponse() {
+    auto c = connectClient();
+    c->send(Client::makeRequest("object.create",
+                                obj({{"type", "scalar"}, {"props", obj({{"value", 3}})}}),
+                                QJsonValue(QJsonValue::Undefined)));
+    // Requests run in order, so the notification has run when this is answered.
+    const QJsonObject list = result(c->call("object.list", obj({{"type", "scalar"}})));
+    QCOMPARE(list.value("objects").toArray().size(), 1);
+    QVERIFY(!c->arrivesWithin(QJsonValue(QJsonValue::Null), 100));
+  }
+
+  // ---- Objects
+
+  void createGetSet() {
+    auto c = connectClient();
+    QJsonObject r = c->call("object.create", obj({{"type", "data_source"}, {"props", obj({{"file", _data}})}}));
+    const QString ds = result(r).value("handle").toString();
+    QCOMPARE(ds, QStringLiteral("DS1"));
+    // kst keeps one data source per file.
+    r = c->call("object.create", obj({{"type", "data_source"}, {"props", obj({{"file", _data}})}}));
+    QCOMPARE(result(r).value("handle").toString(), ds);
+    QCOMPARE(result(r).value("existing").toBool(), true);
+
+    r = c->call("object.create", obj({{"type", "data_vector"},
+                                      {"props", obj({{"data_source", ds}, {"field", "Column 2"}})}}));
+    const QString v = result(r).value("handle").toString();
+    QVERIFY(v.startsWith('V'));
+    QVERIFY(c->call("session.wait_for_data").contains("result"));
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"length", "max", "field"}}}));
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("data_vector"));
+    const QJsonObject props = result(r).value("props").toObject();
+    QCOMPARE(props.size(), 3);
+    QCOMPARE(props.value("length").toInt(), 100);
+    QCOMPARE(props.value("max").toDouble(), 10000.0);
+
+    r = c->call("object.set", obj({{"handle", v}, {"props", obj({{"num_frames", 10}, {"name", "squares"}})}}));
+    QVERIFY(r.contains("result"));
+    c->call("session.wait_for_data");
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"length", "name"}}}));
+    QCOMPARE(result(r).value("props").toObject().value("length").toInt(), 10);
+    QCOMPARE(result(r).value("props").toObject().value("name").toString(), QStringLiteral("squares"));
+    QCOMPARE(result(c->call("object.list", obj({{"name", "squares"}}))).value("objects").toArray().size(), 1);
+  }
+
+  // Every property of one object of each creatable type can be read (no getter may crash on an
+  // object in its default state, e.g. a curve without error bars).
+  void everyPropertyReads() {
+    auto c = connectClient();
+    auto create = [&](const QString &type, const QJsonObject &props) {
+      const QJsonObject r = c->call("object.create", obj({{"type", type}, {"props", props}}));
+      return result(r).value("handle").toString();
+    };
+    const QString ds = create("data_source", obj({{"file", _data}}));
+    const QString v = create("generated_vector", QJsonObject());
+    const QStringList handles = {
+      ds, v,
+      create("data_vector", obj({{"data_source", ds}, {"field", "Column 1"}})),
+      create("scalar", QJsonObject()),
+      create("vector_scalar", obj({{"data_source", ds}, {"field", "Column 1"}})),
+      create("string", QJsonObject()),
+      create("data_string", obj({{"data_source", ds}, {"field", "File name"}})),
+      create("equation", obj({{"equation", "x"}, {"x", v}})),
+      create("histogram", obj({{"vector", v}})),
+      create("spectrum", obj({{"vector", v}})),
+      create("curve", obj({{"x", v}, {"y", v}})),
+      create("plot", QJsonObject()),
+      create("editable_vector", obj({{"values", QJsonArray{1, 2, 3}}})),
+      create("editable_matrix", obj({{"values", QJsonArray{QJsonArray{1, 2}, QJsonArray{3, 4}}}})),
+      create("spectrogram", obj({{"vector", v}})),
+      create("gaussian_fit", obj({{"x", v}, {"y", v}})),
+      create("flag_filter", obj({{"vector", v}, {"flag", v}})),
+      create("generic_filter", obj({{"vector", v}, {"numerator", obj({{"value", "1"}})},
+                                    {"denominator", obj({{"value", "1;1"}})}})),
+    };
+    QSet<QString> types;
+    for (const QString &h : handles) {
+      QVERIFY2(!h.isEmpty(), "create failed");
+      const QJsonObject r = c->call("object.get", obj({{"handle", h}}));
+      QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact)));
+      types << result(r).value("type").toString();
+    }
+    QCOMPARE(types.size(), handles.size());
+  }
+
+  void validationChangesNothing() {
+    auto c = connectClient();
+    const QString ds = result(c->call("object.create", obj({{"type", "data_source"},
+                                                            {"props", obj({{"file", _data}})}}))).value("handle").toString();
+    const int before = result(c->call("object.list")).value("objects").toArray().size();
+    struct Case { QJsonObject params; QString error; };
+    const QList<Case> cases = {
+      {obj({{"type", "no_such_type"}}), "no_such_type"},
+      {obj({{"type", "vector"}}), "no_such_type"},   // abstract
+      {obj({{"type", "data_vector"}, {"props", obj({{"data_source", ds}})}}), "invalid_params"},   // field missing
+      {obj({{"type", "data_vector"}, {"props", obj({{"data_source", ds}, {"field", "Column 1"}, {"bogus", 1}})}}),
+       "invalid_params"},
+      {obj({{"type", "data_vector"}, {"props", obj({{"data_source", ds}, {"field", "Column 1"}, {"start", "x"}})}}),
+       "invalid_params"},
+      {obj({{"type", "data_vector"}, {"props", obj({{"data_source", ds}, {"field", "Column 1"}, {"length", 3}})}}),
+       "invalid_params"},   // read-only
+      {obj({{"type", "data_vector"}, {"props", obj({{"data_source", "DS99"}, {"field", "Column 1"}})}}),
+       "no_such_object"},
+      {obj({{"type", "data_vector"}, {"props", obj({{"data_source", ds}, {"field", "nope"}})}}), "data_source_error"},
+      {obj({{"type", "equation"}, {"props", obj({{"equation", "x^^^"}, {"x", "V99"}})}}), "no_such_object"},
+    };
+    for (const Case &cs : cases) {
+      const QJsonObject r = c->call("object.create", cs.params);
+      QVERIFY2(errorName(r) == cs.error,
+               qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact)));
+    }
+    QCOMPARE(result(c->call("object.list")).value("objects").toArray().size(), before);
+  }
+
+  void equationThatDoesNotParse() {
+    auto c = connectClient();
+    const QString x = result(c->call("object.create", obj({{"type", "generated_vector"},
+                                                           {"props", obj({{"from", 0}, {"to", 1}})}}))).value("handle").toString();
+    const int before = result(c->call("object.list")).value("objects").toArray().size();
+    const QJsonObject r = c->call("object.create", obj({{"type", "equation"},
+                                                        {"props", obj({{"equation", "sin(("}, {"x", x}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("operation_failed"));
+    // A failed create leaves nothing behind.
+    QCOMPARE(result(c->call("object.list")).value("objects").toArray().size(), before);
+  }
+
+  void floatsAndColors() {
+    auto c = connectClient();
+    const QString x = result(c->call("object.create", obj({{"type", "scalar"},
+                                                           {"props", obj({{"value", "nan"}})}}))).value("handle").toString();
+    QCOMPARE(result(c->call("object.get", obj({{"handle", x}}))).value("props").toObject().value("value").toString(),
+             QStringLiteral("nan"));
+    const QString v = result(c->call("object.create", obj({{"type", "generated_vector"}}))).value("handle").toString();
+    const QJsonObject r = c->call("object.create", obj({{"type", "curve"},
+                                                        {"props", obj({{"x", v}, {"y", v}, {"color", "red"}})}}));
+    const QString curve = result(r).value("handle").toString();
+    QCOMPARE(result(c->call("object.get", obj({{"handle", curve}, {"props", QJsonArray{"color"}}})))
+               .value("props").toObject().value("color").toString(),
+             QStringLiteral("#ff0000"));
+    QCOMPARE(errorName(c->call("object.set", obj({{"handle", curve}, {"props", obj({{"color", "chartreusey"}})}}))),
+             QStringLiteral("invalid_params"));
+  }
+
+  void plotsAndMethods() {
+    auto c = connectClient();
+    const QString v = result(c->call("object.create", obj({{"type", "generated_vector"}}))).value("handle").toString();
+    const QString curve = result(c->call("object.create", obj({{"type", "curve"},
+                                                               {"props", obj({{"x", v}, {"y", v}})}}))).value("handle").toString();
+    const QString plot = result(c->call("object.create", obj({{"type", "plot"},
+                                                              {"props", obj({{"title", "T"}})}}))).value("handle").toString();
+    QVERIFY(plot.startsWith('P'));
+    QJsonObject r = c->call("object.call", obj({{"handle", plot}, {"method", "add"}, {"args", obj({{"object", curve}})}}));
+    QVERIFY(r.contains("result"));
+    QCOMPARE(result(c->call("object.get", obj({{"handle", plot}, {"props", QJsonArray{"relations", "title"}}})))
+               .value("props").toObject().value("relations").toArray(),
+             QJsonArray{curve});
+    r = c->call("object.call", obj({{"handle", plot}, {"method", "explode"}}));
+    QCOMPARE(errorName(r), QStringLiteral("unknown_method"));
+    r = c->call("object.call", obj({{"handle", plot}, {"method", "add"}, {"args", obj({{"object", v}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("no_such_object"));   // a vector is not a relation
+    QCOMPARE(result(c->call("object.list", obj({{"type", "view_item"}, {"tab", 0}}))).value("objects").toArray().size(), 1);
+
+    // Explicit placement: pos is the centre, both as fractions of the tab.
+    r = c->call("object.create", obj({{"type", "plot"}, {"props", obj({{"pos", QJsonArray{0.25, 0.25}},
+                                                                         {"size", QJsonArray{0.5, 0.5}}})}}));
+    const QJsonObject placed = result(c->call("object.get", obj({{"handle", result(r).value("handle")}})))
+                                 .value("props").toObject();
+    QCOMPARE(placed.value("size").toArray().at(0).toDouble(), 0.5);
+    QVERIFY(qAbs(placed.value("pos").toArray().at(0).toDouble() - 0.25) < 0.01);
+  }
+
+  void deleteInUse() {
+    auto c = connectClient();
+    const QString v = result(c->call("object.create", obj({{"type", "generated_vector"}}))).value("handle").toString();
+    const QString curve = result(c->call("object.create", obj({{"type", "curve"},
+                                                               {"props", obj({{"x", v}, {"y", v}})}}))).value("handle").toString();
+    QJsonObject r = c->call("object.delete", obj({{"handle", v}}));
+    QCOMPARE(errorName(r), QStringLiteral("in_use"));
+    QCOMPARE(r.value("error").toObject().value("data").toObject().value("used_by").toArray(), QJsonArray{curve});
+    r = c->call("object.delete", obj({{"handle", v}, {"cascade", true}}));
+    QJsonArray deleted = result(r).value("deleted").toArray();
+    QVERIFY(deleted.contains(v));
+    QVERIFY(deleted.contains(curve));
+    QCOMPARE(errorName(c->call("object.get", obj({{"handle", curve}}))), QStringLiteral("no_such_object"));
+  }
+
+  // ---- Arrays and blobs (phase 2)
+
+  void editableVector() {
+    auto c = connectClient();
+    QJsonObject r = c->callWithBlobs("object.create",
+      obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {4})}})}}),
+      {doubles({1.5, -2, 3, 4})});
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString v = result(r).value("handle").toString();
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("editable_vector"));
+
+    // Bulk: not in a plain get, only when named.
+    r = c->call("object.get", obj({{"handle", v}}));
+    QVERIFY(!result(r).value("props").toObject().contains("values"));
+    QCOMPARE(result(r).value("props").toObject().value("length").toInt(), 4);
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values", "max"}}}));
+    QJsonObject props = result(r).value("props").toObject();
+    QCOMPARE(props.value("max").toDouble(), 4.0);
+    QCOMPARE(props.value("values").toObject().value("shape").toArray(), QJsonArray{4});
+    QCOMPARE(blobDoubles(props.value("values"), c->lastBlobs), (QVector<double>{1.5, -2, 3, 4}));
+
+    // Replace with another dtype and length.
+    QByteArray u2(6, '\0');
+    qToLittleEndian<quint16>(10, u2.data());
+    qToLittleEndian<quint16>(65535, u2.data() + 2);
+    qToLittleEndian<quint16>(7, u2.data() + 4);
+    r = c->callWithBlobs("object.set", obj({{"handle", v}, {"props", obj({{"values", blobRef(0, "u2", {3})}})}}),
+                         {u2});
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values"}}}));
+    QCOMPARE(blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs),
+             (QVector<double>{10, 65535, 7}));
+
+    // Plain JSON, with a non-finite value.
+    r = c->call("object.set", obj({{"handle", v}, {"props", obj({{"values", QJsonArray{1, "nan", 3}}})}}));
+    QVERIFY(r.contains("result"));
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values"}}}));
+    const QVector<double> back = blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
+    QCOMPARE(back.size(), 3);
+    QVERIFY(std::isnan(back[1]));
+  }
+
+  // ---- Plugins (section 8.2)
+
+  // Creates editable vectors x and y = a gaussian on an offset; returns their handles.
+  QPair<QString, QString> gaussianData(Client &c) {
+    QVector<double> x, y;
+    for (int i = 0; i <= 200; ++i) {
+      const double xi = -5 + 0.05 * i;
+      x << xi;
+      y << 3 * std::exp(-0.5 * (xi - 0.7) * (xi - 0.7) / (1.2 * 1.2)) + 0.5;
+    }
+    auto make = [&](const QVector<double> &v) {
+      const QJsonObject r = c.callWithBlobs("object.create",
+        obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {v.size()})}})}}), {doubles(v)});
+      return result(r).value("handle").toString();
+    };
+    return {make(x), make(y)};
+  }
+
+  void pluginTypesInDescribe() {
+    auto c = connectClient();
+    const QJsonObject types = result(c->call("describe")).value("types").toObject();
+    QVERIFY(Ipc::uncuratedPluginNames().isEmpty());
+    for (const QString &t : types.keys()) {
+      QVERIFY2(!t.startsWith("plugin_"), qPrintable(t + " has no curated name"));
+    }
+    const QJsonObject g = types.value("gaussian_fit").toObject();
+    QCOMPARE(g.value("plugin").toString(), QStringLiteral("Gaussian Fit"));
+    QCOMPARE(g.value("inherits").toString(), QStringLiteral("fit"));
+    QCOMPARE(g.value("handle_prefix").toString(), QStringLiteral("U"));
+    const QJsonObject props = g.value("properties").toObject();
+    QCOMPARE(props.value("x").toObject().value("kst_name").toString(), QStringLiteral("X Vector"));
+    QCOMPARE(props.value("x").toObject().value("required").toBool(), true);
+    const QJsonObject offset = props.value("offset").toObject();
+    QCOMPARE(offset.value("type").toObject().value("or_value").toBool(), true);
+    QCOMPARE(offset.value("default").toDouble(), 0.0);
+    QVERIFY(!offset.contains("required"));
+    QCOMPARE(props.value("force_offset").toObject().value("type").toObject().value("kind").toString(),
+             QStringLiteral("bool"));
+    QCOMPARE(props.value("reduced_chi2").toObject().value("access").toString(), QStringLiteral("ro"));
+    QCOMPARE(types.value("fit").toObject().value("abstract").toBool(), true);
+    QCOMPARE(types.value("low_pass_filter").toObject().value("inherits").toString(), QStringLiteral("filter"));
+    QCOMPARE(types.value("cross_spectrum").toObject().value("inherits").toString(), QStringLiteral("plugin"));
+    QCOMPARE(types.value("spectrogram").toObject().value("handle_prefix").toString(), QStringLiteral("G"));
+    // Read-only properties have no default.
+    QVERIFY(!types.value("object").toObject().value("properties").toObject().value("handle").toObject().contains("default"));
+  }
+
+  void gaussianFit() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    QJsonObject r = c->call("object.create", obj({{"type", "gaussian_fit"}, {"props", obj({{"x", x}, {"y", y}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString fit = result(r).value("handle").toString();
+    QCOMPARE(fit, QStringLiteral("U1"));   // probing the plugins cost no handles
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("gaussian_fit"));
+    QVERIFY(c->call("session.wait_for_data").contains("result"));
+
+    QJsonObject props = result(c->call("object.get", obj({{"handle", fit}}))).value("props").toObject();
+    QCOMPARE(props.value("plugin").toString(), QStringLiteral("Gaussian Fit"));
+    QCOMPARE(props.value("error").toString(), QString());
+    QCOMPARE(props.value("x").toString(), x);
+    QCOMPARE(props.value("parameter_names").toArray(), (QJsonArray{"A", "\\sigma", "x_o", "C"}));
+    QCOMPARE(props.value("inputs").toObject().value("Y Vector").toString(), y);
+    const QJsonObject outputs = props.value("outputs").toObject();
+    QCOMPARE(outputs.value("Fit").toString(), props.value("fit").toString());
+    QVERIFY(outputs.contains("x_o"));
+
+    r = c->call("object.get", obj({{"handle", props.value("parameters").toString()}, {"props", QJsonArray{"values"}}}));
+    const QVector<double> p = blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
+    QCOMPARE(p.size(), 4);
+    QVERIFY(std::fabs(p[0] - 3) < 1e-3 && std::fabs(p[1] - 1.2) < 1e-3 && std::fabs(p[2] - 0.7) < 1e-3
+            && std::fabs(p[3] - 0.5) < 1e-3);
+    r = c->call("object.get", obj({{"handle", outputs.value("x_o").toString()}, {"props", QJsonArray{"value"}}}));
+    QVERIFY(std::fabs(result(r).value("props").toObject().value("value").toDouble() - 0.7) < 1e-3);
+    r = c->call("object.get", obj({{"handle", props.value("fit").toString()}, {"props", QJsonArray{"length"}}}));
+    QCOMPARE(result(r).value("props").toObject().value("length").toInt(), 201);
+
+    // Outputs work like any vector: a curve of the fit.
+    r = c->call("object.create", obj({{"type", "curve"}, {"props", obj({{"x", x}, {"y", props.value("fit")}})}}));
+    QVERIFY(r.contains("result"));
+
+    // A setting, and its round trip through the plugin's own properties.
+    QVERIFY(c->call("object.set", obj({{"handle", fit}, {"props", obj({{"force_offset", true}, {"offset", 0.5}})}}))
+              .contains("result"));
+    props = result(c->call("object.get", obj({{"handle", fit}, {"props", QJsonArray{"force_offset"}}})))
+              .value("props").toObject();
+    QCOMPARE(props.value("force_offset").toBool(), true);
+
+    // Fit outputs cannot be deleted on their own; the curve uses one.
+    r = c->call("object.delete", obj({{"handle", fit}}));
+    QCOMPARE(errorName(r), QStringLiteral("in_use"));
+    r = c->call("object.delete", obj({{"handle", fit}, {"cascade", true}}));
+    QVERIFY(r.contains("result"));
+    QCOMPARE(result(c->call("object.list", obj({{"type", "plugin"}}))).value("objects").toArray().size(), 0);
+  }
+
+  void pluginLiteralInputs() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    auto scalars = [&]() { return result(c->call("object.list", obj({{"type", "scalar"}}))).value("objects").toArray().size(); };
+    const int before = scalars();
+    QJsonObject r = c->call("object.create", obj({{"type", "polynomial_fit"},
+                                                  {"props", obj({{"x", x}, {"y", y}, {"order", 3}})}}));
+    const QString fit = result(r).value("handle").toString();
+    c->call("session.wait_for_data");
+    auto get = [&](const QString &h, const QString &p) {
+      return result(c->call("object.get", obj({{"handle", h}, {"props", QJsonArray{p}}}))).value("props").toObject().value(p);
+    };
+    const QString order = get(fit, "order").toString();
+    QVERIFY(order.startsWith('X'));
+    QCOMPARE(get(order, "value").toDouble(), 3.0);
+    QCOMPARE(get(fit, "parameter_names").toArray().size(), 4);
+    // A new value changes the same scalar.
+    c->call("object.set", obj({{"handle", fit}, {"props", obj({{"order", obj({{"value", 5}})}})}}));
+    c->call("session.wait_for_data");
+    QCOMPARE(get(fit, "order").toString(), order);
+    QCOMPARE(get(order, "value").toDouble(), 5.0);
+    QCOMPARE(get(fit, "parameter_names").toArray().size(), 6);
+    // A scalar by handle replaces it, and the hidden one goes.
+    const QString mine = result(c->call("object.create", obj({{"type", "scalar"}, {"props", obj({{"value", 1}})}})))
+                           .value("handle").toString();
+    r = c->call("object.set", obj({{"handle", fit}, {"props", obj({{"order", mine}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    QCOMPARE(get(fit, "order").toString(), mine);
+    QCOMPARE(errorName(c->call("object.get", obj({{"handle", order}}))), QStringLiteral("no_such_object"));
+    // Giving a number now makes a new hidden scalar; the script's own one is untouched.
+    c->call("object.set", obj({{"handle", fit}, {"props", obj({{"order", 2}})}}));
+    QVERIFY(get(fit, "order").toString() != mine);
+    QCOMPARE(get(mine, "value").toDouble(), 1.0);
+    // Deleting the fit takes its hidden scalar with it.
+    r = c->call("object.delete", obj({{"handle", fit}}));
+    QVERIFY(r.contains("result"));
+    QCOMPARE(scalars(), before + 1);   // + mine
+
+    // Bad values.
+    r = c->call("object.create", obj({{"type", "polynomial_fit"}, {"props", obj({{"x", x}, {"y", y}, {"order", "two"}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("no_such_object"));
+    r = c->call("object.create", obj({{"type", "polynomial_fit"}, {"props", obj({{"x", x}, {"y", y}, {"order", true}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    r = c->call("object.create", obj({{"type", "polynomial_fit"}, {"props", obj({{"x", x}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+
+    // Strings.
+    r = c->call("object.create", obj({{"type", "generic_filter"},
+      {"props", obj({{"vector", y}, {"numerator", obj({{"value", "1"}})}, {"denominator", obj({{"value", "1;0.1"}})}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString num = get(result(r).value("handle").toString(), "numerator").toString();
+    QCOMPARE(get(num, "value").toString(), QStringLiteral("1"));
+  }
+
+  void filtersAndErrors() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    QJsonObject r = c->call("object.create", obj({{"type", "low_pass_filter"}, {"props", obj({{"vector", y}})}}));
+    const QString lp = result(r).value("handle").toString();
+    c->call("session.wait_for_data");
+    QJsonObject props = result(c->call("object.get", obj({{"handle", lp}}))).value("props").toObject();
+    QCOMPARE(props.value("vector").toString(), y);   // the abstract filter's input
+    QVERIFY(props.value("output").toString().startsWith('V'));
+    r = c->call("object.get", obj({{"handle", props.value("cutoff").toString()}, {"props", QJsonArray{"value"}}}));
+    QCOMPARE(result(r).value("props").toObject().value("value").toDouble(), 0.1);   // the dialog's default
+
+    // A flag filter's settings.
+    r = c->call("object.create", obj({{"type", "flag_filter"},
+                                      {"props", obj({{"vector", y}, {"flag", x}, {"mask", 0xf0}, {"valid_is_zero", false}})}}));
+    const QString ff = result(r).value("handle").toString();
+    props = result(c->call("object.get", obj({{"handle", ff}, {"props", QJsonArray{"mask", "valid_is_zero"}}})))
+              .value("props").toObject();
+    QCOMPARE(props.value("mask").toInt(), 0xf0);
+    QCOMPARE(props.value("valid_is_zero").toBool(), false);
+
+    // An error from the computation is reported, not thrown at create.
+    const QString shortX = result(c->call("object.create", obj({{"type", "editable_vector"},
+                                                                {"props", obj({{"values", QJsonArray{1, 2, 3}}})}})))
+                             .value("handle").toString();
+    r = c->call("object.create", obj({{"type", "knee_frequency_fit"},
+      {"props", obj({{"x", shortX}, {"y", y}, {"max_red_noise_frequency", 1}, {"min_white_noise_frequency", 2},
+                     {"white_noise_c", 1}})}}));
+    QVERIFY(r.contains("result"));
+    c->call("session.wait_for_data");
+    r = c->call("object.get", obj({{"handle", result(r).value("handle").toString()}, {"props", QJsonArray{"error"}}}));
+    QVERIFY(!result(r).value("props").toObject().value("error").toString().isEmpty());
+  }
+
+  void spectrogram() {
+    auto c = connectClient();
+    QVector<double> v;
+    for (int i = 0; i < 4096; ++i) {
+      v << std::sin(0.3 * i);
+    }
+    QJsonObject r = c->callWithBlobs("object.create",
+      obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {v.size()})}})}}), {doubles(v)});
+    const QString vec = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "spectrogram"},
+                                      {"props", obj({{"vector", vec}, {"window_size", 512}, {"fft_length_exponent", 8}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString g = result(r).value("handle").toString();
+    QVERIFY(g.startsWith('G'));
+    c->call("session.wait_for_data");
+    const QJsonObject props = result(c->call("object.get", obj({{"handle", g}}))).value("props").toObject();
+    QCOMPARE(props.value("window_size").toInt(), 512);
+    r = c->call("object.get", obj({{"handle", props.value("matrix").toString()}, {"props", QJsonArray{"width", "height"}}}));
+    QVERIFY(result(r).value("props").toObject().value("width").toInt() >= 7);   // one column per window
+    QVERIFY(result(r).value("props").toObject().value("height").toInt() > 1);
+    r = c->call("object.create", obj({{"type", "image"}, {"props", obj({{"matrix", props.value("matrix")}})}}));
+    QVERIFY(r.contains("result"));
+  }
+
+  void pluginsSurviveSaveAndOpen() {
+    auto c = connectClient();
+    const auto [x, y] = gaussianData(*c);
+    QJsonObject r = c->call("object.create", obj({{"type", "gaussian_fit"},
+                                                  {"props", obj({{"x", x}, {"y", y}, {"force_offset", true}, {"offset", 0.5}})}}));
+    const QString fit = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "moving_average"},
+                                      {"props", obj({{"vector", y}, {"samples", 7}, {"weighted", true}})}}));
+    const QString ma = result(r).value("handle").toString();
+    const QString file = _dir.filePath("plugins.kst");
+    QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
+    QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
+    c->call("session.wait_for_data");
+    // Loading made a config widget per plugin; one left behind keeps a pointer to
+    // this session's store, and is called on with it after the store is gone.
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+      QVERIFY2(!w->inherits("Kst::DataObjectConfigWidget"), w->metaObject()->className());
+    }
+    r = c->call("object.get", obj({{"handle", fit}, {"props", QJsonArray{"type", "force_offset", "offset", "error"}}}));
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("gaussian_fit"));
+    QCOMPARE(result(r).value("props").toObject().value("force_offset").toBool(), true);
+    const QString offset = result(r).value("props").toObject().value("offset").toString();
+    r = c->call("object.get", obj({{"handle", offset}, {"props", QJsonArray{"value"}}}));
+    QCOMPARE(result(r).value("props").toObject().value("value").toDouble(), 0.5);
+    r = c->call("object.get", obj({{"handle", ma}, {"props", QJsonArray{"type", "weighted"}}}));
+    QCOMPARE(result(r).value("type").toString(), QStringLiteral("moving_average"));
+    QCOMPARE(result(r).value("props").toObject().value("weighted").toBool(), true);
+  }
+
+  void blobErrors_data() {
+    QTest::addColumn<QJsonValue>("values");
+    QTest::addColumn<int>("blobs");
+    QTest::addColumn<QString>("message");
+    QTest::newRow("wrong nbytes") << QJsonValue(blobRef(0, "f8", {3})) << 1 << "needs 24 bytes";
+    QTest::newRow("unknown dtype") << QJsonValue(blobRef(0, ">f8", {2})) << 1 << "unknown dtype";
+    QTest::newRow("wrong ndim") << QJsonValue(blobRef(0, "f8", {1, 2})) << 1 << "must be 1-D, got shape (1, 2)";
+    QTest::newRow("missing blob") << QJsonValue(blobRef(1, "f8", {2})) << 1 << "blob 0 is referred to 0 times";
+    QTest::newRow("unreferenced blob") << QJsonValue(QJsonArray{1, 2}) << 1 << "referred to 0 times";
+    QTest::newRow("no blobs at all") << QJsonValue(blobRef(0, "f8", {2})) << 0 << "the frame has 0 blob(s)";
+    QTest::newRow("empty") << QJsonValue(QJsonArray()) << 0 << "at least one element";
+    QTest::newRow("ragged json") << QJsonValue(QJsonArray{QJsonArray{1}}) << 0 << "must be 1-D";
+  }
+  void blobErrors() {
+    QFETCH(QJsonValue, values);
+    QFETCH(int, blobs);
+    QFETCH(QString, message);
+    auto c = connectClient();
+    QList<QByteArray> b;
+    for (int i = 0; i < blobs; ++i) {
+      b << doubles({1, 2});
+    }
+    const QJsonObject r = c->callWithBlobs(
+      "object.create", obj({{"type", "editable_vector"}, {"props", obj({{"values", values}})}}), b);
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    const QString m = r.value("error").toObject().value("message").toString();
+    QVERIFY2(m.contains(message), qPrintable(m));
+    QVERIFY(c->isOpen());
+    QCOMPARE(window()->document()->objectStore()->getObjects<EditableVector>().size(), 0);
+  }
+
+  void blobOnIoThreadMethod() {
+    // ping is answered on the I/O thread; a blob sent with it is never referred to.
+    auto c = connectClient();
+    const QJsonObject r = c->callWithBlobs("ping", QJsonObject(), {doubles({1})});
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    QVERIFY(c->isOpen());
+  }
+
+  void blobReferencedTwiceInBatch() {
+    auto c = connectClient();
+    QJsonArray batch;
+    for (int id : {1, 2}) {
+      batch.append(Client::makeRequest("object.create",
+        obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(0, "f8", {2})}})}}), id));
+    }
+    c->send(batch, {doubles({1, 2})});
+    const QJsonArray responses = c->waitFor(1).toArray();
+    QCOMPARE(responses.size(), 2);
+    for (const QJsonValue &r : responses) {
+      QCOMPARE(errorName(r.toObject()), QStringLiteral("invalid_params"));
+    }
+    // Two blobs, one each: fine.
+    batch[1] = Client::makeRequest("object.create",
+      obj({{"type", "editable_vector"}, {"props", obj({{"values", blobRef(1, "i4", {1})}})}}), 2);
+    c->send(batch, {doubles({1, 2}), QByteArray("\x05\0\0\0", 4)});
+    for (const QJsonValue &r : c->waitFor(1).toArray()) {
+      QVERIFY(r.toObject().contains("result"));
+    }
+  }
+
+  void dataVectorValues() {
+    auto c = connectClient();
+    QJsonObject r = c->call("object.create", obj({{"type", "data_source"}, {"props", obj({{"file", _data}})}}));
+    const QString ds = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "data_vector"},
+                                      {"props", obj({{"data_source", ds}, {"field", "Column 2"}})}}));
+    const QString v = result(r).value("handle").toString();
+    c->call("session.wait_for_data");
+    r = c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"values"}}}));
+    const QVector<double> values = blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
+    QCOMPARE(values.size(), 100);
+    QCOMPARE(values.first(), 1.0);
+    QCOMPARE(values.last(), 10000.0);
+  }
+
+  void editableMatrixAndImage() {
+    auto c = connectClient();
+    // 2 rows (y) by 3 columns (x).
+    QJsonObject r = c->call("object.create", obj({{"type", "editable_matrix"}, {"props", obj({
+      {"values", QJsonArray{QJsonArray{1, 2, 3}, QJsonArray{4, 5, 6}}}, {"x_min", -1}, {"y_step", 0.5}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString m = result(r).value("handle").toString();
+    r = c->call("object.get", obj({{"handle", m}, {"props", QJsonArray{"values", "width", "height", "x_min",
+                                                                         "y_min", "x_step", "y_step"}}}));
+    QJsonObject props = result(r).value("props").toObject();
+    QCOMPARE(props.value("width").toInt(), 3);
+    QCOMPARE(props.value("height").toInt(), 2);
+    QCOMPARE(props.value("x_min").toDouble(), -1.0);
+    QCOMPARE(props.value("y_step").toDouble(), 0.5);
+    QCOMPARE(props.value("values").toObject().value("shape").toArray(), (QJsonArray{2, 3}));
+    QCOMPARE(blobDoubles(props.value("values"), c->lastBlobs), (QVector<double>{1, 2, 3, 4, 5, 6}));
+    // kst's own view: x index 2, y index 0 is 3.
+    MatrixPtr km = kst_cast<Matrix>(window()->document()->objectStore()->retrieveObject(m));
+    QVERIFY(km);
+    QCOMPARE(km->valueRaw(2, 0), 3.0);
+    QCOMPARE(km->valueRaw(0, 1), 4.0);
+
+    r = c->call("object.create", obj({{"type", "image"}, {"props", obj({{"matrix", m}, {"palette", "spectrum"}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QString im = result(r).value("handle").toString();
+    QVERIFY(im.startsWith('I'));
+    r = c->call("object.create", obj({{"type", "plot"}}));
+    const QString p = result(r).value("handle").toString();
+    QVERIFY(c->call("object.call", obj({{"handle", p}, {"method", "add"}, {"args", obj({{"object", im}})}}))
+              .contains("result"));
+    r = c->call("object.get", obj({{"handle", im}}));
+    props = result(r).value("props").toObject();
+    QCOMPARE(props.value("palette").toString(), QStringLiteral("spectrum"));
+    QCOMPARE(props.value("z_auto").toBool(), true);
+    QCOMPARE(props.value("has_color_map").toBool(), true);
+    QCOMPARE(props.value("has_contours").toBool(), false);
+
+    // z_range turns z_auto off; both in one set keeps the order.
+    c->call("object.set", obj({{"handle", im}, {"props", obj({{"z_range", QJsonArray{0, 10}}})}}));
+    props = result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject();
+    QCOMPARE(props.value("z_auto").toBool(), false);
+    QCOMPARE(props.value("z_range").toArray(), (QJsonArray{0, 10}));
+    c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_contours", true}, {"num_contours", 4}})}}));
+    props = result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject();
+    QCOMPARE(props.value("has_contours").toBool(), true);
+    QCOMPARE(props.value("num_contours").toInt(), 4);
+    QCOMPARE(props.value("has_color_map").toBool(), true);
+    r = c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_contours", false}, {"has_color_map", false}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    // Contours only, in one request whose first prop alone would mean neither.
+    r = c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_color_map", false}, {"has_contours", true}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    props = result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject();
+    QCOMPARE(props.value("has_color_map").toBool(), false);
+    QCOMPARE(props.value("has_contours").toBool(), true);
+    c->call("object.set", obj({{"handle", im}, {"props", obj({{"has_color_map", true}})}}));
+    r = c->call("object.call", obj({{"handle", im}, {"method", "z_range_spike_insensitive"}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+
+    // Replacing the matrix (bigger) keeps the image on it, and a fixed plot range stays.
+    c->call("object.set", obj({{"handle", p}, {"props", obj({{"x_range", QJsonArray{0, 1}}})}}));
+    r = c->call("object.set", obj({{"handle", m}, {"props", obj({{"values", QJsonArray{
+      QJsonArray{1, 2, 3, 4}, QJsonArray{5, 6, 7, 8}, QJsonArray{9, 10, 11, 12}}}})}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    c->call("session.wait_for_data");
+    props = result(c->call("object.get", obj({{"handle", m}}))).value("props").toObject();
+    QCOMPARE(props.value("width").toInt(), 4);
+    QCOMPARE(props.value("height").toInt(), 3);
+    QCOMPARE(props.value("x_min").toDouble(), -1.0);   // geometry kept
+    QCOMPARE(result(c->call("object.get", obj({{"handle", im}}))).value("props").toObject().value("matrix").toString(), m);
+    QCOMPARE(result(c->call("object.get", obj({{"handle", p}}))).value("props").toObject().value("x_range").toArray(),
+             (QJsonArray{0, 1}));
+  }
+
+  // ---- Export (phase 2)
+
+  void exportToBytesAndFiles() {
+    auto c = connectClient();
+    QJsonObject r = c->call("object.create", obj({{"type", "generated_vector"}}));
+    const QString v = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "curve"}, {"props", obj({{"x", v}, {"y", v}})}}));
+    const QString curve = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "plot"}}));
+    const QString p = result(r).value("handle").toString();
+    c->call("object.call", obj({{"handle", p}, {"method", "add"}, {"args", obj({{"object", curve}})}}));
+    c->call("session.add_tab", obj({{"name", "Second"}}));
+    c->call("session.wait_for_data");
+
+    QVERIFY(result(c->call("session.info")).value("export_formats").toArray().contains("pdf"));
+
+    // Bytes, default format png, current tab.
+    r = c->call("session.export", obj({{"size", QJsonArray{200, 100}}, {"tabs", QJsonArray{0}}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    QCOMPARE(result(r).value("format").toString(), QStringLiteral("png"));
+    QJsonArray data = result(r).value("data").toArray();
+    QCOMPARE(data.size(), 1);
+    QByteArray png = c->lastBlobs.value(data[0].toObject().value("$blob").toInt());
+    QCOMPARE(data[0].toObject().value("dtype").toString(), QStringLiteral("u1"));
+    QCOMPARE(data[0].toObject().value("shape").toArray(), QJsonArray{png.size()});
+    QVERIFY(png.startsWith("\x89PNG"));
+    QImage image = QImage::fromData(png);
+    QCOMPARE(image.size(), QSize(200, 100));
+
+    // Height from the aspect ratio of one plot.
+    r = c->call("session.export", obj({{"item", p}, {"size", QJsonArray{300, 0}}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    image = QImage::fromData(c->lastBlobs.value(0));
+    QCOMPARE(image.width(), 300);
+    QVERIFY(image.height() > 0);
+
+    r = c->call("session.export", obj({{"format", "svg"}, {"tabs", QJsonArray{0}}, {"size", QJsonArray{200, 100}}}));
+    QVERIFY(c->lastBlobs.value(0).contains("<svg"));
+    r = c->call("session.export", obj({{"format", "pdf"}, {"tabs", QJsonArray{0, 1}}, {"size", QJsonArray{200, 100}}}));
+    QCOMPARE(result(r).value("data").toArray().size(), 1);
+    QVERIFY(c->lastBlobs.value(0).startsWith("%PDF"));
+    QCOMPARE(c->lastBlobs.value(0).count("/Type /Page\n") + c->lastBlobs.value(0).count("/Type /Page\r")
+               + c->lastBlobs.value(0).count("/Type /Page "), qsizetype(2));
+
+    // Files: one per tab for png, named after the tabs.
+    const QString base = _dir.filePath("out.png");
+    r = c->call("session.export", obj({{"file", base}, {"tabs", QJsonArray{0, 1}}, {"size", QJsonArray{64, 48}}}));
+    QVERIFY2(r.contains("result"), qPrintable(QJsonDocument(r).toJson()));
+    const QJsonArray files = result(r).value("files").toArray();
+    QCOMPARE(files.size(), 2);
+    QVERIFY(files[1].toString().endsWith("out_Second.png"));
+    for (const QJsonValue &f : files) {
+      QCOMPARE(QImage(f.toString()).size(), QSize(64, 48));
+    }
+    const QString pdf = _dir.filePath("all.pdf");
+    r = c->call("session.export", obj({{"file", pdf}, {"tabs", QJsonArray{0, 1}}}));
+    QCOMPARE(result(r).value("files").toArray(), QJsonArray{pdf});
+    QVERIFY(QFileInfo(pdf).size() > 0);
+
+    // Errors.
+    QCOMPARE(errorName(c->call("session.export", obj({{"format", "doc"}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"tabs", QJsonArray{7}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"size", QJsonArray{0, 0}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"item", p}, {"tabs", QJsonArray{0}}}))),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"file", "/nonexistent/dir/x.png"}}))),
+             QStringLiteral("operation_failed"));
+    QCOMPARE(errorName(c->call("session.export", obj({{"file", _dir.filePath("nosuffix")}}))),
+             QStringLiteral("invalid_params"));
+  }
+
+  // ---- Batches
+
+  void batchWithRefs() {
+    auto c = connectClient();
+    QJsonArray batch;
+    batch << Client::makeRequest("object.create", obj({{"type", "generated_vector"},
+                                                       {"props", obj({{"from", 0}, {"to", 1}, {"num_samples", 11}})}}), "x");
+    batch << Client::makeRequest("object.create", obj({{"type", "equation"},
+                                                       {"props", obj({{"x", obj({{"$ref", "x"}})}, {"equation", "x^2"}})}}), "e");
+    batch << Client::makeRequest("object.get", obj({{"handle", obj({{"$ref", "e"}})}, {"props", QJsonArray{"x"}}}), "g");
+    c->send(batch);
+    const QJsonArray responses = c->waitFor("x").toArray();
+    QCOMPARE(responses.size(), 3);
+    const QString x = result(responses[0].toObject()).value("handle").toString();
+    QCOMPARE(result(responses[2].toObject()).value("props").toObject().value("x").toString(), x);
+  }
+
+  void batchDependencyFailed() {
+    auto c = connectClient();
+    QJsonArray batch;
+    batch << Client::makeRequest("object.create", obj({{"type", "no_such_type"}}), 1);
+    batch << Client::makeRequest("object.create", obj({{"type", "curve"},
+                                                       {"props", obj({{"x", obj({{"$ref", 1}})}, {"y", obj({{"$ref", 1}})}})}}), 2);
+    batch << Client::makeRequest("object.get", obj({{"handle", obj({{"$ref", 7}})}}), 3);
+    c->send(batch);
+    const QJsonArray responses = c->waitFor(1).toArray();
+    QCOMPARE(responses.size(), 3);
+    QCOMPARE(errorName(responses[0].toObject()), QStringLiteral("no_such_type"));
+    QCOMPARE(errorName(responses[1].toObject()), QStringLiteral("dependency_failed"));
+    QCOMPARE(errorName(responses[2].toObject()), QStringLiteral("invalid_params"));
+  }
+
+  void batchBeforeHello() {
+    auto c = connectClient(false);
+    c->send(QJsonArray{Client::makeRequest("object.list", QJsonObject(), 1)});
+    QCOMPARE(errorName(c->waitFor(QJsonValue(QJsonValue::Null)).toObject()), QStringLiteral("hello_required"));
+  }
+
+  // ---- Session
+
+  void sessionCalls() {
+    auto c = connectClient();
+    QJsonObject r = c->call("session.add_tab", obj({{"name", "R&D"}}));
+    const int index = result(r).value("index").toInt();
+    QJsonObject tabs = result(c->call("session.tabs"));
+    QCOMPARE(tabs.value("current").toInt(), index);
+    QCOMPARE(tabs.value("tabs").toArray().at(index).toObject().value("name").toString(), QStringLiteral("R&D"));
+    c->call("session.rename_tab", obj({{"index", index}, {"name", "Q&A"}}));
+    tabs = result(c->call("session.tabs"));
+    QCOMPARE(tabs.value("tabs").toArray().at(index).toObject().value("name").toString(), QStringLiteral("Q&A"));
+    QCOMPARE(errorName(c->call("session.remove_tab", obj({{"index", 99}}))), QStringLiteral("invalid_params"));
+    c->call("session.remove_tab", obj({{"index", index}}));
+    QCOMPARE(result(c->call("session.tabs")).value("tabs").toArray().size(), index);
+
+    r = c->call("session.set", obj({{"props", obj({{"name", "ipc test"}, {"paused", true}})}}));
+    QVERIFY(r.contains("result"));
+    QJsonObject props = result(c->call("session.get")).value("props").toObject();
+    QCOMPARE(props.value("name").toString(), QStringLiteral("ipc test"));
+    QCOMPARE(props.value("paused").toBool(), true);
+    c->call("session.set", obj({{"props", obj({{"paused", false}})}}));
+    QCOMPARE(errorName(c->call("session.set", obj({{"props", obj({{"bogus", 1}})}}))), QStringLiteral("invalid_params"));
+
+    // Save without a file name fails; with one it works, and open reads it back.
+    QCOMPARE(errorName(c->call("session.save")), QStringLiteral("invalid_params"));
+    c->call("object.create", obj({{"type", "scalar"}, {"props", obj({{"value", 42}, {"name", "answer"}})}}));
+    const QString file = _dir.filePath("session.kst");
+    r = c->call("session.save", obj({{"file", file}}));
+    QCOMPARE(result(r).value("file").toString(), file);
+    QVERIFY(!window()->document()->isChanged());
+    c->call("session.clear");
+    QCOMPARE(result(c->call("object.list", obj({{"name", "answer"}}))).value("objects").toArray().size(), 0);
+    QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
+    QCOMPARE(result(c->call("object.list", obj({{"name", "answer"}}))).value("objects").toArray().size(), 1);
+    QCOMPARE(result(c->call("session.info")).value("file").toString(), file);
+    QCOMPARE(errorName(c->call("session.open", obj({{"file", _dir.filePath("missing.kst")}}))),
+             QStringLiteral("operation_failed"));
+  }
+
+  void describe() {
+    auto c = connectClient();
+    const QJsonObject d = result(c->call("describe"));
+    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.3"));
+    const QJsonObject types = d.value("types").toObject();
+    for (const char *t : {"object", "data_source", "vector", "data_vector", "generated_vector", "scalar",
+                          "data_scalar", "vector_scalar", "string", "data_string", "matrix", "data_matrix",
+                          "data_object", "equation", "histogram", "spectrum", "relation", "curve",
+                          "view_item", "plot", "session"}) {
+      QVERIFY2(types.contains(t), t);
+    }
+    const QJsonObject dv = types.value("data_vector").toObject();
+    QCOMPARE(dv.value("inherits").toString(), QStringLiteral("vector"));
+    QCOMPARE(dv.value("abstract").toBool(), false);
+    QVERIFY(dv.value("properties").toObject().contains("handle"));   // inherited ones are listed
+    QCOMPARE(dv.value("properties").toObject().value("field").toObject().value("required").toBool(), true);
+    const QJsonArray order = dv.value("property_order").toArray();
+    QCOMPARE(order.size(), dv.value("properties").toObject().size());
+    QCOMPARE(order.first().toString(), QStringLiteral("handle"));
+    QVERIFY(types.value("data_source").toObject().value("properties").toObject()
+              .value("file").toObject().value("create_only").toBool());
+    QCOMPARE(d.value("methods").toObject().value("object.get").toObject().value("writes").toBool(), false);
+    QCOMPARE(d.value("errors").toObject().value("in_use").toInt(), 7);
+    QCOMPARE(result(c->call("describe", obj({{"types", QJsonArray{"curve"}}}))).value("types").toObject().keys(),
+             QStringList{"curve"});
+  }
+
+  // ---- Execution model
+
+  void severalClients() {
+    auto a = connectClient();
+    auto b = connectClient();
+    const QJsonValue ida = a->request("object.create", obj({{"type", "scalar"}, {"props", obj({{"name", "from a"}})}}));
+    const QJsonValue idb = b->request("object.create", obj({{"type", "scalar"}, {"props", obj({{"name", "from b"}})}}));
+    QVERIFY(a->waitFor(ida).toObject().contains("result"));
+    QVERIFY(b->waitFor(idb).toObject().contains("result"));
+    QCOMPARE(result(b->call("object.list", obj({{"name", "from a"}}))).value("objects").toArray().size(), 1);
+  }
+
+  void modalDialogGate() {
+    auto c = connectClient();
+    auto *dialog = new ApplicationSettingsDialog(window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+    QTRY_VERIFY(QApplication::activeModalWidget() == dialog);
+
+    // Reads run.
+    QVERIFY(c->call("object.list").contains("result"));
+    // Writes asked to fail do.
+    QJsonObject r = c->call("object.create", obj({{"type", "scalar"}, {"$if_blocked", "fail"}}));
+    QCOMPARE(errorName(r), QStringLiteral("blocked"));
+    QCOMPARE(r.value("error").toObject().value("data").toObject().value("reason").toString(),
+             QStringLiteral("modal_dialog"));
+    // Other writes wait, and ping says why.
+    const QJsonValue waiting = c->request("object.create", obj({{"type", "scalar"}, {"props", obj({{"name", "waited"}})}}));
+    QVERIFY(!c->arrivesWithin(waiting, 400));
+    QJsonObject ping = result(c->call("ping"));
+    QCOMPARE(ping.value("gui").toObject().value("blocked").toObject().value("reason").toString(),
+             QStringLiteral("modal_dialog"));
+    QCOMPARE(ping.value("queue").toObject().value("pending").toInt(), 1);
+    // A queued write can be cancelled.
+    const QJsonValue doomed = c->request("object.create", obj({{"type", "scalar"}}));
+    r = c->call("cancel", obj({{"ids", QJsonArray{doomed, 12345}}}));
+    QCOMPARE(result(r).value("cancelled").toArray(), QJsonArray{doomed});
+    QCOMPARE(result(r).value("not_found").toArray(), QJsonArray{12345});
+    QCOMPARE(errorName(c->waitFor(doomed).toObject()), QStringLiteral("cancelled"));
+
+    dialog->close();
+    QVERIFY(c->waitFor(waiting).toObject().contains("result"));
+    QCOMPARE(result(c->call("object.list", obj({{"name", "waited"}}))).value("objects").toArray().size(), 1);
+  }
+
+  void nestedEventLoopGate() {
+    auto c = connectClient();
+    QJsonValue listId;
+    QJsonObject ping;
+    bool listRanInside = false;
+    {
+      NestedEventLoop nested;
+      listId = c->request("object.list");
+      // ping is answered by the I/O thread; object.list must wait for the loop to end.
+      const QJsonValue pingId = c->request("ping");
+      ping = c->waitFor(pingId).toObject();
+      listRanInside = c->arrivesWithin(listId, 300);
+    }
+    QVERIFY(ping.contains("result"));
+    QVERIFY(!listRanInside);
+    QVERIFY(c->waitFor(listId).toObject().contains("result"));
+  }
+
+  void disconnectWithQueuedRequests() {
+    // A client that goes away with requests still queued does not upset the others: its queue is
+    // dropped, and theirs runs. Each step waits for what the server reports (ping is answered by
+    // the I/O thread, so it gets through while writes are held), never for a fixed time.
+    auto *dialog = new ApplicationSettingsDialog(window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+    QTRY_VERIFY(QApplication::activeModalWidget() == dialog);
+
+    auto ping = [](Client &c) { return result(c.call("ping")); };
+    auto blockedReason = [&](Client &c) {
+      return ping(c).value("gui").toObject().value("blocked").toObject().value("reason").toString();
+    };
+    auto queue = [&](Client &c, const char *key) { return ping(c).value("queue").toObject().value(key).toInt(); };
+
+    auto stays = connectClient();
+    QJsonValue kept;
+    {
+      auto gone = connectClient();
+      gone->request("object.create", obj({{"type", "scalar"}, {"props", obj({{"name", "orphan"}})}}));
+      // "blocked" is what the GUI thread found when it last looked at the queue, after the create
+      // arrived: wait for that. The create is then held, not run: still pending.
+      QTRY_COMPARE_WITH_TIMEOUT(blockedReason(*gone), QStringLiteral("modal_dialog"), Timeout);
+      QCOMPARE(queue(*gone, "pending"), 1);
+
+      kept = stays->request("object.create", obj({{"type", "scalar"}, {"props", obj({{"name", "kept"}})}}));
+      QCOMPARE(queue(*stays, "position"), 1);   // behind the orphan
+    }
+    // Once the server has dropped the closed connection's queue, nothing is ahead of "kept".
+    QTRY_COMPARE_WITH_TIMEOUT(queue(*stays, "position"), 0, Timeout);
+
+    dialog->close();
+    QVERIFY(stays->waitFor(kept).toObject().contains("result"));
+    QCOMPARE(result(stays->call("object.list", obj({{"name", "kept"}}))).value("objects").toArray().size(), 1);
+    QCOMPARE(result(stays->call("object.list", obj({{"name", "orphan"}}))).value("objects").toArray().size(), 0);
+  }
+
+  // ---- The kst binary
+
+  void headlessOwnedProcess() {
+    const QString kst = QDir(QCoreApplication::applicationDirPath()).filePath("kst");
+    if (!QFileInfo(kst).isExecutable()) {
+      QSKIP("the kst binary was not built");
+    }
+    const QString path = _dir.filePath("owned.sock");
+    QProcess process;
+    process.setProcessChannelMode(QProcess::ForwardedChannels);
+    process.start(kst, {"--headless", "--ipc-socket", path, "--ipc-owned"});
+    QVERIFY(process.waitForStarted());
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), Timeout);
+    {
+      Client c(path);
+      QVERIFY(c.connected());
+      const QJsonObject hello = result(c.hello());
+      QCOMPARE(hello.value("session").toObject().value("headless").toBool(), true);
+      QCOMPARE(hello.value("instance").toObject().value("pid").toInteger(), process.processId());
+      QVERIFY(result(c.call("object.create", obj({{"type", "generated_vector"}}))).contains("handle"));
+    }
+    // The owner went away: kst exits, removing its socket.
+    QVERIFY(finishes(process));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(process.exitCode(), 0);
+    QVERIFY(!QFileInfo::exists(path));
+  }
+
+  void quitSendsClosing() {
+    const QString kst = QDir(QCoreApplication::applicationDirPath()).filePath("kst");
+    if (!QFileInfo(kst).isExecutable()) {
+      QSKIP("the kst binary was not built");
+    }
+    const QString path = _dir.filePath("quit.sock");
+    QProcess process;
+    process.setProcessChannelMode(QProcess::ForwardedChannels);
+    process.start(kst, {"--headless", "--ipc-socket", path});
+    QVERIFY(process.waitForStarted());
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), Timeout);
+    Client a(path);
+    Client b(path);
+    a.hello();
+    b.hello();
+    a.call("object.create", obj({{"type", "generated_vector"}}));   // unsaved changes: no question asked
+    QVERIFY(a.call("session.quit").contains("result"));
+    QVERIFY(b.waitForDisconnect());
+    bool closing = false;
+    for (const QJsonObject &e : b.events()) {
+      closing = closing || (e.value("method").toString() == QLatin1String("session.closing")
+                            && e.value("params").toObject().value("reason").toString() == QLatin1String("quit"));
+    }
+    QVERIFY(closing);
+    QVERIFY(finishes(process));
+    QCOMPARE(process.exitCode(), 0);
+  }
+};
+
+int main(int argc, char **argv) {
+  QTemporaryDir settings;
+  // Kst's settings and the plugins' go to a temporary directory, never the user's own; so do the
+  // runtime directory and any child kst's settings.
+  qputenv("XDG_CONFIG_HOME", settings.path().toLocal8Bit());
+  qputenv("XDG_RUNTIME_DIR", settings.path().toLocal8Bit());
+  QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settings.path());
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+  // No real printer.
+  qputenv("CUPS_SERVER", QFile::encodeName(settings.filePath("no-cups-here.sock")));
+  qputenv("PRINTER", "");
+  qputenv("LPDEST", "");
+  Kst::Application application(argc, argv);
+  Q_INIT_RESOURCE(icons);
+  application.initMainWindow();
+  // The server runs requests whatever the interactive flag says; keep it as offscreen sets it.
+  TestIpcServer test;
+  return QTest::qExec(&test, argc, argv);
+}
+
+#include "testipcserver.moc"

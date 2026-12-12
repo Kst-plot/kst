@@ -72,6 +72,9 @@ class ApplicationSettings : public QObject
     QSizeF layoutSpacing() const;
     void setLayoutSpacing(QSizeF spacing);
 
+    double layoutSnapTolerance() const;
+    void setLayoutSnapTolerance(double tolerance);
+
     bool antialiasPlots() const;
     void setAntialiasPlots(bool antialias);
 
@@ -100,6 +103,7 @@ class ApplicationSettings : public QObject
     QGradientStops _gradientStops;
     QSizeF _layoutMargins;
     QSizeF _layoutSpacing;
+    double _layoutSnapTolerance;
     bool _antialiasPlots;
 
     friend class ApplicationSettingsDialog;

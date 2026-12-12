@@ -24,7 +24,6 @@ class QXmlStreamWriter;
 
 namespace Kst {
 
-class ScriptInterface;
 
 class KSTCORE_EXPORT String : public Primitive
 {
@@ -40,7 +39,6 @@ class KSTCORE_EXPORT String : public Primitive
     virtual QString sizeString() const;
     virtual QString propertyString() const;
 
-    virtual ScriptInterface* createScriptInterface();
 
   protected:
     String(ObjectStore *store);

@@ -12,6 +12,7 @@
  <!ENTITY plugins-chapter SYSTEM "plugins-chapter.docbook">
  <!ENTITY license-chapter SYSTEM "license-chapter.docbook">
  <!ENTITY saving-chapter SYSTEM "saving-chapter.docbook">
+ <!ENTITY scripting-chapter SYSTEM "scripting-chapter.docbook">
  <!ENTITY additionalformats-chapter SYSTEM "additionalformats-chapter.docbook">
  <!ENTITY creatingplugins-chapter SYSTEM "creatingplugins-chapter-new.docbook">
  <!ENTITY debuglog-chapter SYSTEM "debuglog-chapter.docbook">
@@ -98,6 +99,8 @@ the order. -->
 &data-chapter;
 
 &saving-chapter;
+
+&scripting-chapter;
 
 &plugins-chapter;
 

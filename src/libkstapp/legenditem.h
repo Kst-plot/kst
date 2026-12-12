@@ -78,7 +78,6 @@ class LegendItem : public ViewItem {
 
     void applyDefaults();
 
-    virtual ScriptInterface *createScriptInterface();
 
   public Q_SLOTS:
     virtual void edit();

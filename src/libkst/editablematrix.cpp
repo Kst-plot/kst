@@ -16,12 +16,13 @@
 // qCompress the bytearray
 
 #include "editablematrix.h"
-#include "matrixscriptinterface.h"
 
 #include "debug.h"
 #include <qbytearray.h>
 
 #include <QDataStream>
+
+#include <cstring>
 #include <QXmlStreamWriter>
 
 
@@ -54,12 +55,12 @@ void EditableMatrix::save(QXmlStreamWriter &xml) {
 
   xml.writeStartElement(staticTypeTag);
   saveNameInfo(xml, VECTORNUM|MATRIXNUM|SCALARNUM);
-  xml.writeAttribute("xmin", QString::number(minX()));
-  xml.writeAttribute("ymin", QString::number(minY()));
+  xml.writeAttribute("xmin", QString::number(minX(), 'g', 17));
+  xml.writeAttribute("ymin", QString::number(minY(), 'g', 17));
   xml.writeAttribute("nx", QString::number(xNumSteps()));
   xml.writeAttribute("ny", QString::number(yNumSteps()));
-  xml.writeAttribute("xstep", QString::number(xStepSize()));
-  xml.writeAttribute("ystep", QString::number(yStepSize()));
+  xml.writeAttribute("xstep", QString::number(xStepSize(), 'g', 17));
+  xml.writeAttribute("ystep", QString::number(yStepSize(), 'g', 17));
   xml.writeTextElement("data", qCompress(qba).toBase64());
   xml.writeEndElement();
 
@@ -70,6 +71,19 @@ QString EditableMatrix::descriptionTip() const {
     return tr("%1:\n"
       "  %2 x %3").arg(Name()).arg(xNumSteps()).arg(yNumSteps());
 }
+
+void EditableMatrix::setValues(const double *z, int nx, int ny) {
+  if (nx < 1 || ny < 1) {
+    return;
+  }
+  change(nx, ny, minX(), minY(), xStepSize(), yStepSize());
+  if (_zSize < nx * ny) {
+    return;   // out of memory; already logged
+  }
+  memcpy(_z, z, size_t(nx) * size_t(ny) * sizeof(double));
+  internalUpdate();
+}
+
 
 QString EditableMatrix::_automaticDescriptiveName() const {
   return tr("Editable Matrix");
@@ -86,11 +100,6 @@ void EditableMatrix::loadFromTmpFile(QFile &fp, int nx, int ny ) {
   fp.read((char *)_z, size);
 
   internalUpdate(); // not sure if we need this here.
-}
-
-
-ScriptInterface* EditableMatrix::createScriptInterface() {
-  return new EditableMatrixSI(this);
 }
 
 

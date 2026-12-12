@@ -89,7 +89,6 @@ class KSTCORE_EXPORT DataString : public String, public DataPrimitive
 
     bool isValid() const;
 
-    virtual ScriptInterface* createScriptInterface();
 
     int fileLength() const;
 

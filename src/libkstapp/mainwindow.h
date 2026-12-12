@@ -13,13 +13,11 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <functional>
 #include <QMainWindow>
 #include <QPointer>
 #include <QLabel>
 
-#if defined(__QNX__)
-#include <QDateTime>
-#endif // defined(__QNX__)
 
 class QMenu;
 class QAction;
@@ -49,7 +47,6 @@ class AboutDialog;
 class ShortcutDialog;
 class TabWidget;
 class View;
-class ScriptServer;
 class ViewVectorDialog;
 
 
@@ -75,9 +72,20 @@ class MainWindow : public QMainWindow
     void updateRecentKstFiles(const QString& newfilename = QString());
 
     void setKstWindowTitle();
-    QString scriptServerName();
-    bool scriptServerNameSet();
-    void setScriptServerName(QString server_name);
+    // The session name shown in the title bar and reported to IPC clients:
+    // set explicitly (--session-name, a loaded .kst, IPC), else the base
+    // name of the session file, else "kst".
+    QString sessionName() const;
+    bool sessionNameSet() const { return _sessionNameSet; }
+    void setSessionName(const QString &name);
+
+    // For scripts (the IPC server): open, save and clear the session
+    // without asking anything.  On failure they return false and say why.
+    bool openSession(const QString &file, QString *error);
+    bool saveSession(const QString &file, QString *error);
+    void clearSession();
+    // Pause or resume data source updates, as the Pause action does.
+    void setPaused(bool paused);
 
 public Q_SLOTS:
     void copyTab();
@@ -206,24 +214,25 @@ public Q_SLOTS:
 
     void readSettings();
     void writeSettings();
-    bool promptSaveDone();
+    // True if the caller may go on (nothing to save, saved, or discarded).
+    // False if it must stop: cancelled, or the document is being saved
+    // under a name still to be chosen, in which case retry() is called once
+    // it is saved.
+    bool promptSaveDone(const std::function<void()> &retry);
+    // Asks for a file name (without a nested event loop) and saves; then
+    // calls afterSaved, if given.
+    void saveAsThen(const std::function<void()> &afterSaved);
 
     QAction* createRecentFileAction(const QString& filename, int idx, const QString& text, const char* openslot);
     void updateRecentFiles(const QString& key, QMenu *menu, QList<QAction*>& actions, QMenu* submenu, const QString& newfilename, const char* openslot);
 
     void dragEnterEvent(QDragEnterEvent *event);
     void dropEvent(QDropEvent *event);
-#if defined(__QNX__)
-    void keyPressEvent(QKeyEvent *event);
-    bool eventFilter(QObject *obj, QEvent *event);
-    void qnxToggleToolbarVisibility();
-#endif // defined(__QNX__)
 
   private:
     Document *_doc;
     TabWidget *_tabWidget;
     QUndoGroup *_undoGroup;
-    ScriptServer* _scriptServer;
     QSettings& _settings;
 
     DataManager *_dataManager;
@@ -368,10 +377,6 @@ public Q_SLOTS:
     QList<QAction*> _bottomRecentDataActions;
     QString _statusBarMessage;
     int _statusBarTimeout;
-#if defined(__QNX__)
-    bool _qnxToolbarsVisible;
-    QDateTime _qnxLastToolbarEvent;
-#endif // defined(__QNX__)
 
     // autoExportGraphics fields
     QString _ae_filename;
@@ -383,8 +388,9 @@ public Q_SLOTS:
     int _ae_autosave_period;
     QTimer *_ae_Timer;
     QString _sessionFileName;
+    QString _sessionName;
+    bool _sessionNameSet;
 
-    friend class ScriptServer;
 };
 
 }

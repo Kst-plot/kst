@@ -46,7 +46,10 @@ class KSTCORE_EXPORT EditableVector : public Vector {
 
     void loadFromTmpFile(QFile &fp);
 
-    ScriptInterface* createScriptInterface();
+    /** Replaces the values (and the length) with n values.  n must be at
+      * least 1.  The caller holds the write lock. */
+    void setValues(const double *values, int n);
+
 
   protected:
     long double _sum;

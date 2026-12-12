@@ -17,6 +17,8 @@
 #include "datacollection.h"
 #include "objectstore.h"
 
+#include <memory>
+
 namespace Kst {
 
 BasicPluginFactory::BasicPluginFactory()
@@ -32,7 +34,9 @@ BasicPluginFactory::~BasicPluginFactory() {
 DataObjectPtr BasicPluginFactory::generateObject(ObjectStore *store, QXmlStreamReader& xml) {
   Q_ASSERT(store);
 
-  DataObjectConfigWidget* configWidget;
+  // Only to create the plugin.  Its selectors are set to this store and listen
+  // for object list changes: one left behind outlives the store.
+  std::unique_ptr<DataObjectConfigWidget> configWidget;
   QString pluginName;
   QString descriptiveName;
   BasicPluginPtr dataObject;
@@ -48,7 +52,7 @@ DataObjectPtr BasicPluginFactory::generateObject(ObjectStore *store, QXmlStreamR
         }
         Object::processShortNameIndexAttributes(attrs);
 
-        configWidget = DataObject::pluginWidget(pluginName);
+        configWidget.reset(DataObject::pluginWidget(pluginName));
         if (configWidget) {
           if (!configWidget->configurePropertiesFromXml(store, attrs) ) {
             Debug::self()->log(QObject::tr("Error: unable to create data object from plugin"), Debug::Warning);
@@ -63,7 +67,7 @@ DataObjectPtr BasicPluginFactory::generateObject(ObjectStore *store, QXmlStreamR
           return 0;
         }
 
-        dataObject = kst_cast<BasicPlugin>(DataObject::createPlugin(pluginName, store, configWidget, false));
+        dataObject = kst_cast<BasicPlugin>(DataObject::createPlugin(pluginName, store, configWidget.get(), false));
         QString expectedEnd;
         while (!(xml.isEndElement() && (xml.name().toString() == BasicPlugin::staticTypeTag))) {
           if (xml.isStartElement() && xml.name().toString() == "inputvector") {
@@ -104,6 +108,13 @@ DataObjectPtr BasicPluginFactory::generateObject(ObjectStore *store, QXmlStreamR
             attrs = xml.attributes();
             QString type = attrs.value("type").toString();
             QString tagName = attrs.value("tag").toString();
+            const QString renamed = dataObject->renamedOutputScalar(type);
+            if (renamed != type) {
+              if (tagName == type) {
+                tagName = renamed;
+              }
+              type = renamed;
+            }
             dataObject->setOutputScalar(type, tagName);
           } else if (xml.isStartElement() && xml.name().toString() == "outputstring") {
             expectedEnd = xml.name().toString();

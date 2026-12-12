@@ -35,6 +35,7 @@ class DebugDialog : public QDialog, Ui::DebugDialog
 
   Q_SIGNALS:
     void notifyOfError();
+    void errorLogged(const QString &msg);
     void notifyAllClear();
 
   public Q_SLOTS:

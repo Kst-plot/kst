@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "tabwidget.h"
+#include "interactive.h"
 #include "mainwindow.h"
 #include "view.h"
 #include "viewitem.h"
@@ -107,6 +108,19 @@ void TabWidget::addView(View* view) {
 
   connect(view, SIGNAL(viewModeChanged(View::ViewMode)), this, SIGNAL(currentViewModeChanged()));
 
+  QSize targetSize;
+  if (View *existing = currentView()) {
+    targetSize = existing->size();
+  } else if (isVisible()) {
+    targetSize = size();
+  } else if (parent && parent->size().isValid()) {
+    targetSize = parent->size();
+  }
+  if (targetSize.isValid() && !targetSize.isEmpty() && view->size() != targetSize) {
+    view->resize(targetSize);
+    view->processResize(targetSize);
+  }
+
   QString label = view->objectName().isEmpty() ?
                   tr("View &%1").arg(++_cnt) :
                   view->objectName();
@@ -162,12 +176,16 @@ void TabWidget::closeCurrentView() {
 
 void TabWidget::renameCurrentView() {
   QTabBar *tb = tabBar();
-  int idx = tb->currentIndex();
-  bool ok = false;
-  QString rc = QInputDialog::getText(this, tr("Rename Tab"), tr("Enter a new tab name:"), QLineEdit::Normal, tb->tabText(idx), &ok);
-  if (ok) {
-    tb->setTabText(idx, rc);
-  }
+  // Rename the view that was current when asked, even if another tab is
+  // chosen (or this one closed) while the dialog is up.
+  QPointer<View> view = currentView();
+  askText(this, tr("Rename Tab"), tr("Enter a new tab name:"), tb->tabText(tb->currentIndex()),
+          [this, view](const QString &name) {
+            const int idx = view ? indexOf(view) : -1;
+            if (idx >= 0) {
+              tabBar()->setTabText(idx, name);
+            }
+          });
 }
 
 void TabWidget::setCurrentViewName(QString name) {
@@ -196,7 +214,7 @@ void TabWidget::contextMenu(const QPoint& pos) {
   QMenu layoutMenu;
   layoutMenu.setTitle(tr("Cleanup Layout"));
   layoutMenu.addAction(tr("Automatic"), currentView(), SLOT(createLayout()));
-  layoutMenu.addAction(tr("Custom"), currentView(), SLOT(createCustomLayout()));
+  layoutMenu.addAction(tr("Columns"), currentView(), SLOT(createCustomLayout()));
   m.addMenu(&layoutMenu);
 
   m.exec(tb->mapToGlobal(pos));

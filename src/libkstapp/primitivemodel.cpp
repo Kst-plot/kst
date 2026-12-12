@@ -85,6 +85,7 @@ PrimitiveModel::PrimitiveModel(ObjectStore *store)
 
 
 PrimitiveModel::~PrimitiveModel() {
+  delete _rootItem;
 }
 
 

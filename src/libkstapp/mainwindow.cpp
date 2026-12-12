@@ -50,6 +50,7 @@
 #include "themedialog.h"
 #include "differentiatecurvesdialog.h"
 #include "filtermultipledialog.h"
+#include "handbook.h"
 #include "choosecolordialog.h"
 #include "changedatasampledialog.h"
 #include "changefiledialog.h"
@@ -64,7 +65,6 @@
 #include "settings.h"
 
 #include "dialoglauncher.h"
-#include "scriptserver.h"
 
 #include "geticon.h"
 
@@ -86,6 +86,9 @@
 #include <QDesktopServices>
 #include <QSignalMapper>
 #include <QClipboard>
+#include <QtMath>
+
+#include "interactive.h"
 
 namespace Kst {
 
@@ -109,19 +112,16 @@ MainWindow::MainWindow() :
     _highlightPoint(false),
     _openingFile(false),
     _statusBarTimeout(0),
-#if defined(__QNX__)
-    qnxToolbarsVisible(true),
-#endif
     _ae_width(1280),
     _ae_height(1024),
     _ae_display(2),
     _ae_export_all(false),
     _ae_autosave_period(0),
     _ae_Timer(0),
-    _sessionFileName(QString())
+    _sessionFileName(QString()),
+    _sessionNameSet(false)
 {
   _doc = new Document(this);
-  _scriptServer = new ScriptServer(_doc->objectStore());
   _videoMapper = new QSignalMapper(this);
 
   _tabWidget = new TabWidget(this);
@@ -137,6 +137,8 @@ MainWindow::MainWindow() :
   createToolBars();
   createStatusBar();
 
+  readSettings();
+
   _tabWidget->createView();
 
   setCentralWidget(_tabWidget);
@@ -146,7 +148,6 @@ MainWindow::MainWindow() :
   connect(PlotItemManager::self(), SIGNAL(tiedZoomRemoved()), this, SLOT(tiedZoomRemoved()));
   connect(PlotItemManager::self(), SIGNAL(allPlotsTiedZoom()), this, SLOT(allPlotsTiedZoom()));
 
-  readSettings();
   connect(UpdateManager::self(), SIGNAL(objectsUpdated(qint64)), this, SLOT(updateViewItems(qint64)));
 
   QTimer::singleShot(0, this, SLOT(performHeavyStartupActions()));
@@ -154,11 +155,6 @@ MainWindow::MainWindow() :
   updateRecentKstFiles();
   setAcceptDrops(true);
 
-#if defined(__QNX__)
-  // We want to be able to intercept bezel gestures, which show up in Qt as menu button keyPressEvents.
-  qApp->installEventFilter(this);
-  qnxToggleToolbarVisibility();
-#endif
 
 }
 
@@ -170,8 +166,6 @@ MainWindow::~MainWindow() {
   _doc = 0;
   delete _viewVectorDialog;
   _viewVectorDialog = 0;
-  delete _scriptServer;
-  _scriptServer = 0;
 }
 
 
@@ -246,13 +240,24 @@ void MainWindow::allPlotsTiedZoom() {
 }
 
 
-bool MainWindow::promptSaveDone() {
+bool MainWindow::promptSaveDone(const std::function<void()> &retry) {
   if (! _doc->isChanged()) {
     return true; // No need to ask if there is no unsaved change -> we're done
   }
+  else if (!isInteractive()) {
+    return true; // Nobody to ask: discard.
+  }
   else { // Changes registered: ask the user
+    // Still a blocking question (devel-docs/demodal_plan.md, table A):
+    // closeEvent() needs the answer before it returns.
+    NestedEventLoop nested;
     int rc = QMessageBox::warning(this, tr("Kst: Save Prompt"), tr("Your document has been modified.\nSave changes?"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (rc == QMessageBox::Save) {
+      if (!_doc->isOpen()) {
+        // No file name yet: ask for one, and do what was asked once saved.
+        saveAsThen(retry);
+        return false;
+      }
       save();
     } else if (rc == QMessageBox::Cancel) {
       return false;
@@ -263,7 +268,7 @@ bool MainWindow::promptSaveDone() {
 
 
 void MainWindow::closeEvent(QCloseEvent *e) {
-  if (!promptSaveDone()) {
+  if (!promptSaveDone([this]() { close(); })) {
     e->ignore();
     return;
     }
@@ -298,19 +303,26 @@ void MainWindow::save() {
 
 
 void MainWindow::saveAs() {
-  QString fn = QFileDialog::getSaveFileName(this, tr("Kst: Save File"), _doc->fileName(), tr("Kst Sessions (*.kst)"));
-  if (fn.isEmpty()) {
-    return;
-  }
-  QString restorePath = QDir::currentPath();
-  QString kstfiledir = fn.left(fn.lastIndexOf('/')) + '/';
-  QDir::setCurrent(kstfiledir);
-  //QString currentP = QDir::currentPath();
-  _doc->save(fn);
-  QDir::setCurrent(restorePath);
-  _sessionFileName = fn;
-  setKstWindowTitle();
-  updateRecentKstFiles(fn);
+  saveAsThen(nullptr);
+}
+
+
+void MainWindow::saveAsThen(const std::function<void()> &afterSaved) {
+  saveFileDialog(this, tr("Kst: Save File"), _doc->fileName(), tr("Kst Sessions (*.kst)"),
+                 [this, afterSaved](const QString &fn) {
+    QString restorePath = QDir::currentPath();
+    QString kstfiledir = fn.left(fn.lastIndexOf('/')) + '/';
+    QDir::setCurrent(kstfiledir);
+    //QString currentP = QDir::currentPath();
+    const bool saved = _doc->save(fn);
+    QDir::setCurrent(restorePath);
+    _sessionFileName = fn;
+    setKstWindowTitle();
+    updateRecentKstFiles(fn);
+    if (saved && afterSaved) {
+      afterSaved();
+    }
+  });
 }
 
 void MainWindow::newDoc(bool force) {
@@ -318,7 +330,7 @@ void MainWindow::newDoc(bool force) {
   if (force) {
     clearApproved = true;
   } else {
-    clearApproved = promptSaveDone();
+    clearApproved = promptSaveDone([this]() { newDoc(); });
   }
 
   if (clearApproved) {
@@ -347,7 +359,6 @@ void MainWindow::newDoc(bool force) {
     delete _doc;
     resetNameIndexes();
     _doc = new Document(this);
-    _scriptServer->setStore(_doc->objectStore());
     if (_debugDialog) {
       _debugDialog->setObjectStore(_doc->objectStore());
     }
@@ -360,7 +371,7 @@ void MainWindow::newDoc(bool force) {
 }
 
 void MainWindow::open() {
-  if (!promptSaveDone()) {
+  if (!promptSaveDone([this]() { open(); })) {
     return;
   }
   const QString key = "lastOpenedKstFile";
@@ -368,12 +379,10 @@ void MainWindow::open() {
   if (fn.isEmpty()) {
       fn = _doc->fileName();
   }
-  fn = QFileDialog::getOpenFileName(this, tr("Kst: Open File"), fn, tr("Kst Sessions (*.kst)"));
-  if (fn.isEmpty()) {
-    return;
-  }
-  _settings.setValue(key, fn);
-  openFile(fn);
+  openFileDialog(this, tr("Kst: Open File"), fn, tr("Kst Sessions (*.kst)"), [this, key](const QString &fn) {
+    _settings.setValue(key, fn);
+    openFile(fn);
+  });
 }
 
 
@@ -399,35 +408,30 @@ void MainWindow::updateRecentKstFiles(const QString& filename)
 void MainWindow::setKstWindowTitle()
 {
   QString title = "Kst";
-  QString server_name = _scriptServer->serverName;
-  QString user_name = "--"+kstApp->userName();
-
-  if (server_name.endsWith(user_name)) {
-    server_name.remove(server_name.lastIndexOf(user_name),10000);
-  }
-
   if (!_sessionFileName.isEmpty()) {
     title += " - " + _sessionFileName;
   }
-  if (scriptServerNameSet()) {
-    title += " -- " + server_name;
+  if (_sessionNameSet) {
+    title += " -- " + _sessionName;
   }
   setWindowTitle(title);
 }
 
-QString MainWindow::scriptServerName()
+QString MainWindow::sessionName() const
 {
-  return _scriptServer->serverName;
+  if (_sessionNameSet) {
+    return _sessionName;
+  }
+  if (!_sessionFileName.isEmpty()) {
+    return QFileInfo(_sessionFileName).completeBaseName();
+  }
+  return QStringLiteral("kst");
 }
 
-bool MainWindow::scriptServerNameSet()
+void MainWindow::setSessionName(const QString &name)
 {
-  return _scriptServer->serverNameSet;
-}
-
-void MainWindow::setScriptServerName(QString server_name)
-{
-  _scriptServer->setScriptServerName(server_name);
+  _sessionName = name;
+  _sessionNameSet = !name.isEmpty();
   setKstWindowTitle();
 }
 
@@ -437,8 +441,12 @@ void MainWindow::copyTab()
   QClipboard *clipboard = QApplication::clipboard();
   QMimeData *mimedata = new QMimeData();
 
+  qreal dpr = qMax(qreal(1.0), view->devicePixelRatioF());
+  QPixmap pixmap(qMax(1, qCeil(view->width() * dpr)),
+                 qMax(1, qCeil(view->height() * dpr)));
+  pixmap.setDevicePixelRatio(dpr);
+
   QPainter painter;
-  QPixmap pixmap(view->size());
 
   painter.begin(&pixmap);
 
@@ -569,7 +577,6 @@ void MainWindow::autoExportImage() {
 bool MainWindow::initFromCommandLine() {
   delete _doc;
   _doc = new Document(this);
-  _scriptServer->setStore(_doc->objectStore());
 
   CommandLineParser P(_doc, this);
 
@@ -597,6 +604,9 @@ bool MainWindow::initFromCommandLine() {
     _sessionFileName = P.kstFileName();
     setKstWindowTitle();
   }
+  if (!P.sessionName().isEmpty()) {
+    setSessionName(P.sessionName());
+  }
   _doc->setChanged(false);
   return ok;
 }
@@ -607,6 +617,14 @@ void MainWindow::openFile(const QString &file) {
     return;
   }
 
+  QString lastError;
+  if (!openSession(file, &lastError)) {
+    showMessageBox(this, QMessageBox::Critical, tr("Kst"), tr("Error opening document:\n  '%1'\n%2\n").arg(file, lastError));
+  }
+}
+
+
+bool MainWindow::openSession(const QString &file, QString *error) {
   _openingFile = true;
   const bool wasPaused = UpdateManager::self()->paused();
   UpdateManager::self()->setPaused(true);
@@ -620,16 +638,43 @@ void MainWindow::openFile(const QString &file) {
   UpdateManager::self()->setPaused(wasPaused);
   _openingFile = false;
 
-  if (!ok) {
-    QString lastError = _doc->lastError();
-    if (lastError.isEmpty())
-      lastError = tr("For details see Help->Debug Dialog->Log.");
-    QMessageBox::critical(this, tr("Kst"),tr("Error opening document:\n  '%1'\n%2\n").arg(file, lastError));
+  if (!ok && error) {
+    *error = _doc->lastError();
+    if (error->isEmpty())
+      *error = tr("For details see Help->Debug Dialog->Log.");
   }
 
   _sessionFileName = file;
   setKstWindowTitle();
   updateRecentKstFiles(file);
+  return ok;
+}
+
+
+bool MainWindow::saveSession(const QString &file, QString *error) {
+  if (!_doc->save(file)) {
+    if (error) {
+      *error = _doc->lastError();
+    }
+    return false;
+  }
+  _sessionFileName = _doc->fileName();
+  setKstWindowTitle();
+  return true;
+}
+
+
+void MainWindow::clearSession() {
+  newDoc(true);
+  _sessionFileName.clear();
+  setKstWindowTitle();
+}
+
+
+void MainWindow::setPaused(bool paused) {
+  if (_pauseAct->isChecked() != paused) {
+    _pauseAct->setChecked(paused);   // toggled() calls pause()
+  }
 }
 
 
@@ -898,28 +943,37 @@ void MainWindow::savePrinterDefaults(QPrinter *printer) {
 }
 
 void MainWindow::print() {
-  QPrinter printer(QPrinter::ScreenResolution);
-  printer.setResolution(300);
+  if (!isInteractive()) {
+    Debug::self()->log(tr("Non-interactive: the print dialog is not shown."), Debug::Warning);
+    return;
+  }
+  // The printer must outlive the dialog, which is shown with open() and
+  // answered through finished().
+  QPrinter *printer = new QPrinter(QPrinter::ScreenResolution);
+  printer->setResolution(300);
 
-  setPrinterDefaults(&printer);
+  setPrinterDefaults(printer);
 
 #ifndef Q_OS_WIN
   // QPrintDialog: Cannot be used on non-native printers
-  printer.setOutputFileName(dialogDefaults().value("print/path", "./print.pdf").toString());
+  printer->setOutputFileName(dialogDefaults().value("print/path", "./print.pdf").toString());
 #endif
-  QPointer<QPrintDialog> pd = new QPrintDialog(&printer, this);
+  QPrintDialog *pd = new QPrintDialog(printer, this);
+  pd->setAttribute(Qt::WA_DeleteOnClose);
   pd->setOption(QPrintDialog::PrintToFile);
   pd->setOption(QPrintDialog::PrintPageRange, true);
   pd->setOption(QAbstractPrintDialog::PrintShowPageSize,true);
-
-  if (pd->exec() == QDialog::Accepted) {
-    QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
-    printToPrinter(&printer);
-    QApplication::restoreOverrideCursor();
-    savePrinterDefaults(&printer);
-  }
-  dialogDefaults().setValue("print/path", printer.outputFileName());
-  delete pd;
+  connect(pd, &QObject::destroyed, [printer]() { delete printer; });
+  connect(pd, &QDialog::finished, this, [this, printer](int result) {
+    if (result == QDialog::Accepted) {
+      QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
+      printToPrinter(printer);
+      QApplication::restoreOverrideCursor();
+      savePrinterDefaults(printer);
+    }
+    dialogDefaults().setValue("print/path", printer->outputFileName());
+  });
+  pd->open();
 }
 #endif
 
@@ -1881,6 +1935,11 @@ void MainWindow::createStatusBar() {
   connect(dn, SIGNAL(showDebugLog()), this, SLOT(showDebugDialog()));
   connect(_debugDialog, SIGNAL(notifyOfError()), dn, SLOT(reanimate()));
   connect(_debugDialog, SIGNAL(notifyAllClear()), dn, SLOT(close()));
+  // Errors that come up by themselves (e.g. during an update) are logged
+  // rather than shown in a dialog: show them in the status bar as well.
+  connect(_debugDialog, &DebugDialog::errorLogged, this, [this](const QString &msg) {
+    setStatusMessage(tr("Error: %1").arg(msg.simplified()), 10000);
+  });
   statusBar()->addPermanentWidget(dn);
 
   bool statusBarVisible = _settings.value("showstatusbar", true).toBool();
@@ -2515,46 +2574,39 @@ void MainWindow::showThemeDialog() {
 
 
 void MainWindow::clearDefaults() {
-
-  QMessageBox confirmationBox;
-  confirmationBox.setText(tr("Clear all settings and defaults?"));
-  confirmationBox.setInformativeText(tr("You are about to clear all settings defaults in all dialogs in kst.\nThis can not be undone."));
-  confirmationBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-  confirmationBox.setDefaultButton(QMessageBox::Ok);
-  int confirmed = confirmationBox.exec();
-
-  switch (confirmed) {
-  case QMessageBox::Ok:
-    dialogDefaults().clear();
-    ApplicationSettings::self()->clear();
-    DataSourcePluginManager::settingsObject().clear();
-    break;
-  case QMessageBox::Cancel:
-  default:
-    // cancel: do nothing at all.
-    break;
+  if (!isInteractive()) {
+    // The question's default is Ok, but nobody asked for this: keep the settings.
+    Debug::self()->log(tr("Non-interactive: settings not cleared."), Debug::Warning);
+    return;
   }
+  askQuestion(this, QMessageBox::NoIcon, tr("Kst"), tr("Clear all settings and defaults?"),
+              QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok,
+              [](QMessageBox::StandardButton answer) {
+                if (answer == QMessageBox::Ok) {
+                  dialogDefaults().clear();
+                  ApplicationSettings::self()->clear();
+                  DataSourcePluginManager::settingsObject().clear();
+                }
+                // cancel: do nothing at all.
+              },
+              tr("You are about to clear all settings defaults in all dialogs in kst.\nThis can not be undone."));
 }
 
 void MainWindow::clearDataSourceSettings() {
-
-  QMessageBox confirmationBox;
-  confirmationBox.setText(tr("Clear datasource settings?"));
-  confirmationBox.setInformativeText(tr("You are about to clear all\nconfiguration settings for\nall datasources/file types."));
-  confirmationBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-  confirmationBox.setDefaultButton(QMessageBox::Ok);
-  int confirmed = confirmationBox.exec();
-
-  switch (confirmed) {
-  case QMessageBox::Ok:
-    DataSourcePluginManager::settingsObject().clear();
-    break;
-  case QMessageBox::Cancel:
-  default:
-    // cancel: do nothing at all.
-    break;
+  if (!isInteractive()) {
+    // The question's default is Ok, but nobody asked for this: keep the settings.
+    Debug::self()->log(tr("Non-interactive: settings not cleared."), Debug::Warning);
+    return;
   }
-
+  askQuestion(this, QMessageBox::NoIcon, tr("Kst"), tr("Clear datasource settings?"),
+              QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok,
+              [](QMessageBox::StandardButton answer) {
+                if (answer == QMessageBox::Ok) {
+                  DataSourcePluginManager::settingsObject().clear();
+                }
+                // cancel: do nothing at all.
+              },
+              tr("You are about to clear all\nconfiguration settings for\nall datasources/file types."));
 }
 
 
@@ -2640,8 +2692,7 @@ void MainWindow::openRecentDataFile()
 }
 
 void MainWindow::docBookStarter() {
-  QString link = "https://kst-plot.kde.org/docbook/html/index.html";
-  QDesktopServices::openUrl(QUrl(link));
+  QDesktopServices::openUrl(handbookUrl());
 }
 
 
@@ -2676,17 +2727,12 @@ bool MainWindow::isTiedTabs() {
 }
 
 void MainWindow::readSettings() {
-#if defined(__QNX__) || defined(__ANDROID__)
-  // There is only one size we want on mobile platforms - full screen!
-  setWindowState(Qt::WindowFullScreen);
-#else
   QByteArray geo = _settings.value("geometry").toByteArray();
   if (!geo.isEmpty()) {
       restoreGeometry(geo);
   } else {
       setGeometry(50, 50, 800, 600);
   }
-#endif // defined(__QNX__) || defined(__ANDROID__)
 
   restoreState(_settings.value("toolbarState").toByteArray());
   _tabTiedAct->setChecked(_settings.value("tieTabs").toBool());
@@ -2725,7 +2771,7 @@ void MainWindow::dropEvent(QDropEvent *event)
 {
   QString path = event->mimeData()->urls().first().toLocalFile();
   if (path.endsWith(QString(".kst"))) {
-     if (!promptSaveDone()) { // There are things to save => cancel
+     if (!promptSaveDone([this, path]() { openFile(path); })) { // There are things to save => cancel
        event->ignore();
        return;
      }
@@ -2741,52 +2787,6 @@ void MainWindow::cleanUpDataSourceList() {
   _doc->objectStore()->cleanUpDataSourceList();
 }
 
-#if defined(__QNX__)
-bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
-  if (!qApp->activeWindow()) {
-    activateWindow();
-  }
-  if (event->type() == QEvent::KeyPress) {
-    QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
-    if (keyEvent->key()==Qt::Key_Menu) { // i.e., bezel swipe gesture...
-      qnxToggleToolbarVisibility();
-    }
-    return false;
-  } else if (event->type() == QEvent::MouseButtonPress && obj != menuBar()) {
-    if (_qnxToolbarsVisible) qnxToggleToolbarVisibility();
-    update();
-    return false;
-  } else if (event->type() == QEvent::WindowActivate) {
-    update();
-    return false;
-  } else {
-    return QObject::eventFilter(obj, event);
-  }
-}
-
-void MainWindow::keyPressEvent(QKeyEvent *event) {
-  if ((event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Menu)) {
-    qnxToggleToolbarVisibility();
-  }
-}
-
-void MainWindow::qnxToggleToolbarVisibility() {
-  if (_qnxLastToolbarEvent.msecsTo(QDateTime::currentDateTime()) < 100) {
-    return; // HACK
-  }
-  _qnxLastToolbarEvent = QDateTime::currentDateTime();
-  menuBar()->setVisible(!_qnxToolbarsVisible);
-  statusBar()->setVisible(!_qnxToolbarsVisible);
-  _fileToolBar->setVisible(!_qnxToolbarsVisible);
-  _editToolBar->setVisible(!_qnxToolbarsVisible);
-  _toolsToolBar->setVisible(!_qnxToolbarsVisible);
-  _rangeToolBar->setVisible(!_qnxToolbarsVisible);
-  _modeToolBar->setVisible(!_qnxToolbarsVisible);
-  _plotLayoutToolBar->setVisible(!_qnxToolbarsVisible);
-  _annotationToolBar->setVisible(!_qnxToolbarsVisible);
-  _qnxToolbarsVisible = !_qnxToolbarsVisible;
-}
-#endif
 
 }
 

@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "filtermultipledialog.h"
+#include "interactive.h"
 #include "ui_filtermultipledialog.h"
 
 #include "objectstore.h"
@@ -251,7 +252,7 @@ void FilterMultipleDialog::apply() {
         _store->removeObject(dataObject);
         QString msg(tr("Unable to create Plugin Object using provided parameters.\n\n"));
         msg += dataObject->errorMessage();
-        QMessageBox::warning(this, tr("Kst"), msg);
+        showMessageBox(this, QMessageBox::Warning, tr("Kst"), msg);
 
         return;
       }

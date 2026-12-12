@@ -25,7 +25,6 @@
 #include "datacollection.h"
 #include "debug.h"
 #include "objectstore.h"
-#include "matrixscriptinterface.h"
 
 
 // xStart, yStart < 0             count from end
@@ -75,10 +74,10 @@ void DataMatrix::save(QXmlStreamWriter &xml) {
     xml.writeAttribute("skip", QString::number(_skip));
     xml.writeAttribute("frame", QString::number(_frame));
     xml.writeAttribute("overridescale", QVariant(_override_scale).toString());
-    xml.writeAttribute("xmin", QString::number(_override_minX));
-    xml.writeAttribute("ymin", QString::number(_override_minY));
-    xml.writeAttribute("xstep", QString::number(_override_stepX));
-    xml.writeAttribute("ystep", QString::number(_override_stepY));
+    xml.writeAttribute("xmin", QString::number(_override_minX, 'g', 17));
+    xml.writeAttribute("ymin", QString::number(_override_minY, 'g', 17));
+    xml.writeAttribute("xstep", QString::number(_override_stepX, 'g', 17));
+    xml.writeAttribute("ystep", QString::number(_override_stepY, 'g', 17));
     saveNameInfo(xml, VECTORNUM|MATRIXNUM|SCALARNUM);
     saveSlaveShortNames(xml, fieldPrimitives());
 
@@ -131,11 +130,6 @@ void DataMatrix::releaseConsumer() {
   _consumerId = 0;
   _consumerSource = 0L;
 }
-
-ScriptInterface* DataMatrix::createScriptInterface() {
-  return new DataMatrixSI(this);
-}
-
 
 void DataMatrix::change(DataSourcePtr file, const QString &field,
                         int xStart, int yStart,

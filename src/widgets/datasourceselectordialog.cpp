@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "datasourceselectordialog.h"
+#include "interactive.h"
 
 //#include "datasource.h"
 #include "datasourcepluginmanager.h"
@@ -74,7 +75,7 @@ void DataSourceSelectorDialog::accept() {
 #ifndef QT_NO_MESSAGEBOX
   QString message = tr("%1\nFile not found.\nPlease verify the "
                       "correct file name was given.");
-  QMessageBox::warning(this, windowTitle(), message.arg(info.fileName()));
+  showMessageBox(this, QMessageBox::Warning, windowTitle(), message.arg(info.fileName()));
 #endif // QT_NO_MESSAGEBOX
           return;
       }

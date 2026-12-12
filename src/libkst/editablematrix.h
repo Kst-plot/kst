@@ -33,6 +33,11 @@ class KSTCORE_EXPORT EditableMatrix : public Matrix {
 
     void loadFromTmpFile(QFile &fp, int nx, int ny);
 
+    /** Replaces the values and the size.  z holds nx * ny values, x-major
+      * (z[x * ny + y]), as Matrix stores them.  The caller holds the write
+      * lock. */
+    void setValues(const double *z, int nx, int ny);
+
   protected:
     EditableMatrix(ObjectStore *store);
 
@@ -40,7 +45,6 @@ class KSTCORE_EXPORT EditableMatrix : public Matrix {
 
     virtual QString _automaticDescriptiveName() const;
 
-    ScriptInterface* createScriptInterface();
 };
 
 typedef SharedPtr<EditableMatrix> EditableMatrixPtr;

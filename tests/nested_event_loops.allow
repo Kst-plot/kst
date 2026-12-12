@@ -1,0 +1,11 @@
+# Sites that still run a nested event loop, allowed by tests/check_nested_event_loops.sh.
+# <path>|<text the line contains>. See devel-docs/demodal_plan.md for why each is still here.
+#
+# ascii loader progress (plan step h: needs threaded or chunked loading)
+src/datasources/ascii/asciisource.cpp|QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+# "Save changes?" on close: closeEvent() needs the answer now (never asked non-interactively)
+src/libkstapp/mainwindow.cpp|QMessageBox::warning(this, tr("Kst: Save Prompt")
+# "Plot all N curves?": runs from main() before the main event loop starts (default Yes non-interactively)
+src/libkstapp/commandlineparser.cpp|QMessageBox::question(0, "Kst reading datafile"
+# fatalError (out of memory deep in a read): Abort/Ignore can't wait (aborts non-interactively)
+src/libkst/primitive.cpp|QMessageBox::critical(0, "A fatal error occurred"

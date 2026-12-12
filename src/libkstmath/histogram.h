@@ -94,7 +94,6 @@ public:
         NormalizationType new_norm_in,
         bool realTimeAutoBin = false);
 
-    ScriptInterface* createScriptInterface();
 
   protected:
     Histogram(ObjectStore *store);

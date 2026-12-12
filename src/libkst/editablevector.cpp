@@ -14,7 +14,6 @@
 
 #include "editablevector.h"
 
-#include "vectorscriptinterface.h"
 
 // use KCodecs::base64Encode() in kmdcodecs.h
 // Create QDataStream into a QByteArray
@@ -22,6 +21,8 @@
 #include <QXmlStreamWriter>
 #include <QFile>
 #include <QDataStream>
+
+#include <cstring>
 
 #include "debug.h"
 namespace Kst {
@@ -41,10 +42,6 @@ QString EditableVector::typeString() const {
   return staticTypeString;
 }
 
-
-ScriptInterface* EditableVector::createScriptInterface() {
-  return new EditableVectorSI(this);
-}
 
 void EditableVector::setSaveData(bool save) {
   Q_UNUSED(save)
@@ -101,6 +98,15 @@ void EditableVector::loadFromTmpFile(QFile &fp) {
     resize(n_read/sizeof(double));
   }
   internalUpdate(); // not sure if we need this here.
+}
+
+
+void EditableVector::setValues(const double *values, int n) {
+  if (n < 1 || !resize(n, false)) {
+    return;
+  }
+  memcpy(_v_raw, values, size_t(n) * sizeof(double));
+  internalUpdate();
 }
 
 

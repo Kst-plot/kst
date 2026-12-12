@@ -138,20 +138,9 @@ bool Document::save(const QString& to) {
   xml.setAutoFormatting(true);
   xml.writeStartDocument();
   xml.writeStartElement("kst");
-  if (objectStore()->sessionVersion >=9999999) {
-    xml.writeAttribute("version", "2.0.9");
-  } else {
-    xml.writeAttribute("version", objectStore()->sessionVersionString);
-  }
-  if (_win->scriptServerNameSet()) {
-    QString server_name = _win->scriptServerName();
-    QString user_name = "--"+kstApp->userName();
-    if (server_name.endsWith(user_name)) {
-      server_name.remove(server_name.lastIndexOf(user_name),10000);
-      xml.writeAttribute("scriptServerNameHasUserName", QVariant(true).toString());
-    }
-
-    xml.writeAttribute("scriptServerName", server_name);
+  xml.writeAttribute("version", ObjectStore::CurrentSessionVersionString);
+  if (_win->sessionNameSet()) {
+    xml.writeAttribute("sessionName", _win->sessionName());
   }
 
   xml.writeStartElement("data");
@@ -289,21 +278,15 @@ bool Document::open(const QString& file) {
       if (n == "kst") {
         QXmlStreamAttributes attrs = xml.attributes();
         objectStore()->sessionVersionString = attrs.value("version").toString();
-        QStringList version = objectStore()->sessionVersionString.split('.');
-        objectStore()->sessionVersion = version[0].toInt() * 10000 + version[1].toInt();
-        if (version.size()>2) {
-          objectStore()->sessionVersion += version[2].toInt();
+        objectStore()->sessionVersion = ObjectStore::encodedSessionVersion(objectStore()->sessionVersionString);
+        // sessionName; older versions of kst wrote scriptServerName.
+        QString session_name = attrs.value("sessionName").toString();
+        if (session_name.isEmpty()) {
+          session_name = attrs.value("scriptServerName").toString();
         }
-        QString server_name = attrs.value("scriptServerName").toString();
-        if (attrs.value("scriptServerNameHasUserName").toString() == "true") {
-          server_name += "--"  + kstApp->userName();
+        if (!session_name.isEmpty()) {
+          _win->setSessionName(session_name);
         }
-
-        if (!server_name.isEmpty()) {
-          _win->setScriptServerName(server_name);
-        }
-
-        //qDebug() << "version" << version << objectStore()->sessionVersion;
       } else if (n == "data") {
         if (state != Unknown) {
           malformed();

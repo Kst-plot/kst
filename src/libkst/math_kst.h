@@ -116,15 +116,6 @@ template<class T>
 bool isfinite(T value) { return !isinf(value); }
 #endif
 
-#if 0
-#define isnan _isnan
-#define finite _finite
-#ifndef M_PI
-#define M_PI 3.14159265358979323
-#endif
-#define isinf !_finite
-#endif
-
 inline double logXLo(double x, double base = 10.0) {
   if (base == 10.0) {
     return x > 0.0 ? log10(x) : -350.0;

@@ -39,6 +39,7 @@ public:
   bool checkFile(QString filename);
   QString kstFileName();
   QString pngFile() const {return _pngFile;}
+  QString sessionName() const {return _sessionName;}
   int pngWidth() const {return _pngWidth;}
   int pngHeight() const {return _pngHeight;}
   QString printFile() const {return _printFile;}
@@ -46,6 +47,7 @@ public:
 
 private:
   MainWindow* _mainWindow;
+  QString _sessionName;
   bool _doAve;
   bool _doSkip;
   bool _doConsecutivePlots;

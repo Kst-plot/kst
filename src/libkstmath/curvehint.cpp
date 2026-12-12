@@ -39,29 +39,6 @@ const QString& CurveHint::yVectorName() const {
 }
 
 
-#if 0
-VectorPtr CurveHint::xVector() const {
-  return *vectorList.findTag(_xVectorName);
-}
-
-
-VectorPtr CurveHint::yVector() const {
-  return *vectorList.findTag(_yVectorName);
-}
-
-
-RelationPtr CurveHint::makeCurve(const QString& tag, const QColor& color) const {
-  VectorPtr x = xVector();
-  VectorPtr y = yVector();
-  if (!x || !y) {
-    qDebug() << "Couldn't find either " << _xVectorName << " or " << _yVectorName << Qt::endl;
-    return 0L;
-  }
-
-  return new Curve(tag, x, y, 0L, 0L, 0L, 0L, color);
-}
-#endif
-
 }
 
 // vim: ts=2 sw=2 et

@@ -20,7 +20,6 @@
 
 #include "math_kst.h"
 
-#include "arrowscriptinterface.h"
 
 #include <debug.h>
 
@@ -50,11 +49,6 @@ ArrowItem::ArrowItem(View *parent)
 
 ArrowItem::~ArrowItem() {
 }
-
-ScriptInterface* ArrowItem::createScriptInterface() {
-  return new ArrowSI(this);
-}
-
 
 void ArrowItem::paint(QPainter *painter) {
   QLineF thisline = line();
@@ -211,7 +205,7 @@ ViewItem* ArrowItemFactory::generateGraphics(QXmlStreamReader& xml, ObjectStore 
         // Add any new specialized ArrowItem Properties here.
       } else {
         Q_ASSERT(rc);
-        if (!rc->parse(xml, validTag) && validTag) {
+        if (!rc->parse(xml, validTag, store) && validTag) {
           ViewItem *i = GraphicsFactory::parse(xml, store, view, rc);
           if (!i) {
           }

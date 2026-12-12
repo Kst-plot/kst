@@ -38,7 +38,6 @@
 #include "generatedvector.h"
 #include "objectstore.h"
 
-#include "dataobjectscriptinterface.h"
 
 /*extern "C"*/ int yyparse(Kst::ObjectStore *store);
 extern void *ParsedEquation;
@@ -93,11 +92,6 @@ void Equation::_initializeShortName() {
   if (_equationnum>max_equationnum)
     max_equationnum = _equationnum;
   _equationnum++;
-}
-
-
-ScriptInterface* Equation::createScriptInterface() {
-  return new EquationSI(this);
 }
 
 

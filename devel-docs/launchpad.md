@@ -15,7 +15,39 @@ Then edit `./CMakeLists.txt` and bump at least one of these numbers:
     set(kst_version_minor 2)
     set(kst_version_patch 0)
 
-Build and run the tests before you commit.
+Then run the tests that KDE GitLab can't (see "Tests before a release" below) before you commit.
+
+### Tests before a release
+
+The unit and integration tests run on invent.kde.org for every push and merge request
+(`.kde-ci.yml`). Check that the latest pipeline on master passed. Launchpad runs no tests: the PPA
+build leaves `KST_BUILD_TESTS` off.
+
+Two kinds of test only run locally, in a sanitizer build (AddressSanitizer for memory errors and
+leaks, UBSan for undefined behaviour) that includes the SSDB plugin:
+
+- the whole suite under the sanitizers;
+- the SSDB tests (label `ssdb`), which need the Rust workspace next to kst (`../ss/cmd-tlm`).
+
+Build the SSDB binaries the tests run, then build and test (create `build-asan` once, as shown):
+
+    (cd ../ss/cmd-tlm && cargo build --release -p database -p ssdb-synth)
+    cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKST_BUILD_TESTS=ON \
+        -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+        -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+        -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined \
+        -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address,undefined \
+        -DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=address,undefined
+    cmake --build build-asan
+    cd build-asan && ctest --output-on-failure
+
+All tests must pass. Two things don't fail a test, so check them in the output:
+
+    ctest -V 2>&1 | grep -E "runtime error|SKIP"
+
+UBSan only prints `runtime error` lines. A test skips (`SKIP`) when what it needs is missing,
+such as an SSDB binary or an optional datasource plugin. Look at any line that shows up.
+Known leaks in Qt and in the equation parser are suppressed in `tests/lsan.supp`.
 
 ## 2. Check the datasource plugin IID (only if datasource ABI changed)
 
@@ -49,6 +81,22 @@ UBUNTU-NOBLE covers 24.04 and later. UBUNTU-JAMMY (22.04) no longer builds since
     git switch UBUNTU-NOBLE
     git merge master
 
+Fetch the current translations from KDE and commit them. `po/` is git-ignored, and Launchpad
+builds without network access, so the release's translations must be in the branch. The
+script replaces the old files, so `-A` also removes languages that fell below the cutoff:
+
+    ./get-translations
+    git add -A -f po
+
+It ships each language that is at least 90% translated (`--min` changes that); untranslated
+strings show in English. The build compiles `po/` into kst, which needs lrelease: keep
+`qt6-l10n-tools` in `debian/control`'s Build-Depends. CMake prints "Translations: ar;ca;..."
+when it finds them, and warns if lrelease is missing.
+
+The build also makes the handbook (docbook/CMakeLists.txt) with meinproc from `kdoctools5`,
+also in Build-Depends, and installs it in `usr/share/kst/handbook`, where Help looks for it;
+`kst-doc.install` ships that directory. CMake prints "Handbook: built with meinproc5".
+
 Add a new entry at the top of `debian/changelog`. The format must be exact: two spaces before
 `*`, one space before `--`, two spaces between the email and the date (`date -R` gives it):
 
@@ -65,7 +113,7 @@ its Build-Depends).  Get the date with `date -R`.
 
 Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble container), then:
 
-    git commit -am "debian: 3.2.0+ppa1"
+    git commit -am "debian: 3.2.0+ppa1"   # includes the staged po/ files
     git push github UBUNTU-NOBLE
     git switch master
 

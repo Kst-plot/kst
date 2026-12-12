@@ -19,9 +19,6 @@
 #include <QCoreApplication>
 
 #include <QDebug>
-#ifdef Q_WS_X11
-#include <QX11Info>
-#endif
 
 
 namespace Kst {
@@ -121,6 +118,7 @@ void ApplicationSettings::_readFromQSettings() {
   _layoutMargins.setWidth(_settings.value("layout/marginwidth", QVariant(3.0)).toDouble());
   _layoutSpacing.setHeight(_settings.value("layout/spacingheight", QVariant(0.0)).toDouble());
   _layoutSpacing.setWidth(_settings.value("layout/spacingwidth", QVariant(0.0)).toDouble());
+  _layoutSnapTolerance = qBound(0.01, _settings.value("layout/snaptolerance", QVariant(0.04)).toDouble(), 0.15);
 }
 
 bool ApplicationSettings::transparentDrag() const {
@@ -146,10 +144,7 @@ void ApplicationSettings::setUseRaster(bool val) {
 
 
 int ApplicationSettings::referenceViewWidth() const {
-  qreal dpiScale = 72.0;
-#ifdef Q_WS_X11
-    dpiScale = QX11Info::appDpiX();
-#endif
+  const qreal dpiScale = 72.0;
   return int(_refViewWidth * dpiScale * 0.3937008);
 }
 
@@ -167,10 +162,7 @@ void ApplicationSettings::setReferenceViewWidthCM(const qreal width) {
 
 
 int ApplicationSettings::referenceViewHeight() const {
-  qreal dpiScale = 72.0;
-#ifdef Q_WS_X11
-    dpiScale = QX11Info::appDpiY();
-#endif
+  const qreal dpiScale = 72.0;
   return int(_refViewHeight * dpiScale * 0.3937008);
 }
 
@@ -297,6 +289,18 @@ void ApplicationSettings::setLayoutSpacing(QSizeF spacing) {
   _layoutSpacing = spacing;
   _settings.setValue("layout/spacingheight", spacing.height());
   _settings.setValue("layout/spacingwidth", spacing.width());
+  emit modified();
+}
+
+
+double ApplicationSettings::layoutSnapTolerance() const {
+  return _layoutSnapTolerance;
+}
+
+
+void ApplicationSettings::setLayoutSnapTolerance(double tolerance) {
+  _layoutSnapTolerance = qBound(0.01, tolerance, 0.15);
+  _settings.setValue("layout/snaptolerance", _layoutSnapTolerance);
   emit modified();
 }
 

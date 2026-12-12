@@ -33,7 +33,6 @@
 #include "datavector.h"
 // #include "ksttimers.h"
 #include "objectstore.h"
-#include "relationscriptinterface.h"
 
 // #include <time.h>
 // #include <iostream>
@@ -103,16 +102,11 @@ void Curve::_initializeShortName() {
 Curve::~Curve() {
 }
 
-ScriptInterface* Curve::createScriptInterface() {
-  return new CurveSI(this);
-}
-
-
 void Curve::internalUpdate() {
   Q_ASSERT(myLockStatus() == KstRWLock::WRITELOCKED);
 
-  VectorPtr cxV = *_inputVectors.find(XVECTOR);
-  VectorPtr cyV = *_inputVectors.find(YVECTOR);
+  VectorPtr cxV = _inputVectors.value(XVECTOR);
+  VectorPtr cyV = _inputVectors.value(YVECTOR);
   if (!cxV || !cyV) {
     return;
   }
@@ -425,32 +419,32 @@ int Curve::samplesPerFrame() const {
 
 
 VectorPtr Curve::xVector() const {
-  return *_inputVectors.find(XVECTOR);
+  return _inputVectors.value(XVECTOR);
 }
 
 
 VectorPtr Curve::yVector() const {
-  return *_inputVectors.find(YVECTOR);
+  return _inputVectors.value(YVECTOR);
 }
 
 
 VectorPtr Curve::xErrorVector() const {
-  return *_inputVectors.find(EXVECTOR);
+  return _inputVectors.value(EXVECTOR);
 }
 
 
 VectorPtr Curve::yErrorVector() const {
-  return *_inputVectors.find(EYVECTOR);
+  return _inputVectors.value(EYVECTOR);
 }
 
 
 VectorPtr Curve::xMinusErrorVector() const {
-  return *_inputVectors.find(EXMINUSVECTOR);
+  return _inputVectors.value(EXMINUSVECTOR);
 }
 
 
 VectorPtr Curve::yMinusErrorVector() const {
-  return *_inputVectors.find(EYMINUSVECTOR);
+  return _inputVectors.value(EYMINUSVECTOR);
 }
 
 
@@ -507,8 +501,8 @@ inline int indexNearX(double x, VectorPtr& xv, int NS) {
 /** getIndexNearXY: return index of point within (or closest too)
     x +- dx which is closest to y **/
 int Curve::getIndexNearXY(double x, double dx_per_pix, double y) const {
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
-  VectorPtr yv = *_inputVectors.find(YVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
+  VectorPtr yv = _inputVectors.value(YVECTOR);
   if (!xv || !yv) {
     return 0; // anything better we can do?
   }
@@ -582,13 +576,8 @@ void Curve::setHasBars(bool in_HasBars) {
 }
 
 
-void Curve::setLineWidth(int in_LineWidth) {
-#ifdef Q_OS_WIN32
-  if (in_LineWidth == 0) {
-    in_LineWidth = 1;
-  }
-#endif
-  LineWidth = in_LineWidth;
+void Curve::setLineWidth(double in_LineWidth) {
+  LineWidth = qMax(0.0, in_LineWidth);
 }
 
 
@@ -686,22 +675,26 @@ RelationPtr Curve::makeDuplicate() const {
   return RelationPtr(curve);
 }
 
-// FIXME: magic numbers (1/4000 and 1/2000) should be based on the reference plot size,
-// and not just pulled out of the air by what looks ~good.
-// They are currently "about right" for printing to US Letter.
+// FIXME: the magic number (1/4000) should be based on the reference plot size.
 double Curve::pointDim(QRectF w) const {
   return qMax(double(1.01), PointSize * ((w.width() + w.height()) * (1.0 / 4000.0)));
 }
 
 
-double Curve::lineDim(const QRectF &R, double linewidth) {
-  qreal lw = qMax(qreal(1.01), qreal(linewidth)*(R.width()+R.height())*qreal(1.0/2000.0));
-  // if you ask for a thicker line, make sure it is at least 2 px wide
-  if (linewidth>1.9) {
-    lw = qMax(qreal(2.0),lw);
+// Convert a line width in reference-page points to a QPen width in logical
+// pixels.  Widths below 0.25 pt are raised to 0.25 pt.  On raster devices a
+// result of one physical pixel or less becomes a cosmetic pen (width 0), so
+// thin lines never vanish between pixels.  Vector and printer devices always
+// get the real width: there a cosmetic pen means the device's thinnest line,
+// which can be nearly invisible on paper.
+qreal Curve::lineDim(qreal lineWidthScale, qreal linewidth, qreal dpr, bool rasterDevice) {
+  const qreal pointWidth = qMax(linewidth, qreal(0.25));
+  const qreal px = pointWidth * lineWidthScale;
+  if (!rasterDevice) {
+    return px;
   }
-
-  return (int(lw+0.5));
+  const qreal displayLimitPx = 1.0 / qMax(qreal(1.0), dpr);
+  return px <= displayLimitPx ? qreal(0.0) : px;
 }
 
 void tmpPolyLine(const QPolygonF& poly, QPainter *p) {
@@ -775,8 +768,8 @@ void Curve::updatePaintObjects(const CurveRenderContext& context) {
   _filledRects.clear();
   _rects.clear();
 
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
-  VectorPtr yv = *_inputVectors.find(YVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
+  VectorPtr yv = _inputVectors.value(YVECTOR);
   if (!xv || !yv) {
     return;
   }
@@ -806,7 +799,9 @@ void Curve::updatePaintObjects(const CurveRenderContext& context) {
   int numberOfBarsDrawn = 0;
 #endif
 
-  _width = lineDim(context.painter->window(), lineWidth());
+  _width = lineDim(context.lineWidthScale, lineWidth(),
+                   context.painter->device()->devicePixelRatioF(),
+                   isRasterDevice(context.painter->device()));
 
   //qDebug() << context.painter->device()->width() << context.painter->device()->logicalDpiX() <<
   //            context.painter->device()->width()/context.painter->device()->logicalDpiX();
@@ -1164,10 +1159,10 @@ qDebug() << "y not in bounds"
     b_1 = benchtmp.elapsed();
 #endif
 
-    VectorPtr exv = _inputVectors.contains(EXVECTOR) ? *_inputVectors.find(EXVECTOR) : 0;
-    VectorPtr eyv = _inputVectors.contains(EYVECTOR) ? *_inputVectors.find(EYVECTOR) : 0;
-    VectorPtr exmv = _inputVectors.contains(EXMINUSVECTOR) ? *_inputVectors.find(EXMINUSVECTOR) : 0;
-    VectorPtr eymv = _inputVectors.contains(EYMINUSVECTOR) ? *_inputVectors.find(EYMINUSVECTOR) : 0;
+    VectorPtr exv = _inputVectors.value(EXVECTOR);
+    VectorPtr eyv = _inputVectors.value(EYVECTOR);
+    VectorPtr exmv = _inputVectors.value(EXMINUSVECTOR);
+    VectorPtr eymv = _inputVectors.value(EYMINUSVECTOR);
     // draw the bargraph bars, if any...
     if (hasBars()) {
       bool visible = true;
@@ -1522,8 +1517,8 @@ void Curve::yRange(double xFrom, double xTo, double* yMin, double* yMax) {
     return;
   }
 
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
-  VectorPtr yv = *_inputVectors.find(YVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
+  VectorPtr yv = _inputVectors.value(YVECTOR);
   if (!xv || !yv) {
     *yMin = *yMax = 0;
     return;
@@ -1563,7 +1558,7 @@ void Curve::yRange(double xFrom, double xTo, double* yMin, double* yMax) {
 
 double Curve::distanceToPoint(double xpos, double dx, double ypos) const {
 // find the y distance between the curve and a point. return 1.0E300 if this distance is undefined. i don't want to use -1 because it will make the code which uses this function messy.
-  VectorPtr xv = *_inputVectors.find(XVECTOR);
+  VectorPtr xv = _inputVectors.value(XVECTOR);
   if (!xv) {
     return 1.0E300; // anything better we can do?
   }
@@ -1620,17 +1615,14 @@ QSize Curve::legendSymbolSize(QPainter *p) {
 }
 
 
-void Curve::paintLegendSymbol(QPainter *p, const QSize &size) {
+void Curve::paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthScale) {
   QRect bound(QPoint(0,0),size);
 
-  int width;
-  
-  if (lineWidth() == 0) {
-    width = 1;
-  } else {  
-    width = lineWidth();
-  }
-  
+  const qreal width = lineWidthScale > 0.0
+      ? lineDim(lineWidthScale, lineWidth(), p->device()->devicePixelRatioF(),
+                isRasterDevice(p->device()))
+      : lineWidth();
+
   p->save();
   if (hasLines()) {
     // draw a line from left to right centered vertically

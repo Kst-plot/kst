@@ -32,6 +32,7 @@ AsciiFileBuffer::AsciiFileBuffer() :
 AsciiFileBuffer::~AsciiFileBuffer()
 {
   clear();
+  delete _file; // owned: setFile() replaces it
 }
 
 //-------------------------------------------------------------------------------------------

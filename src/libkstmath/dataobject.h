@@ -142,7 +142,6 @@ class KSTMATH_EXPORT DataObject : public Object
     bool inputFlagsSet() const;
 
     // this is reimplemented but must not be virtual.
-    QByteArray scriptInterface(QList<QByteArray>&command);
 
 
   protected slots:

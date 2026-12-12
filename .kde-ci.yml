@@ -3,3 +3,6 @@
 
 Options:
   require-passing-tests-on: [ '@all' ]
+  # Build and run the unit and integration tests (tests/CMakeLists.txt). Off by default, so
+  # packaging builds such as the Launchpad PPA never build or run them.
+  cmake-options: "-DKST_BUILD_TESTS=ON"

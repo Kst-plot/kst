@@ -19,7 +19,6 @@
 #include "math_kst.h"
 #include "objectstore.h"
 #include "plottickcalculator.h"
-#include "relationscriptinterface.h"
 
 
 #include <QImage>
@@ -60,10 +59,6 @@ void Image::_initializeShortName() {
   if (_imagenum>max_imagenum)
     max_imagenum = _imagenum;
   _imagenum++;
-}
-
-ScriptInterface* Image::createScriptInterface() {
-  return new ImageSI(this);
 }
 
 void Image::save(QXmlStreamWriter &s) {
@@ -526,62 +521,73 @@ void Image::updatePaintObjects(const CurveRenderContext& context) {
       if (image->hasColorMap()) {
         int hXlXDiff = d2i(img_Hx_pix - img_Lx_pix);
         int hYlYDiff = d2i(img_Hy_pix - img_Ly_pix - 1);
-        _image = QImage(hXlXDiff, hYlYDiff, QImage::Format_ARGB32);
-        //_image.fill(0);
-        int ih = _image.height();
-        int iw = _image.width();
-        double m_minX = m->minX();
-        double m_minY = m->minY();
-        double m_numY = m->yNumSteps();
-        double m_stepYr = 1.0/m->yStepSize();
-        double m_stepXr = 1.0/m->xStepSize();
-        int x_index;
-        int y_index;
-        int palCountMinus1 = _pal.colorCount() - 1;
-        double palCountMin1_OverDZ;
-        if (_zUpper != _zLower) {
-          palCountMin1_OverDZ= double(palCountMinus1) / (_zUpper - _zLower);
-        } else {
-          palCountMin1_OverDZ= double(palCountMinus1);
-        }
-
-        for (int y = 0; y < ih; ++y) {
-          bool okY = true;
-
-          QRgb *scanLine = (QRgb *)_image.scanLine(y);
-          double new_y;
-          if (yLog) {
-            new_y = pow(yLogBase, (y + 1 + img_Ly_pix - b_Y) / m_Y);
+        qreal dpr = (context.painter && context.painter->device())
+                        ? qMax(qreal(1.0), context.painter->device()->devicePixelRatioF())
+                        : qreal(1.0);
+        int physW = qMax(0, qRound(hXlXDiff * dpr));
+        int physH = qMax(0, qRound(hYlYDiff * dpr));
+        if (physW > 0 && physH > 0) {
+          _image = QImage(physW, physH, QImage::Format_ARGB32);
+          _image.setDevicePixelRatio(dpr);
+          //_image.fill(0);
+          int ih = _image.height();
+          int iw = _image.width();
+          double invDpr = 1.0 / dpr;
+          double m_minX = m->minX();
+          double m_minY = m->minY();
+          double m_numY = m->yNumSteps();
+          double m_stepYr = 1.0/m->yStepSize();
+          double m_stepXr = 1.0/m->xStepSize();
+          int x_index;
+          int y_index;
+          int palCountMinus1 = _pal.colorCount() - 1;
+          double palCountMin1_OverDZ;
+          if (_zUpper != _zLower) {
+            palCountMin1_OverDZ= double(palCountMinus1) / (_zUpper - _zLower);
           } else {
-            new_y = (y + 1 + img_Ly_pix - b_Y) / m_Y;
+            palCountMin1_OverDZ= double(palCountMinus1);
           }
-          y_index = (int)((new_y - m_minY)*m_stepYr);
-          if (y_index<0 || y_index>=m_numY) {
-            okY = false;
-          }
-          double A = img_Lx_pix - b_X;
-          double B = 1.0/m_X;
-          for (int x = 0; x < iw; ++x) {
-            bool okZ = true;
-            double new_x;
-            if (xLog) {
-              new_x = pow(xLogBase, (x + img_Lx_pix - b_X) / m_X);
-            } else {
-              new_x = (x + A)*B;
-            }
-            x_index = (int)((new_x - m_minX)*m_stepXr);
-            double z = m->Z(x_index * m_numY + y_index);
 
-            okZ = (isfinite(z));
+          for (int y = 0; y < ih; ++y) {
+            bool okY = true;
 
-            if (okZ && okY) {
-              scanLine[x] = _pal.rgb((int)(((z - _zLower) * palCountMin1_OverDZ)));
+            QRgb *scanLine = (QRgb *)_image.scanLine(y);
+            double y_logical = y * invDpr;
+            double new_y;
+            if (yLog) {
+              new_y = pow(yLogBase, (y_logical + 1 + img_Ly_pix - b_Y) / m_Y);
             } else {
-              scanLine[x] =  Qt::transparent;
+              new_y = (y_logical + 1 + img_Ly_pix - b_Y) / m_Y;
+            }
+            y_index = (int)((new_y - m_minY)*m_stepYr);
+            if (y_index<0 || y_index>=m_numY) {
+              okY = false;
+            }
+            double A = img_Lx_pix - b_X;
+            double B = 1.0/m_X;
+            for (int x = 0; x < iw; ++x) {
+              bool okZ = true;
+              double x_logical = x * invDpr;
+              double new_x;
+              if (xLog) {
+                new_x = pow(xLogBase, (x_logical + img_Lx_pix - b_X) / m_X);
+              } else {
+                new_x = (x_logical + A)*B;
+              }
+              x_index = (int)((new_x - m_minX)*m_stepXr);
+              double z = m->Z(x_index * m_numY + y_index);
+
+              okZ = (isfinite(z));
+
+              if (okZ && okY) {
+                scanLine[x] = _pal.rgb((int)(((z - _zLower) * palCountMin1_OverDZ)));
+              } else {
+                scanLine[x] =  Qt::transparent;
+              }
             }
           }
+          _imageLocation = QPoint(d2i(img_Lx_pix), d2i(img_Ly_pix + 1));
         }
-        _imageLocation = QPoint(d2i(img_Lx_pix), d2i(img_Ly_pix + 1));
       }
 #ifdef BENCHMARK
     b_1 = benchtmp.elapsed();
@@ -781,7 +787,8 @@ QSize Image::legendSymbolSize(QPainter *p) {
 }
 
 
-void Image::paintLegendSymbol(QPainter *p, const QSize &size) {
+void Image::paintLegendSymbol(QPainter *p, const QSize &size, qreal lineWidthScale) {
+  Q_UNUSED(lineWidthScale)
   QRect bound(QPoint(0,0),size);
 
   if (hasColorMap() && (_pal.colorCount()>0)) {

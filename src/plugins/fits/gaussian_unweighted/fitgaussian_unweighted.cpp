@@ -390,6 +390,19 @@ QStringList FitGaussianUnweightedSource::outputStringList() const {
 }
 
 
+// "ForceOffset": "true"/"1" or "false"/"0", as saveProperties writes it.
+void FitGaussianUnweightedSource::setProperty(const QString &key, const QString &val) {
+  if (key == "ForceOffset") {
+    const QString v = val.toLower();
+    if (v == "true" || v == "1") {
+      _forceOffset = true;
+    } else if (v == "false" || v == "0") {
+      _forceOffset = false;
+    }
+  }
+}
+
+
 void FitGaussianUnweightedSource::saveProperties(QXmlStreamWriter &s) {
   QString force_offset;
   force_offset.setNum(_forceOffset);

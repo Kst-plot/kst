@@ -12,6 +12,7 @@
 
 #include "plotaxis.h"
 
+#include "objectstore.h"
 #include "math_kst.h"
 #include "dialogdefaults.h"
 
@@ -1211,18 +1212,18 @@ void PlotAxis::saveAsDialogDefaults(const QString &group) const {
   dialogDefaults().setValue(group+"Timezone", QVariant(timezoneName()));
   dialogDefaults().setValue(group+"MajorTickMode", QVariant(axisMajorTickMode()).toString());
   dialogDefaults().setValue(group+"MinorTickCount", QVariant(axisMinorTickCount()).toString());
-  dialogDefaults().setValue(group+"AutoMinorTickCount", QVariant(axisAutoMinorTicks()).toString());
+  dialogDefaults().setValue(group+"autoMinorTickCount", QVariant(axisAutoMinorTicks()).toString());
   dialogDefaults().setValue(group+"DrawMajorTicks", QVariant(drawAxisMajorTicks()).toString());
   dialogDefaults().setValue(group+"DrawMajorTicks", QVariant(drawAxisMajorTicks()).toString());
   dialogDefaults().setValue(group+"DrawMinorTicks", QVariant(drawAxisMinorTicks()).toString());
   dialogDefaults().setValue(group+"DrawMajorGridLines", QVariant(drawAxisMajorGridLines()).toString());
   dialogDefaults().setValue(group+"DrawMinorGridLines", QVariant(drawAxisMinorGridLines()).toString());
-  dialogDefaults().setValue(group+"DrawMajorGridLinecolor", QVariant(axisMajorGridLineColor()).toString());
-  dialogDefaults().setValue(group+"DrawMinorGridLinecolor", QVariant(axisMinorGridLineColor()).toString());
-  dialogDefaults().setValue(group+"DrawMajorGridLinestyle", QVariant((int)axisMajorGridLineStyle()).toString());
-  dialogDefaults().setValue(group+"DrawMinorGridLinestyle", QVariant((int)axisMinorGridLineStyle()).toString());
-  dialogDefaults().setValue(group+"DrawMajorGridLinewidth", QVariant(axisMajorGridLineWidth()).toString());
-  dialogDefaults().setValue(group+"DrawMinorGridLinewidth", QVariant(axisMinorGridLineWidth()).toString());
+  dialogDefaults().setValue(group+"DrawMajorGridLineColor", QVariant(axisMajorGridLineColor()).toString());
+  dialogDefaults().setValue(group+"DrawMinorGridLineColor", QVariant(axisMinorGridLineColor()).toString());
+  dialogDefaults().setValue(group+"DrawMajorGridLineStyle", QVariant((int)axisMajorGridLineStyle()).toString());
+  dialogDefaults().setValue(group+"DrawMinorGridLineStyle", QVariant((int)axisMinorGridLineStyle()).toString());
+  dialogDefaults().setValue(group+"DrawMajorGridLineWidth", QVariant(axisMajorGridLineWidth()).toString());
+  dialogDefaults().setValue(group+"DrawMinorGridLineWidth", QVariant(axisMinorGridLineWidth()).toString());
   dialogDefaults().setValue(group+"SignificantDigits", QVariant(axisSignificantDigits()).toString());
   dialogDefaults().setValue(group+"Rotation", QVariant(axisLabelRotation()).toString());
 }
@@ -1354,11 +1355,11 @@ bool PlotAxis::configureFromXml(QXmlStreamReader &xml, ObjectStore *store) {
   }
   av = attrs.value("drawmajorgridlinewidth");
   if (!av.isNull()) {
-    setAxisMajorGridLineWidth((qreal)QVariant(av.toString()).toDouble());
+    setAxisMajorGridLineWidth(store->migratedLineWidth((qreal)QVariant(av.toString()).toDouble()));
   }
   av = attrs.value("drawminorgridlinewidth");
   if (!av.isNull()) {
-    setAxisMinorGridLineWidth((qreal)QVariant(av.toString()).toDouble());
+    setAxisMinorGridLineWidth(store->migratedLineWidth((qreal)QVariant(av.toString()).toDouble()));
   }
   av = attrs.value("significantdigits");
   if (!av.isNull()) {

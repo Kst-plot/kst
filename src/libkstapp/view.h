@@ -73,6 +73,8 @@ class View : public QGraphicsView
     void setShowGrid(bool showGrid);
 
     qreal scaledFontSize(qreal pointSize, const QPaintDevice &p) const;
+    qreal lineWidthScaleFactor() const;
+    qreal scaledLineWidth(qreal pointWidth, const QPaintDevice &p) const;
 
     QSizeF gridSpacing() const { return _gridSpacing; }
     void setGridSpacing(const QSizeF &gridSpacing);
@@ -134,8 +136,7 @@ class View : public QGraphicsView
     void creationPolygonChanged(View::CreationEvent event);
 
   public Q_SLOTS:
-    void createLayout(bool preserve = true, int columns = 0);
-    void createUnprotectedLayout(bool preserve = true, int columns = 0) {createLayout(false);}
+    void createLayout(int columns = 0);
     void appendToLayout(CurvePlacement::Layout layout, ViewItem* item, int columns = 0);
     void createCustomLayout();
     void viewChanged();
@@ -154,7 +155,6 @@ class View : public QGraphicsView
 
     QAction *_editAction;
     QAction *_autoLayoutAction;
-    QAction *_protectedLayoutAction;
     QAction *_customLayoutAction;
 
   private Q_SLOTS:

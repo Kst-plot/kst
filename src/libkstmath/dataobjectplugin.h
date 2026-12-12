@@ -19,6 +19,7 @@
 #include "sharedptr.h"
 #include "dataobject.h"
 #include "dataplugin.h"
+#include "kstmath_export.h"
 
 namespace Kst {
 
@@ -57,6 +58,11 @@ class BasicPluginInterface : public DataObjectPluginInterface {
 
 
 typedef ObjectList<DataObjectPluginInterface> DataObjectPluginList;
+
+// Every data-object plugin kst has loaded (scanning for them on first use),
+// as the plugin's QObject: qobject_cast it to DataObjectPluginInterface or
+// BasicPluginInterface (dynamic_cast does not work across plugin libraries).
+KSTMATH_EXPORT QList<QObject *> dataObjectPlugins();
 
 }
 

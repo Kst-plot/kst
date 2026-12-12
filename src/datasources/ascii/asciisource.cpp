@@ -20,6 +20,7 @@
 //#include "math_kst.h"
 
 #include "kst_atof.h"
+#include "interactive.h"
 //#include "measuretime.h"
 #include "debug.h"
 
@@ -250,7 +251,10 @@ Kst::Object::UpdateType AsciiSource::internalDataSourceUpdate(bool read_complete
   if (_fileSize - _lastFileSize > 100 * 1024 * 1024 && read_completely) {
     _showFieldProgress = true;
     emitProgress(1, tr("Parsing '%1' ...").arg(_filename));
-    QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    {
+      NestedEventLoop nested;
+      QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    }
     QFuture<bool> future = QtConcurrent::run(&AsciiDataReader::findAllDataRows, &_reader, read_completely, &file, _fileSize, col_count);
     _busy = true;
     while (_busy) {
@@ -265,6 +269,7 @@ Kst::Object::UpdateType AsciiSource::internalDataSourceUpdate(bool read_complete
       } else {
         ms::sleep(500);
         emitProgress(1 + 99.0 * _reader.progressValue() / 100.0, tr("Parsing '%1': %2 rows").arg(_filename).arg(QString::number(_reader.progressRows())));
+        NestedEventLoop nested;
         QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
       }
     }
@@ -370,7 +375,7 @@ int AsciiSource::readField(double *v, const QString& field, double s, double n)
     return read;
   } else if (read > 0) {
     if (!_haveWarned)
-      QMessageBox::warning(0, "Error while reading ASCII file", msg.arg("The file was read only partially"));
+      Debug::error(QString("Error while reading ASCII file %1: ").arg(_filename) + msg.arg("The file was read only partially"));
     _haveWarned = true;
     return read;
   } else if (read == 0) {
@@ -381,7 +386,7 @@ int AsciiSource::readField(double *v, const QString& field, double s, double n)
     _haveWarned = true;
   } else if (read == -3) {
     if (!_haveWarned)
-      QMessageBox::warning(0, "Error while reading ASCII file", "The file could not be opened for reading");
+      Debug::error(QString("Error while reading ASCII file %1: the file could not be opened for reading").arg(_filename));
     _haveWarned = true;
   }
 
@@ -596,6 +601,7 @@ void AsciiSource::emitProgress(int percent, const QString& message)
   }
   emit progress(percent, message);
   _progressTimer.restart();
+  NestedEventLoop nested;
   QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 }
 
@@ -755,11 +761,13 @@ QStringList AsciiSource::fieldListFor(const QString& filename, AsciiSourceConfig
   }
 
 
+  // matches comment lines. A prefix match: the line still ends in its newline, which "." does not
+  // match (QRegExp's did; anchoring the pattern at the end made no line a comment).
   QRegularExpression regex;
   if (cfg._columnType == AsciiSourceConfig::Custom && !cfg._columnDelimiter.value().isEmpty()) {
-    regex.setPattern(QRegularExpression::anchoredPattern(QString("^[%1]*[%2].*").arg(QRegularExpression::escape(cfg._columnDelimiter.value())).arg(cfg._delimiters)));
+    regex.setPattern(QString("^[%1]*[%2]").arg(QRegularExpression::escape(cfg._columnDelimiter.value())).arg(cfg._delimiters));
   } else {
-    regex.setPattern(QRegularExpression::anchoredPattern(QString("^\\s*[%1].*").arg(cfg._delimiters)));
+    regex.setPattern(QString("^\\s*[%1]").arg(cfg._delimiters));
   }
 
   bool done = false;

@@ -332,7 +332,7 @@ QString FitLorentzianUnweightedSource::parameterName(int index) const {
   QString parameter;
   switch (index) {
     case 0:
-      parameter = "Amplitide";
+      parameter = "Amplitude";
       break;
     case 1:
       parameter = "x_o";
@@ -346,6 +346,12 @@ QString FitLorentzianUnweightedSource::parameterName(int index) const {
   }
 
   return parameter;
+}
+
+
+// Kst before 3.3 misspelt the amplitude "Amplitide"; sessions saved then still load.
+QString FitLorentzianUnweightedSource::renamedOutputScalar(const QString &savedName) const {
+  return savedName == QLatin1String("Amplitide") ? QStringLiteral("Amplitude") : savedName;
 }
 
 

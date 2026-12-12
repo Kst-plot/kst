@@ -33,13 +33,6 @@ class CurveHint : public Shared {
     virtual const QString& xVectorName() const;
     virtual const QString& yVectorName() const;
 
-#if 0
-    virtual VectorPtr xVector() const;
-    virtual VectorPtr yVector() const;
-
-    virtual SharedPtr<Relation> makeCurve(const QString& tag, const QColor& color) const;
-#endif
-
   protected:
     QString _curveName, _xVectorName, _yVectorName;
 };

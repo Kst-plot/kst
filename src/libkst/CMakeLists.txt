@@ -38,6 +38,7 @@ target_sources(Kst6Core PRIVATE
     editablevector.h
     events.h
     extension.h
+    interactive.h
     generatedmatrix.h
     generatedvector.h
     index_kst.h
@@ -49,7 +50,6 @@ target_sources(Kst6Core PRIVATE
     math_kst.h
     matrix.h
     matrixfactory.h
-    matrixscriptinterface.h
     measuretime.h
     namedobject.h
     nextcolor.h
@@ -63,17 +63,13 @@ target_sources(Kst6Core PRIVATE
     rwlock.h
     scalar.h
     scalarfactory.h
-    scalarscriptinterface.h
-    scriptinterface.h
     settings.h
     string_kst.h
     stringfactory.h
-    stringscriptinterface.h
     updatemanager.h
     updateserver.h
     vector.h
     vectorfactory.h
-    vectorscriptinterface.h
     vscalar.h
     builtinprimitives.cpp
     coredocument.cpp
@@ -92,6 +88,7 @@ target_sources(Kst6Core PRIVATE
     editablematrix.cpp
     editablevector.cpp
     extension.cpp
+    interactive.cpp
     generatedmatrix.cpp
     generatedvector.cpp
     ksttimezone.cpp
@@ -99,7 +96,6 @@ target_sources(Kst6Core PRIVATE
     math_kst.cpp
     matrix.cpp
     matrixfactory.cpp
-    matrixscriptinterface.cpp
     measuretime.cpp
     namedobject.cpp
     nextcolor.cpp
@@ -113,18 +109,14 @@ target_sources(Kst6Core PRIVATE
     rwlock.cpp
     scalar.cpp
     scalarfactory.cpp
-    scalarscriptinterface.cpp
-    scriptinterface.cpp
     settings.cpp
     shortnameindex.cpp
     string_kst.cpp
     stringfactory.cpp
-    stringscriptinterface.cpp
     updatemanager.cpp
     updateserver.cpp
     vector.cpp
     vectorfactory.cpp
-    vectorscriptinterface.cpp
     vscalar.cpp
 )
 

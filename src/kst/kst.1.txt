@@ -36,6 +36,8 @@ kst \(em plots scientific data
 .RB "[ " \-\-png " filename ] "
 .RB "[ " \-\-print " filename [ " \-\-landscape " | " \-\-portrait " ] "
 .RB "[ " \-\-Letter " | " \-\-A4 " ] ]" 
+.RB "[ " \-\-session\-name " NAME ] [ " \-\-headless " ] "
+.RB "[ " \-\-ipc\-socket " PATH [ " \-\-ipc\-owned " ] | " \-\-no\-ipc " ] "
 .hy
 .ad n
 .SH DESCRIPTION
@@ -123,6 +125,26 @@ plot
 .I FIELD
 as a power spectrum plot.
 .TP
+.B \-\-headless\fR
+run without a window (as with QT_QPA_PLATFORM=offscreen); no dialog is
+shown.  Used to script kst.
+.TP
+.B \-\-ipc\-owned\fR
+with
+.B \-\-ipc\-socket\fR,
+exit when the first script to connect disconnects, or after 30 s if none
+connects.
+.TP
+.B \-\-ipc\-socket\ PATH\fR
+listen for scripts (pykst, kstrs) on the socket
+.I PATH
+only.  The session is private: scripts looking for running sessions do
+not find it.  Without this option kst listens on
+.I $XDG_RUNTIME_DIR/kst/PID.sock\fR.
+.TP
+.B \-\-no\-ipc\fR
+do not listen for scripts.
+.TP
 .B \-\-png\ filename\fR
 render to a portable network graphics (png) image with file name 
 .I filename
@@ -136,6 +158,9 @@ use portrait orientation for printing.  Requires
 print the plot to file
 .I filename
 and quit.
+.TP
+.B \-\-session\-name\ NAME\fR
+name the session; scripts connect to it by this name.
 .TP
 .B \-s\ FRAMESPERSAMPLE\fR
 plot every

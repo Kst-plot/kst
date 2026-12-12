@@ -27,7 +27,6 @@
 #include "datacollection.h"
 #include "objectstore.h"
 #include "dataobjectplugin.h"
-#include "dataobjectscriptinterface.h"
 
 namespace Kst {
 
@@ -55,51 +54,12 @@ void BasicPlugin::_initializeShortName() {
 }
 
 
-ScriptInterface* BasicPlugin::createScriptInterface() {
-  return new PluginSI(this);
-}
-
-
 void BasicPlugin::setPluginName(const QString &pluginName) {
   _pluginName = pluginName;
 }
 
 
 DataObjectPtr BasicPlugin::makeDuplicate() const {
-#if 0
-  BasicPluginPtr plugin = kst_cast<BasicPlugin>(DataObject::createPlugin(propertyString()));
-
-  // use same inputs
-  for (VectorMap::ConstIterator iter = _inputVectors.begin(); iter != _inputVectors.end(); ++iter) {
-    plugin->inputVectors().insert(iter.key(), iter.value());
-  }
-  for (ScalarMap::ConstIterator iter = _inputScalars.begin(); iter != _inputScalars.end(); ++iter) {
-    plugin->inputScalars().insert(iter.key(), iter.value());
-  }
-  for (StringMap::ConstIterator iter = _inputStrings.begin(); iter != _inputStrings.end(); ++iter) {
-    plugin->inputStrings().insert(iter.key(), iter.value());
-  }
-
-  // create new outputs
-  for (VectorMap::ConstIterator iter = outputVectors().begin(); iter != outputVectors().end(); ++iter) {
-    KstWriteLocker blockVectorUpdates(&vectorList.lock());
-    VectorPtr v = new Vector(ObjectTag(iter.value()->tag().tag() + "'", iter.value()->tag().context()), 0, plugin.data()); // FIXME: unique tag generation
-    plugin->outputVectors().insert(iter.key(), v);
-  }
-  for (ScalarMap::ConstIterator iter = outputScalars().begin(); iter != outputScalars().end(); ++iter) {
-    ScalarPtr s = new Scalar(ObjectTag(iter.value()->tag().tag() + "'", iter.value()->tag().context()), plugin.data()); // FIXME: unique tag generation
-    plugin->outputScalars().insert(iter.key(), s);
-  }
-  for (StringMap::ConstIterator iter = outputStrings().begin(); iter != outputStrings().end(); ++iter) {
-    StringPtr s = new String(ObjectTag(iter.value()->tag().tag() + "'", iter.value()->tag().context()), plugin.data()); // FIXME: unique tag generation
-    plugin->outputStrings().insert(iter.key(), s);
-  }
-
-  // set the same plugin
-  plugin->setTagName(ObjectTag(tag().tag() + "'", tag().context())); // FIXME: unique tag generation method
-  map.insert(this, DataObjectPtr(plugin));
-  return DataObjectPtr(plugin);
-#endif
   // FIXME: implement this
   return 0L;
 }
@@ -181,7 +141,8 @@ void BasicPlugin::internalUpdate() {
   writeLockInputsAndOutputs();
 
   //Call the plugins algorithm to operate on the inputs
-  //and produce the outputs
+  //and produce the outputs.  errorMessage() is that of the last run.
+  _errorString.clear();
   if ( !algorithm() ) {
     Debug::self()->log(tr("There is an error in the %1 algorithm.").arg(propertyString()), Debug::Error);
     unlockInputsAndOutputs();
@@ -234,6 +195,23 @@ void BasicPlugin::createScalars() {
 
 QString BasicPlugin::parameterName(int /*index*/) const {
     return QString();
+}
+
+
+QStringList BasicPlugin::parameterNames() const {
+  QStringList names;
+  if (hasParameterVector()) {
+    VectorPtr vectorParam = _outputVectors.value("Parameters Vector");
+    const int length = vectorParam ? vectorParam->length() : 0;
+    for (int i = 0; i < length; ++i) {
+      const QString name = parameterName(i);
+      if (name.isEmpty()) {
+        break;
+      }
+      names << name;
+    }
+  }
+  return names;
 }
 
 

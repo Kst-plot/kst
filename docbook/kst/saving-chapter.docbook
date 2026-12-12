@@ -104,12 +104,6 @@
 
   <listitem>
     <para>
-      Vectors which have been created from numpy arrays through the python interface are embedded in the data file, so reloading the session reloads the vectors that have been copied through pyKst.
-    </para>
-  </listitem>
-
-  <listitem>
-    <para>
       When a session file is loaded, the current session is cleared.
     </para>
   </listitem>

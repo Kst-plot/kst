@@ -178,9 +178,9 @@ class MatrixDialog : public DataDialog {
     explicit MatrixDialog(ObjectPtr dataObject, QWidget *parent = 0);
     virtual ~MatrixDialog();
     friend class DialogSI;
-    virtual void waitForValidation();
 
   protected:
+    virtual bool dialogValid() const;
 //     virtual QString tagString() const;
     virtual ObjectPtr createNewDataObject();
     virtual ObjectPtr editExistingDataObject() const;

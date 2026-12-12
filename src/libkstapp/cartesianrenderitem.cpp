@@ -47,6 +47,7 @@ void CartesianRenderItem::paintRelations(QPainter *painter) {
     context.painter = painter;
     context.window = QRect(); //no idea if this should be floating point
     context.penWidth = painter->pen().width(); //floating point??
+    context.lineWidthScale = view()->lineWidthScaleFactor();
     context.xLog = plotItem()->xAxis()->axisLog();
     context.yLog = plotItem()->yAxis()->axisLog();
     context.xLogBase = 10.0;

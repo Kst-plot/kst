@@ -184,7 +184,6 @@ class KSTCORE_EXPORT Vector : public Primitive
     virtual QString propertyString() const;
 
     // this is reimplemented but must not be virtual.
-    QByteArray scriptInterface(QList<QByteArray>&command);
 
     /** get an binary array with a number of doubles.
       */
@@ -195,7 +194,6 @@ class KSTCORE_EXPORT Vector : public Primitive
     /** does the vector represent ctime specifically? */
     virtual bool isCTime() const {return false;}
 
-    virtual ScriptInterface* createScriptInterface();
 
   protected:
     /** current number of samples */

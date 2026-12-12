@@ -23,7 +23,6 @@
 
 #include "debug.h"
 #include "objectstore.h"
-#include "scalarscriptinterface.h"
 
 namespace Kst {
 
@@ -57,11 +56,6 @@ QString DataScalar::_automaticDescriptiveName() const {
 QString DataScalar::typeString() const {
   return staticTypeString;
 }
-
-ScriptInterface* DataScalar::createScriptInterface() {
-  return new ScalarDataSI(this);
-}
-
 
 /** return true if it has a valid file and field, or false otherwise */
 bool DataScalar::isValid() const {

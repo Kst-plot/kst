@@ -16,6 +16,7 @@
 #include <QXmlStreamWriter>
 #include <QImageReader>
 #include <QColor>
+#include <QFileInfo>
 
 
 using namespace Kst;
@@ -90,6 +91,7 @@ void DataInterfaceQImageVector::clear()
 
 void DataInterfaceQImageVector::init()
 {
+  _vectorList.append( "INDEX" ); // read() provides it, and fieldList() offers it
   _vectorList.append( "GRAY" );
   _vectorList.append( "RED" );
   _vectorList.append( "GREEN" );
@@ -532,6 +534,10 @@ QStringList QImageSourcePlugin::fieldList(QSettings *cfg,
 
 int QImageSourcePlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
+
+  if (!QFileInfo(filename).isFile()) {
+    return 0;
+  }
 
   QList<QByteArray> formats = QImageReader::supportedImageFormats();
 

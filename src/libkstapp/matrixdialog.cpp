@@ -595,9 +595,9 @@ void MatrixTab::fileNameChanged(const QString &file) {
   _field->clear();
   _field->setEnabled(false);
   _configure->setEnabled(false);
+  validating = true;
   emit sourceChanged();
 
-  validating = true;
   _loader->load(file);
 }
 
@@ -793,8 +793,15 @@ void MatrixDialog::editSingleMode() {
 }
 
 
+bool MatrixDialog::dialogValid() const {
+  return _matrixTab->matrixMode() == MatrixTab::GeneratedMatrix || !_matrixTab->validating;
+}
+
+
 void MatrixDialog::updateButtons() {
-  _buttonBox->button(QDialogButtonBox::Ok)->setEnabled(_matrixTab->matrixMode() == MatrixTab::GeneratedMatrix || !_matrixTab->field().isEmpty());
+  updateApplyButton();
+  _buttonBox->button(QDialogButtonBox::Ok)->setEnabled(_matrixTab->matrixMode() == MatrixTab::GeneratedMatrix ||
+                                                       (!_matrixTab->field().isEmpty() && !_matrixTab->validating));
 }
 
 
@@ -809,18 +816,15 @@ ObjectPtr MatrixDialog::createNewDataObject() {
   }
 }
 
-void MatrixDialog::waitForValidation() {
-  while (_matrixTab->validating) {
-    Sleep::ms(10);
-    QApplication::processEvents();
-  }
-}
-
 ObjectPtr MatrixDialog::createNewDataMatrix() {
 
-  // wait for the validation thread to finish
-  // should only happen with scripting
-  waitForValidation();
+  // OK and Apply are disabled while the file is being validated (see
+  // updateButtons), so this can't happen from the dialog.  It used to
+  // busy-wait here with processEvents(), a nested event loop.
+  if (_matrixTab->validating) {
+    Debug::warning(tr("Matrix not created: its data file is still being validated."));
+    return 0;
+  }
 
   const DataSourcePtr dataSource = _matrixTab->dataSource();
 

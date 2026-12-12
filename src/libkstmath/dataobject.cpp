@@ -27,7 +27,6 @@
 #include "primitive.h"
 #include "settings.h"
 
-#include "dataobjectscriptinterface.h"
 
 #include <QApplication>
 #include <QDir>
@@ -73,8 +72,11 @@ DataObject::~DataObject() {
 
 
 static DataObjectPluginList _pluginList;
+// The same plugins as QObjects (for qobject_cast and their class names).
+static QList<QObject *> _pluginObjects;
 void DataObject::cleanupForExit() {
   _pluginList.clear(); //FIXME?
+  _pluginObjects.clear();
 }
 
 
@@ -266,6 +268,7 @@ void DataObject::scanPlugins() {
   _pluginList.clear(); //FIXME?
 
   DataObjectPluginList tmpList;
+  QList<QObject *> tmpObjects;
 
   Debug::self()->log(tr("Scanning for data-object plugins."));
 
@@ -273,6 +276,7 @@ void DataObject::scanPlugins() {
     //try a cast
     if (DataObjectPluginInterface *basicPlugin = qobject_cast<DataObjectPluginInterface*>(plugin)) {
       tmpList.append(basicPlugin);
+      tmpObjects.append(plugin);
     }
   }
 
@@ -285,6 +289,7 @@ void DataObject::scanPlugins() {
         if (plugin) {
           if (DataObjectPluginInterface *dataObjectPlugin = qobject_cast<DataObjectPluginInterface*>(plugin)) {
             tmpList.append(dataObjectPlugin);
+            tmpObjects.append(plugin);
             Debug::self()->log(QString("Plugin loaded: %1").arg(fileName));
           }
         } else {
@@ -297,6 +302,7 @@ void DataObject::scanPlugins() {
   // Since it is a shared pointer it can't dangle anywhere.
   _pluginList.clear();
   _pluginList = tmpList;
+  _pluginObjects = tmpObjects;
 }
 
 
@@ -304,6 +310,12 @@ void DataObject::initPlugins() {
   if (_pluginList.isEmpty()) {
       scanPlugins();
   }
+}
+
+
+QList<QObject *> Kst::dataObjectPlugins() {
+  DataObject::init();
+  return _pluginObjects;
 }
 
 
@@ -427,33 +439,9 @@ DataObjectPtr DataObject::createPlugin(const QString& name, ObjectStore *store, 
     }
   }
 
-#if 0
-  KService::List sl = KServiceTypeTrader::self()->query("Kst Data Object");
-  for (KService::List::ConstIterator it = sl.constBegin(); it != sl.constEnd(); ++it) {
-    if ((*it)->name() != name) {
-      continue;
-    } else if (DataObjectPtr object = createPlugin(*it)) {
-      return object;
-    }
-  }
-#endif
   return 0L;
 }
 
-
-#if 0
-double *DataObject::vectorRealloced(VectorPtr v, double *memptr, int newSize) const {
-  if (!v) {
-    return 0L;
-  }
-
-  // One would think this needs special locking, but it results in deadlock
-  // in complicated object hierarchies such as filtered vectors.  Therefore if
-  // you call vectorRealloced() and v is not locked by you already, you'd
-  // better lock it!
-  return v->realloced(memptr, newSize);
-}
-#endif
 
 void DataObject::load(const QXmlStreamReader &e) {
   qDebug() << QString("FIXME! Loading of %1 is not implemented yet.").arg(typeString()) << Qt::endl;
@@ -892,57 +880,6 @@ bool DataObjectConfigWidget::configurePropertiesFromXml(ObjectStore *store, QXml
   Q_UNUSED(store);
   Q_UNUSED(attrs);
   return true;
-}
-
-QByteArray DataObject::scriptInterface(QList<QByteArray> &c) {
-  Q_ASSERT(c.size());
-  if(c[0]=="outputVectorHandle") {
-    if (c.size()==2) {
-      QString c1 = QString(c[1]).trimmed();
-      if (_outputVectors.contains(c1)) {
-        return _outputVectors[c1]->Name().toLatin1();
-      } else {
-        return QByteArray("vector not found: ").append(c[1]);
-      }
-    } else {
-      return "outputVectorHandle takes one arg";
-    }
-  } else if(c[0]=="outputScalarHandle") {
-    if (c.size()==2) {
-      QString c1 = QString(c[1]).trimmed();
-      if (_outputScalars.contains(c1)) {
-        return _outputScalars[c1]->Name().toLatin1();
-      } else {
-        return QByteArray("scalar not found: ").append(c[1]);
-      }
-    } else {
-      return "outputScalarHandle takes one arg";
-    }
-  } else if(c[0]=="outputMatrixHandle") {
-    if (c.size()==2) {
-      QString c1 = QString(c[1]).trimmed();
-      if (_outputMatrices.contains(c1)) {
-        return _outputMatrices[c1]->Name().toLatin1();
-      } else {
-        return QByteArray("Matrix not found: ").append(c[1]);
-      }
-    } else {
-      return "outputMatrixHandle takes one arg";
-    }
-  } else if(c[0]=="outputStringHandle") {
-    if (c.size()==2) {
-      QString c1 = QString(c[1]).trimmed();
-      if (_outputStrings.contains(c1)) {
-        return _outputStrings[c1]->Name().toLatin1();
-      } else {
-        return QByteArray("String not found: ").append(c[1]);
-      }
-    } else {
-      return "outputStringHandle takes one arg";
-    }
-  }
-
-  return "No such command...";
 }
 
 // vim: ts=2 sw=2 et

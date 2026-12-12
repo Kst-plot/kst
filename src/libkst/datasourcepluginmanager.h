@@ -43,7 +43,9 @@ class KSTCORE_EXPORT DataSourcePluginManager
 
     static QString pluginFileName(const QString& pluginName);
 
-    static SharedPtr<DataSource> loadSource(ObjectStore *store, const QString& filename, const QString& type = QString());
+    // When the file does not exist, the reason goes to *reason if it is
+    // given, for the caller to report; otherwise it is logged, once per file.
+    static SharedPtr<DataSource> loadSource(ObjectStore *store, const QString& filename, const QString& type = QString(), QString *reason = nullptr);
     //static SharedPtr<DataSource> loadSource(ObjectStore *store, QDomElement& e, bool updatesDisabled = false);
     static SharedPtr<DataSource> findOrLoadSource(ObjectStore *store, const QString& filename, bool updatesDisabled = false);
     static bool validSource(const QString& filename);

@@ -1,0 +1,12 @@
+# LeakSanitizer suppressions for the tests (they matter only in a sanitizer build; kst_add_test()
+# passes this file to every test). Each entry is a known leak that its test is not about: remove
+# the entry when the leak is fixed.
+
+# Kst: the equation parser frees nothing it has built when a parse fails (eparse.y has no
+# %destructor; the grammar is untyped, so adding one means typing it). A few dozen bytes per
+# invalid equation. Known bug, found 2026-12-05 by testeqparser.
+leak:yyparse
+
+# Qt: the NetworkManager network-information plugin, which QtNetwork loads, leaks D-Bus
+# metaobjects (the SSDB tests).
+leak:libqnetworkmanager.so

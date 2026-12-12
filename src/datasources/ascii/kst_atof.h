@@ -59,6 +59,13 @@ public:
   double fromTime(const char*) const;
   inline double toDouble(const char* p) const { return _isFormattedTime ? fromTime(p) : fromDouble(p); }
 
+  // An explicit "nan" or "inf" (any case; "infinity" too) at p, which points just past the
+  // field's sign (sign is -1 or 1)? If so, sets *v and returns true. Explicit values are kept
+  // whatever the NaN mode, which applies to empty and unparsable fields only. Cold: called only
+  // for fields without digits. The field must be followed by a terminator ('\0' or any character
+  // that is not part of "nan"/"inf"), as file buffers are.
+  Q_DECL_COLD_FUNCTION Q_NEVER_INLINE static bool specialValue(const char* p, int sign, double* v);
+
   void setTimeFormat(const QString& format);
   
   double nanValue() const;

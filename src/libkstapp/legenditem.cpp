@@ -19,7 +19,6 @@
 #include "legenditemdialog.h"
 #include "objectstore.h"
 #include "dialogdefaults.h"
-#include "legendscriptinterface.h"
 
 #include <QDebug>
 #include <QGraphicsItem>
@@ -275,7 +274,7 @@ QSize LegendItem::paintRelation(QString name, RelationPtr relation, QPainter *pa
   }
 
   if (draw) {
-    relation->paintLegendSymbol(painter, symbol_size);
+    relation->paintLegendSymbol(painter, symbol_size, view()->lineWidthScaleFactor());
   }
 
   if (relation->symbolLabelOnTop()) {
@@ -422,7 +421,7 @@ bool LegendItem::configureFromXml(QXmlStreamReader &xml, ObjectStore *store) {
         _relations.append(relation);
       }
     } else {
-      parse(xml, validTag);
+      parse(xml, validTag, store);
     }
    } else if (xml.isEndElement()) {
       if (xml.name().toString() != expectedEnd) {
@@ -523,11 +522,6 @@ QString LegendItem::descriptionTip() const {
 
   return tr("Plot: %1 \nContents:\n %2").arg(Name()).arg(contents);
 }
-
-ScriptInterface* LegendItem::createScriptInterface() {
-  return new LegendSI(this);
-}
-
 
 }
 

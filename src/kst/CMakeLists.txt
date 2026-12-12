@@ -8,6 +8,18 @@ target_link_libraries(kst
    Kst6Widgets
    Kst6Core
 )
+
+# Translations: po/kst_common_<lang>.po from KDE's translation system, fetched for releases
+# (devel-docs/launchpad.md) and compiled into kst.
+file(GLOB kst_po_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/po/kst_common_*.po)
+if(kst_po_files)
+	list(TRANSFORM kst_po_files REPLACE ".*/kst_common_(.*)\\.po$" "\\1" OUTPUT_VARIABLE kst_languages)
+	message(STATUS "Translations: ${kst_languages}")
+	kst_add_translations(kst ${kst_po_files})
+else()
+	message(STATUS "Translations: none (no po/kst_common_*.po)")
+endif()
+
 install(TARGETS kst RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 set_target_properties(kst PROPERTIES INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/kst")
@@ -19,13 +31,6 @@ if(UNIX AND NOT APPLE)
 	install(FILES ${man} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 
 	set(k ${kst_dir}/src/kst)
-#	install(FILES ${k}/kstplugin.desktop
-#	              ${k}/kstdatasourceplugin.desktop
-#	              ${k}/kstdataobjectplugin.desktop
-#	              ${k}/kstbasicplugin.desktop
-#	              ${k}/kstfilter.desktop
-#	              ${k}/kstextension.desktop
-#	                                 DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/servicetypes/kst)
     install(FILES ${k}/x-kst.xml      DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/mime/packages)
 
     install(FILES org.kde.kst.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)

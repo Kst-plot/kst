@@ -14,13 +14,14 @@
  *   the Free Software Foundation; either version 2 of the License, or     *
  *   (at your option) any later version.                                   *
  *                                                                         *
- ***************************************************************************/
+ *****************************************************************************/
 
 
 #include "netcdfplugin.h"
 #include "netcdfsource.h"
 
 #include <QFile>
+#include <QFileInfo>
 
 //
 // NetCdfPlugin
@@ -120,6 +121,11 @@ Kst::DataSourceConfigWidget *NetCdfPlugin::configWidget(QSettings *cfg, const QS
 
 int NetCdfPlugin::understands(QSettings *cfg, const QString& filename) const
 {
+  Q_UNUSED(cfg)
+  if (!QFileInfo(filename).isFile()) {
+    return 0;
+  }
+
   try {
     netCDF::NcFile ncfile(filename.toUtf8().data(), netCDF::NcFile::read);
     return 80; // a valid netcdf file

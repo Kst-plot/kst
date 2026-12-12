@@ -466,7 +466,7 @@ QStringList SourceListPlugin::fieldList(QSettings *cfg,
 int SourceListPlugin::understands(QSettings *cfg, const QString& filename) const {
   Q_UNUSED(cfg)
 
-  if (!QFile::exists(filename)) {
+  if (!QFileInfo(filename).isFile()) {
     return 0;
   }
 
@@ -480,6 +480,9 @@ int SourceListPlugin::understands(QSettings *cfg, const QString& filename) const
       line = f.readLine(5000).trimmed();
       if (line.isEmpty()) {
         break;
+      }
+      if (line.contains('\0')) { // a binary file, not a list of file names
+        return 0;
       }
       if (!QFile::exists(line) && !QFileInfo(line).isDir()) {
         return 0;
