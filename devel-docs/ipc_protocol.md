@@ -325,6 +325,11 @@ requests). Allowed before `hello`.
 - `blocked`: why queued writes are waiting, or `null`:
   `{"reason": "modal_dialog", "dialog": "Edit Vector", "since_ms": 4000}` or
   `{"reason": "nested_event_loop", "since_ms": 120}` (section 6.3).
+  It is updated only when the GUI thread next tries to run a queued request:
+  when one arrives, and then every 20-100 ms while requests wait. So with
+  nothing queued it can be out of date: `null` although a dialog is open, or
+  still set after the last waiting request was cancelled. A client (or test)
+  waiting for it to change should send its request first, then poll `ping`.
 - `queue.pending`: this connection's requests not yet answered.
   `queue.position`: how many requests (of all clients) run before this
   connection's next one; `0` if it is running or there is none.
