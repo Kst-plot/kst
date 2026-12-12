@@ -24,6 +24,7 @@ Name[sv]=kst
 Name[tr]=kst
 Name[uk]=kst
 GenericName=Data Viewer
+Keywords=plot;graph;chart;data;time series;spectrum;telemetry;
 GenericName[ar]=عارض بيانات
 GenericName[bs]=Preglednik podataka
 GenericName[ca]=Visualitzador de dades
