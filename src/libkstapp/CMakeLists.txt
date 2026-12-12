@@ -100,6 +100,7 @@ qt_wrap_ui(Kst6App_UI_HEADERS ${Kst6App_UI_FILES})
 
 target_sources(Kst6App PRIVATE
     ${CMAKE_SOURCE_DIR}/src/images/icons.qrc
+    ${CMAKE_SOURCE_DIR}/src/kst/helppages.qrc  # bindings.html, for ShortcutDialog
     aboutdialog.h
     application.h
     applicationsettings.h

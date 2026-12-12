@@ -44,10 +44,12 @@
 #include "vectordialog.h"
 #include "editablevector.h"
 #include "objectstore.h"
+#include "shortcutdialog.h"
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QGroupBox>
 #include <QLineEdit>
+#include <QTextEdit>
 
 using namespace Kst;
 
@@ -110,6 +112,15 @@ private Q_SLOTS:
   void cleanup() {
     closeAllDialogs();
     setInteractive(true);
+  }
+
+  // ---- Help > Keyboard Shortcuts shows bindings.html (its resource once fell out of the build).
+
+  void shortcutDialogShowsBindings() {
+    ShortcutDialog dialog(window());
+    QTextEdit *text = dialog.findChild<QTextEdit *>("text");
+    QVERIFY(text);
+    QVERIFY2(text->toPlainText().contains("Zoom"), qPrintable(text->toPlainText().left(200)));
   }
 
   // ---- The edit dialog of an editable vector (made by scripts) edits only its name.
