@@ -109,7 +109,8 @@ class Client {
         return false;
       };
       if (!take()) {
-        QTest::qWaitFor(take, timeout);
+        // A timeout is not an error here: found stays undefined, and callers check that.
+        (void)QTest::qWaitFor(take, timeout);
       }
       return found;
     }
