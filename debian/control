@@ -26,9 +26,11 @@ Package: kst-doc
 Section: doc
 Architecture: all
 Depends: ${misc:Depends}
-Description: set of tutorials for kst
- Kst is a fast real-time large-dataset viewing and plotting tool. 
- It has basic data analysis functionality, contains many powerful 
+Description: handbook and example files for kst
+ Kst is a fast real-time large-dataset viewing and plotting tool.
+ It has basic data analysis functionality, contains many powerful
  built-in features and is expandable with plugins and extensions.
  .
- This package contains documentation files for kst.
+ This package contains the Kst handbook as HTML, which kst's Help menu
+ opens (without it, Help opens the copy on kst-plot.kde.org), and
+ example data files and a session to try.
