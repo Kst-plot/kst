@@ -1,9 +1,9 @@
 Format: http://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: kst
-Source: http://kst.kde.org/
+Source: https://invent.kde.org/graphics/kst-plot
 
 Files: *
-Copyright: 2003-2010 The University of Toronto
+Copyright: 2003-2026 The University of Toronto
 License: GPL-2.0+
 
 License: GPL-2.0+

@@ -7,7 +7,7 @@ Build-Depends: debhelper-compat (= 13), cmake (>=3.22),
  libnetcdf-c++4-dev, libgsl-dev, extra-cmake-modules,
  libcfitsio-dev, libgetdata-dev, libtiff-dev, libmatio-dev, libhdf5-dev
 Standards-Version: 4.7.0
-Homepage: http://kst.kde.org
+Homepage: https://kst-plot.kde.org/
 
 Package: kst
 Architecture: any
