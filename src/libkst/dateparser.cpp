@@ -87,27 +87,32 @@ QDateTime parsePlanckDate(const QString& dateString) {
         }
         d.setDate(years, d.month(), d.day());
       }
+      [[fallthrough]];
     case 4:
       {
         unsigned month = mainSplit[i++].toUInt();
         d.setDate(d.year(), month, d.day());
       }
+      [[fallthrough]];
     case 3:
       {
         unsigned day = mainSplit[i++].toInt();
         d.setDate(d.year(), d.month(), day);
       }
       edt.setDate(d);
+      [[fallthrough]];
     case 2:
       {
         unsigned hour = mainSplit[i++].toInt();
         t.setHMS(hour, t.minute(), t.second());
       }
+      [[fallthrough]];
     case 1:
       {
         unsigned minute = mainSplit[i].toInt();
         t.setHMS(t.hour(), minute, t.second());
       }
+      [[fallthrough]];
     case 0:
       t.setHMS(t.hour(), t.minute(), seconds);
       edt.setTime(t);

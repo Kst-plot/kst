@@ -10,8 +10,6 @@
  *                                                                         *
  ***************************************************************************/
 
-#define KST_SMALL_PRREALLOC
-
 #include "asciifilebuffer.h"
 
 #include <QtTest>

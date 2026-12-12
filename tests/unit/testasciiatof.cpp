@@ -15,6 +15,7 @@
 
 #include <QtTest>
 #include <QTime>
+#include <QTimeZone>
 
 #include <cmath>
 #include <limits>
@@ -48,7 +49,7 @@ public:
     {
       QDateTime t = QDateTime::fromString(time, fmt);
       if (t.isValid()) {
-        t.setTimeSpec(Qt::UTC);
+        t.setTimeZone(QTimeZone::utc());
         return t.toMSecsSinceEpoch() / 1000.0;
       }
       return 0;

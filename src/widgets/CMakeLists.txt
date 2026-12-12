@@ -58,7 +58,6 @@ target_sources(Kst6Widgets PRIVATE
     filerequester.h
     geticon.h
     gradienteditor.h
-    kstwidgets_export.h
     labelbuilder.h
     labellineedit.h
     matrixselector.h

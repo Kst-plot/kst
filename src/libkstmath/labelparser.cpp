@@ -145,6 +145,7 @@ static Chunk *parseInternal(Chunk *ctail, const QString& txt, uint& start, uint 
 #define EXPAND_GREEK(L_U, L_L, REST, SKIP, UCODE)    \
   case L_L:                                   \
     x=0x20;                                   \
+    [[fallthrough]];                          \
   case L_U:                                   \
     if (txt.mid(from + 1).startsWith(REST)) { \
       *skip = SKIP;                           \
@@ -176,6 +177,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'a':
       x = 0x20;
+      [[fallthrough]];
     case 'A':
       if (txt.mid(from + 1).startsWith(QLatin1String("lpha"))) {
         *skip = 5;
@@ -191,6 +193,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'c':
       x = 0x20;
+      [[fallthrough]];
     case 'C':
       if (txt.mid(from + 1).startsWith(QLatin1String("hi"))) {
         *skip = 3;
@@ -205,6 +208,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'e':
       x = 0x20;
+      [[fallthrough]];
     case 'E':
       if (txt.mid(from + 1).startsWith(QLatin1String("psilon"))) {
         *skip = 7;
@@ -223,6 +227,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'g':
       x = 0x20;
+      [[fallthrough]];
     case 'G':
       if (txt.mid(from + 1).startsWith(QLatin1String("amma"))) {
         *skip = 5;
@@ -241,6 +246,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'i':
       x = 0x20;
+      [[fallthrough]];
     case 'I':
       if (txt.mid(from + 1).startsWith(QLatin1String("ota"))) {
         *skip = 4;
@@ -259,6 +265,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'l':
       x = 0x20;
+      [[fallthrough]];
     case 'L':
       if (txt.mid(from + 1).startsWith(QLatin1String("ambda"))) {
         *skip = 6;
@@ -277,6 +284,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'n':
       x = 0x20;
+      [[fallthrough]];
     case 'N':
       if (txt.mid(from + 1).startsWith('u')) {
         *skip = 2;
@@ -303,6 +311,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'o':
       x = 0x20;
+      [[fallthrough]];
     case 'O':
       if (txt.mid(from + 1).startsWith(QLatin1String("verline{"))) {
         if ((*tail)->group) {
@@ -333,6 +342,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'p':
       x = 0x20;
+      [[fallthrough]];
     case 'P':
       if (txt.mid(from + 1).startsWith('i')) {
         *skip = 2;
@@ -363,6 +373,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 't':
       x = 0x20;
+      [[fallthrough]];
     case 'T':
       if (txt.mid(from + 1).startsWith(QLatin1String("extcolor{"))) { // \textcolor{color}{text}
         if ((*tail)->group) {
@@ -426,6 +437,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 's':
       x = 0x20;
+      [[fallthrough]];
     case 'S':
       if (txt.mid(from + 1).startsWith(QLatin1String("igma"))) {
         *skip = 5;
@@ -444,6 +456,7 @@ inline bool parseOutChar(const QString& txt, uint from, int *skip, Chunk **tail,
 
     case 'u':
       x = 0x20;
+      [[fallthrough]];
     case 'U':
       if (txt.mid(from + 1).startsWith(QLatin1String("nderline{"))) {
         if ((*tail)->group) {
@@ -537,6 +550,7 @@ static Chunk *parseInternal(Chunk *ctail, const QString& txt, uint& start, uint 
         break;
       case 0x5e:   // ^
         dir = Chunk::Up;
+        [[fallthrough]];
       case 0x5f:   // _ (dir is set to Down at beginning of loop)
         if (ctail->text.isEmpty() && !ctail->group) {
           setNormalChar(c, &ctail);

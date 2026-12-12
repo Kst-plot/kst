@@ -14,7 +14,9 @@
 #include <QtTest>
 
 #include <math_kst.h>
-#include <kst_inf.h>
+#include <limits>
+
+static const double INF = std::numeric_limits<double>::infinity();
 #include <enodes.h>
 #include <eparse-eh.h>
 #include <objectstore.h>
