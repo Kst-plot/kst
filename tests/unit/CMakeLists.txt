@@ -81,3 +81,13 @@ kst_add_test(testsampleplugins
     KST_SAMPLE_DATASOURCE_PLUGIN="$<TARGET_FILE:datasource_sampledatasource>"
   LABELS unit)
 add_dependencies(testsampleplugins sampleplugin datasource_sampledatasource)
+
+# The handbook built from docbook/ (if meinproc was found): Help finds it, and its links resolve
+kst_add_test(testhandbook
+  SOURCES testhandbook.cpp
+  LIBS Kst6App
+  LABELS unit)
+if(TARGET handbook)
+  target_compile_definitions(testhandbook PRIVATE KST_HAVE_HANDBOOK)
+  add_dependencies(testhandbook handbook)
+endif()

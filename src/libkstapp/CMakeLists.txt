@@ -152,6 +152,7 @@ target_sources(Kst6App PRIVATE
     generaltab.h
     graphicsfactory.h
     gridtab.h
+    handbook.h
     histogramdialog.h
     imagedialog.h
     labelcreator.h
@@ -280,6 +281,7 @@ target_sources(Kst6App PRIVATE
     generaltab.cpp
     graphicsfactory.cpp
     gridtab.cpp
+    handbook.cpp
     histogramdialog.cpp
     imagedialog.cpp
     labelcreator.cpp

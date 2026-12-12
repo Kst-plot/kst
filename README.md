@@ -32,13 +32,20 @@ lists what it found when it runs:
 | matio    | MATLAB .mat files                                        |
 | libtiff  | 16-bit TIFF images                                       |
 
+Two tools are optional too. kdoctools' `meinproc6` (or `meinproc5`) builds the
+handbook, which is installed in `share/kst/handbook` and opened by Help; without
+it, Help opens the web copy. Qt's `lrelease` (`qt6-l10n-tools` on Ubuntu)
+compiles the translations in `po/`, which `./get-translations` fetches from KDE.
+
 On Ubuntu or Debian:
 
 ```bash
 sudo apt install cmake ninja-build g++ qt6-base-dev qt6-svg-dev qt6-tools-dev \
     libgetdata-dev libgsl-dev libnetcdf-c++4-dev libcfitsio-dev libhdf5-dev \
-    libmatio-dev libtiff-dev
+    libmatio-dev libtiff-dev kdoctools6 qt6-l10n-tools
 ```
+
+(`kdoctools6` is `kdoctools5` on Ubuntu 24.04.)
 
 Then, from the source directory:
 

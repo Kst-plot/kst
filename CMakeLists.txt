@@ -78,6 +78,7 @@ include_directories(${CMAKE_BINARY_DIR})
 
 
 add_subdirectory(src)
+add_subdirectory(docbook)
 
 # Tests (see tests/CMakeLists.txt and devel-docs/test_plan.md). Keep this OFF by default, and
 # don't switch to the standard BUILD_TESTING (default ON): packaging builds such as the Launchpad

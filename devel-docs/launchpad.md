@@ -93,6 +93,10 @@ strings show in English. The build compiles `po/` into kst, which needs lrelease
 `qt6-l10n-tools` in `debian/control`'s Build-Depends. CMake prints "Translations: ar;ca;..."
 when it finds them, and warns if lrelease is missing.
 
+The build also makes the handbook (docbook/CMakeLists.txt) with meinproc from `kdoctools5`,
+also in Build-Depends, and installs it in `usr/share/kst/handbook`, where Help looks for it;
+`kst-doc.install` ships that directory. CMake prints "Handbook: built with meinproc5".
+
 Add a new entry at the top of `debian/changelog`. The format must be exact: two spaces before
 `*`, one space before `--`, two spaces between the email and the date (`date -R` gives it):
 

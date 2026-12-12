@@ -50,6 +50,7 @@
 #include "themedialog.h"
 #include "differentiatecurvesdialog.h"
 #include "filtermultipledialog.h"
+#include "handbook.h"
 #include "choosecolordialog.h"
 #include "changedatasampledialog.h"
 #include "changefiledialog.h"
@@ -2691,8 +2692,7 @@ void MainWindow::openRecentDataFile()
 }
 
 void MainWindow::docBookStarter() {
-  QString link = "https://kst-plot.kde.org/docbook/html/index.html";
-  QDesktopServices::openUrl(QUrl(link));
+  QDesktopServices::openUrl(handbookUrl());
 }
 
 
