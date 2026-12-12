@@ -595,38 +595,6 @@ QStringList DataSourcePluginManager::fieldListForSource(const QString& filename,
 }
 */
 
-# if 0
-QStringList DataSourcePluginManager::matrixListForSource(const QString& filename, const QString& type, QString *outType, bool *complete) {
-  if (filename == "stdin" || filename == "-") {
-    return QStringList();
-  }
-
-  QString fn = obtainFile(filename);
-  if (fn.isEmpty()) {
-    return QStringList();
-  }
-
-  QList<PluginSortContainer> bestPlugins = bestPluginsForSource(fn, type);
-  QStringList rc;
-  for (QList<PluginSortContainer>::Iterator i = bestPlugins.begin(); i != bestPlugins.end(); ++i) {
-    QString typeSuggestion;
-    rc = (*i).plugin->matrixList(settingsObject(), fn, QString(), &typeSuggestion, complete);
-    if (!rc.isEmpty()) {
-      if (outType) {
-        if (typeSuggestion.isEmpty()) {
-          *outType = (*i).plugin->provides()[0];
-        } else {
-          *outType = typeSuggestion;
-        }
-      }
-      break;
-    }
-  }
-
-  return rc;
-}
-#endif
-
 
 QStringList DataSourcePluginManager::scalarListForSource(const QString& filename, const QString& type, QString *outType, bool *complete) {
   if (filename == "stdin" || filename == "-") {

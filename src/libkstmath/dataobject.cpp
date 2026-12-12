@@ -439,33 +439,9 @@ DataObjectPtr DataObject::createPlugin(const QString& name, ObjectStore *store, 
     }
   }
 
-#if 0
-  KService::List sl = KServiceTypeTrader::self()->query("Kst Data Object");
-  for (KService::List::ConstIterator it = sl.constBegin(); it != sl.constEnd(); ++it) {
-    if ((*it)->name() != name) {
-      continue;
-    } else if (DataObjectPtr object = createPlugin(*it)) {
-      return object;
-    }
-  }
-#endif
   return 0L;
 }
 
-
-#if 0
-double *DataObject::vectorRealloced(VectorPtr v, double *memptr, int newSize) const {
-  if (!v) {
-    return 0L;
-  }
-
-  // One would think this needs special locking, but it results in deadlock
-  // in complicated object hierarchies such as filtered vectors.  Therefore if
-  // you call vectorRealloced() and v is not locked by you already, you'd
-  // better lock it!
-  return v->realloced(memptr, newSize);
-}
-#endif
 
 void DataObject::load(const QXmlStreamReader &e) {
   qDebug() << QString("FIXME! Loading of %1 is not implemented yet.").arg(typeString()) << Qt::endl;

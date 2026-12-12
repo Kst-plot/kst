@@ -243,13 +243,6 @@ double Vector::interpolateNoHoles(int in_i, int ns_i) const {
 }
 
 
-#if 0
-double kstInterpolateNoHoles(double *_v, int _size, int in_i, int ns_i) {
-  GENERATE_INTERPOLATION
-}
-#endif
-
-
 #undef FIND_LEFT
 #undef FIND_RIGHT
 #undef RETURN_LAST_NON_HOLE

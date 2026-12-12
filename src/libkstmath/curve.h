@@ -132,23 +132,6 @@ class KSTMATH_EXPORT Curve: public Relation
     virtual QColor headColor() const { return HeadColor; }
     virtual void setHeadColor(const QColor& new_c);
 
-#if 0
-    void pushColor(const QColor& c) { _colorStack.push(color()); setColor(c); }
-    void popColor() { setColor(_colorStack.pop()); }
-    void pushLineWidth(double w) { _widthStack.push(lineWidth()); setLineWidth(w); }
-    void popLineWidth() { setLineWidth(_widthStack.pop()); }
-    void pushLineStyle(int s) { _lineStyleStack.push(lineStyle()); setLineStyle(s); }
-    void popLineStyle() { setLineStyle(_lineStyleStack.pop()); }
-    void pushPointStyle(int s) { _pointStyleStack.push(PointType); PointType = s; }
-    void popPointStyle() { PointType = _pointStyleStack.pop(); }
-    void pushHasPoints(bool h) { _hasPointsStack.push(hasPoints()); setHasPoints(h); }
-    void popHasPoints() { setHasPoints(_hasPointsStack.pop()); }
-    void pushHasLines(bool h) { _hasLinesStack.push(hasLines()); setHasLines(h); }
-    void popHasLines() { setHasLines(_hasLinesStack.pop()); }
-    void pushPointDensity(int d) { _pointDensityStack.push(pointDensity()); setPointDensity(d); }
-    void popPointDensity() { setPointDensity(_pointDensityStack.pop()); }
-#endif
-
     //virtual RelationPtr makeDuplicate(QMap<RelationPtr, RelationPtr> &duplicatedRelations);
     virtual RelationPtr makeDuplicate() const;
 
@@ -202,16 +185,6 @@ class KSTMATH_EXPORT Curve: public Relation
     QColor Color;
     QColor HeadColor;
     QColor BarFillColor;
-
-#if 0
-    QStack<double> _widthStack;
-    QStack<QColor> _colorStack;
-    QStack<int> _pointStyleStack;
-    QStack<int> _lineStyleStack;
-    QStack<bool> _hasPointsStack;
-    QStack<bool> _hasLinesStack;
-    QStack<int> _pointDensityStack;
-#endif
 
     QVector<QPolygonF> _polygons;
     QVector<QLineF> _lines;

@@ -35,11 +35,7 @@ using namespace AsciiCharacterTraits;
 
 
 // Enable QASSERT in QVarLengthArray  when using [] on data
-#if 0
-#define checkedData constArray
-#else
 #define checkedData constPointer // loads faster in debug mode
-#endif
 
 
 //-------------------------------------------------------------------------------------------

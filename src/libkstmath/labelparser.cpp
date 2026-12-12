@@ -136,38 +136,6 @@ inline QColor parseColor(const QString& txt, int *skip) {
                          // outside of QColor, make sure that this is called
                          // -after- we try our own formats.  Every cycle
                          // counts in here.
-#if 0
-  // This is rr,gg,bb support.  I'm not sure about supporting H,S,V or even
-  // about compatibility with LaTeX so for now we don't support it.  If it's
-  // ever re-enabled, make sure that testcases are added.
-  if (!color.isValid()) {
-    // the color is in the format "r,g,b"
-    QStringList components = QStringList::split(',', endPart, true);
-    if (components.count() == 3) {
-      int colors[3] = { 0, 0, 0 };
-      int base = 10;
-
-      // assume the colors are given as decimal numbers unless we have a hex value in the string
-      QRegularExpression rx("[A-F]", QRegularExpression::CaseInsensitiveOption);
-      if (rx.match(endPart).hasMatch()) {
-        base = 16;
-      }
-
-      bool ok = true;
-      colors[0] = components[0].toInt(&ok, base);
-      if (ok) {
-        colors[1] = components[1].toInt(&ok, base);
-      }
-      if (ok) {
-        colors[2] = components[2].toInt(&ok, base);
-      }
-
-      if (ok) {
-        color.setRgb(colors[0], colors[1], colors[2]);
-      } // Should error out?
-    }
-  }
-#endif
   return color;
 }
 
@@ -689,11 +657,6 @@ static Chunk *parseInternal(Chunk *ctail, const QString& txt, uint& start, uint 
         }
         break;
       default:
-#if 0
-        if (ctail->vOffset != Chunk::None && (!ctail->text.isEmpty() || ctail->locked())) {
-          ctail = new Chunk(ctail->prev, Chunk::None, false, true);
-        }
-#endif
         if (ctail->vOffset != Chunk::None && (!ctail->text.isEmpty() || ctail->locked())) {
           while (ctail->vOffset != Chunk::None && (!ctail->text.isEmpty() || ctail->locked())) {
             ctail = ctail->prev;

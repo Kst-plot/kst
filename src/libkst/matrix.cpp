@@ -474,23 +474,6 @@ bool Matrix::resizeZ(int sz, bool reinit) {
 }
 
 
-#if 0
-bool Matrix::resize(int xSize, int ySize, bool reinit) {
-  int oldNX = _nX;
-  int oldNY = _nY;
-  _nX = xSize;
-  _nY = ySize;
-  if (resizeZ(xSize*ySize, reinit)) {
-    return true;
-  } else {
-    _nX = oldNX;
-    _nY = oldNY;
-    return false;
-  }
-}
-#endif
-
-
 // Resize the matrix to xSize x ySize, maintaining the values in the current
 // positions. If reinit is set, new entries will be initialized to 0.
 // Otherwise, they will not be set.  The behavior in that case is undefined.
