@@ -26,6 +26,8 @@
 #include <QWidget>
 #include <QDebug>
 
+#include <iterator>
+
 namespace Kst {
 
 namespace {
@@ -562,6 +564,53 @@ void resetNameIndexes() {
    max_viewitemnum = 0; // view item
    max_datasourcenum = 0; // datasource
 
+}
+
+// every name index, for NameIndexSnapshot
+static int *const allNameIndexes[] = {
+    &_vectornum,
+    &_pluginnum,
+    &_csdnum,
+    &_curvecnum,
+    &_equationnum,
+    &_histogramnum,
+    &_imagenum,
+    &_psdnum,
+    &_scalarnum,
+    &_stringnum,
+    &_matrixnum,
+    &_plotnum,
+    &_legendnum,
+    &_viewitemnum,
+    &_datasourcenum,
+    &max_vectornum,
+    &max_pluginnum,
+    &max_csdnum,
+    &max_curvenum,
+    &max_equationnum,
+    &max_histogramnum,
+    &max_imagenum,
+    &max_psdnum,
+    &max_scalarnum,
+    &max_stringnum,
+    &max_matrixnum,
+    &max_plotnum,
+    &max_legendnum,
+    &max_viewitemnum,
+    &max_datasourcenum
+};
+
+NameIndexSnapshot::NameIndexSnapshot() {
+  static_assert(std::size(allNameIndexes) == sizeof(_saved) / sizeof(_saved[0]), "one slot per name index");
+  for (size_t i = 0; i < std::size(allNameIndexes); ++i) {
+    _saved[i] = *allNameIndexes[i];
+  }
+}
+
+NameIndexSnapshot::~NameIndexSnapshot() {
+  for (size_t i = 0; i < std::size(allNameIndexes); ++i) {
+    *allNameIndexes[i] = _saved[i];
+  }
 }
 
 void advanceNameIndexesPastMax() {

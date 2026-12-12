@@ -70,6 +70,21 @@ KSTCORE_EXPORT void resetNameIndexes();
 // Set every name index past the largest short name number used
 KSTCORE_EXPORT void advanceNameIndexesPastMax();
 
+// Saves every name index and puts them all back when destroyed, for objects made
+// only to be looked at (in a scratch ObjectStore, whose clear() resets the indexes)
+// that must not use up or reset the session's short names.
+class KSTCORE_EXPORT NameIndexSnapshot
+{
+  public:
+    NameIndexSnapshot();
+    ~NameIndexSnapshot();
+    NameIndexSnapshot(const NameIndexSnapshot &) = delete;
+    NameIndexSnapshot &operator=(const NameIndexSnapshot &) = delete;
+
+  private:
+    int _saved[30];
+};
+
 class KSTCORE_EXPORT NamedObject 
 {
 public: 

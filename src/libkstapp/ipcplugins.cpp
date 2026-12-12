@@ -625,39 +625,31 @@ void addAbstractTypes(Registry &r) {
 }
 
 // A plugin's lists of inputs and outputs live on its objects, not on its
-// factory: make one in a scratch store (without outputs) and ask it.  Short
-// name counters are put back, so that this costs the session no handles.
+// factory: make one in a scratch store (without outputs) and ask it.  All the
+// short name indexes are put back (the scratch store's clear() resets them),
+// so that this neither costs the session handles nor makes it reuse them: the
+// server starts after the command line has made its curves and plots.
 struct IoLists {
   QStringList vectorsIn, scalarsIn, stringsIn, vectorsOut, scalarsOut, stringsOut;
 };
 
 bool probe(DataObjectPluginInterface *iface, IoLists *lists) {
-  int *const counters[] = {&_pluginnum, &max_pluginnum, &_vectornum, &max_vectornum, &_scalarnum,
-                           &max_scalarnum, &_stringnum, &max_stringnum, &_matrixnum, &max_matrixnum};
-  int saved[std::size(counters)];
-  for (size_t i = 0; i < std::size(counters); ++i) {
-    saved[i] = *counters[i];
-  }
+  NameIndexSnapshot keepNames;
+  ObjectStore scratch;
+  DataObjectConfigWidget *widget = DataObject::pluginWidget(iface->pluginName());
+  DataObject *created = iface->create(&scratch, widget, false);
+  delete widget;
   bool ok = false;
-  {
-    ObjectStore scratch;
-    DataObjectConfigWidget *widget = DataObject::pluginWidget(iface->pluginName());
-    DataObject *created = iface->create(&scratch, widget, false);
-    delete widget;
-    if (BasicPluginPtr p = kst_cast<BasicPlugin>(created)) {
-      lists->vectorsIn = p->inputVectorList();
-      lists->scalarsIn = p->inputScalarList();
-      lists->stringsIn = p->inputStringList();
-      lists->vectorsOut = p->outputVectorList();
-      lists->scalarsOut = p->outputScalarList();
-      lists->stringsOut = p->outputStringList();
-      ok = true;
-    }
-    scratch.clear();
+  if (BasicPluginPtr p = kst_cast<BasicPlugin>(created)) {
+    lists->vectorsIn = p->inputVectorList();
+    lists->scalarsIn = p->inputScalarList();
+    lists->stringsIn = p->inputStringList();
+    lists->vectorsOut = p->outputVectorList();
+    lists->scalarsOut = p->outputScalarList();
+    lists->stringsOut = p->outputStringList();
+    ok = true;
   }
-  for (size_t i = 0; i < std::size(counters); ++i) {
-    *counters[i] = saved[i];
-  }
+  scratch.clear();
   return ok;
 }
 
