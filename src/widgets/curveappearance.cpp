@@ -21,6 +21,7 @@
 #include <QColorDialog>
 
 #include "colorsequence.h"
+#include "devicepixelratio.h"
 
 namespace Kst {
 
@@ -571,7 +572,7 @@ void CurveAppearance::loadWidgetDefaults() {
 
 bool CurveAppearance::event(QEvent *event) {
   bool result = QWidget::event(event);
-  if (event->type() == QEvent::DevicePixelRatioChange) {
+  if (Kst::isDevicePixelRatioChange(event)) {
     populateSymbolCombos();
     populateLineStyleCombo();
     drawSampleLine();

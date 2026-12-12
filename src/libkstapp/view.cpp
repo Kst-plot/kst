@@ -46,6 +46,7 @@
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QtCore/qmath.h>
+#include "devicepixelratio.h"
 
 namespace Kst {
 
@@ -266,7 +267,7 @@ QPointF View::snapPoint(const QPointF &point) {
 
 
 bool View::event(QEvent *event) {
-  if (event->type() == QEvent::DevicePixelRatioChange) {
+  if (Kst::isDevicePixelRatioChange(event)) {
     setPlotBordersDirty(true);
     foreach (PlotItem *plot, PlotItemManager::self()->plotsForView(this)) {
       plot->setPlotPixmapDirty(true);

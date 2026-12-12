@@ -20,6 +20,7 @@
 #include <QtMath>
 
 #include "palette.h"
+#include "devicepixelratio.h"
 
 namespace Kst {
 
@@ -128,7 +129,7 @@ void ColorPalette::refresh( const QString & palette ) {
 
 bool ColorPalette::event(QEvent *event) {
   bool result = QWidget::event(event);
-  if (event->type() == QEvent::DevicePixelRatioChange) {
+  if (Kst::isDevicePixelRatioChange(event)) {
     if (ui->_palette->currentIndex() == -1) {
       clearSelection();
     } else {
