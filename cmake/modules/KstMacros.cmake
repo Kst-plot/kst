@@ -64,3 +64,31 @@ function(kst_add_plugin folder name)
         install(TARGETS ${_name} LIBRARY DESTINATION ${kst_install_plugins})
     endif()
 endfunction()
+
+
+# Compile .po translations (kst_common_<lang>.po, from KDE's translation system) with lrelease
+# and embed them in `target` as :/i18n/kst_common_<lang>.qm, where Kst::installTranslations()
+# looks for them. Call it from the directory that creates `target`.
+function(kst_add_translations target)
+	if(NOT TARGET Qt6::lrelease)
+		message(STATUS "lrelease not found: ${target} gets no translations")
+		return()
+	endif()
+	set(_qm_files)
+	foreach(_po ${ARGN})
+		get_filename_component(_base ${_po} NAME_WE)
+		set(_qm ${CMAKE_CURRENT_BINARY_DIR}/i18n/${_base}.qm)
+		add_custom_command(OUTPUT ${_qm}
+			COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/i18n
+			COMMAND Qt6::lrelease -silent ${_po} -qm ${_qm}
+			DEPENDS ${_po}
+			VERBATIM)
+		list(APPEND _qm_files ${_qm})
+	endforeach()
+	if(_qm_files)
+		qt_add_resources(${target} ${target}_translations
+			PREFIX /i18n
+			BASE ${CMAKE_CURRENT_BINARY_DIR}/i18n
+			FILES ${_qm_files})
+	endif()
+endfunction()

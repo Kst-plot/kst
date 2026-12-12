@@ -207,6 +207,7 @@ target_sources(Kst6App PRIVATE
     svgitem.h
     tabwidget.h
     themedialog.h
+    translations.h
     vectordialog.h
     vectormodel.h
     view.h
@@ -336,6 +337,7 @@ target_sources(Kst6App PRIVATE
     svgitem.cpp
     tabwidget.cpp
     themedialog.cpp
+    translations.cpp
     vectordialog.cpp
     vectormodel.cpp
     view.cpp

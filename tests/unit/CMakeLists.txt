@@ -64,3 +64,10 @@ kst_add_test(testcleanuplayoutview
   SOURCES testcleanuplayoutview.cpp
   LIBS Kst6App
   LABELS unit)
+
+# Translations compiled into the program (kst_add_translations) and loaded at startup
+kst_add_test(testtranslations
+  SOURCES testtranslations.cpp
+  LIBS Kst6App
+  LABELS unit)
+kst_add_translations(testtranslations ${PROJECT_SOURCE_DIR}/tests/data/i18n/kst_common_fr.po)

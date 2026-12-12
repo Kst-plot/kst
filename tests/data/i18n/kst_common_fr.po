@@ -1,0 +1,11 @@
+# Test fixture for testtranslations: one string from kst's real catalog, in the format KDE's
+# translation system produces: with X-Qt-Contexts, msgctxt is "<Qt class>|<disambiguation>".
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"X-Qt-Contexts: true\n"
+
+msgctxt "Kst::MainWindow|"
+msgid "&File"
+msgstr "&Fichier"
