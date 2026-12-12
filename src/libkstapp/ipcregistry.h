@@ -76,7 +76,7 @@ struct KSTAPP_EXPORT Target {
   mutable ObjectPtr object;   // SharedPtr propagates const; handlers change objects
   QPointer<ViewItem> item;
 
-  bool isNull() const { return !object && !item; }
+  bool isNull() const { return !object && item.isNull(); }   // !item needs ViewItem complete with Qt 6.4
   QString handle() const;
   QString name() const;
 };

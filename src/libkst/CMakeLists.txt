@@ -34,6 +34,7 @@ target_sources(Kst6Core PRIVATE
     datavector.h
     dateparser.h
     debug.h
+    devicepixelratio.h
     editablematrix.h
     editablevector.h
     events.h
