@@ -81,6 +81,18 @@ UBUNTU-NOBLE covers 24.04 and later. UBUNTU-JAMMY (22.04) no longer builds since
     git switch UBUNTU-NOBLE
     git merge master
 
+Fetch the current translations from KDE and commit them. `po/` is git-ignored, and Launchpad
+builds without network access, so the release's translations must be in the branch. The
+script replaces the old files, so `-A` also removes languages that fell below the cutoff:
+
+    ./get-translations
+    git add -A -f po
+
+It ships each language that is at least 90% translated (`--min` changes that); untranslated
+strings show in English. The build compiles `po/` into kst, which needs lrelease: keep
+`qt6-l10n-tools` in `debian/control`'s Build-Depends. CMake prints "Translations: ar;ca;..."
+when it finds them, and warns if lrelease is missing.
+
 Add a new entry at the top of `debian/changelog`. The format must be exact: two spaces before
 `*`, one space before `--`, two spaces between the email and the date (`date -R` gives it):
 
@@ -97,7 +109,7 @@ its Build-Depends).  Get the date with `date -R`.
 
 Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble container), then:
 
-    git commit -am "debian: 3.2.0+ppa1"
+    git commit -am "debian: 3.2.0+ppa1"   # includes the staged po/ files
     git push github UBUNTU-NOBLE
     git switch master
 

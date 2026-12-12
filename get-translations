@@ -1,14 +1,121 @@
-#!/bin/bash
+#!/usr/bin/env python3
+"""Fetch kst's translations from KDE's translation system into po/.
 
-./l10n-fetch-po-files.py
+KDE translators work on kst_common.pot, which KDE's scripty builds nightly from Messages.sh.
+Their files are in svn, one directory per language. This fetches each kst_common.po that is
+at least --min percent translated, as po/kst_common_<lang>.po. The build compiles whatever is
+in po/ into kst (kst_add_translations() in cmake/modules/KstMacros.cmake).
 
-# only ship listed tranlations
-mkdir po_all
-mv po/* po_all
-for tr in ca ca@valencia de en_GB fr nl pl pt pt_BR sv uk
-do
-    file=kst_common_$tr.po
-    echo "using translation $tr"
-    cp po_all/$file po
-done
+po/ is not in git on master. For a release it is committed on the packaging branch
+(devel-docs/launchpad.md, step 4), because Launchpad builds without network access.
 
+Run from kst's top-level directory. Needs svn and msgfmt (gettext).
+"""
+
+import argparse
+import concurrent.futures
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+SVN_ROOT = "svn://anonsvn.kde.org/home/kde/trunk/l10n-kf6/"
+CATALOG = "messages/kst-plot/kst_common.po"
+OUTPUT_DIR = pathlib.Path("po")
+OUTPUT_PATTERN = "kst_common_{}.po"
+
+RE_STATS = re.compile(r"(\d+) translated message")
+RE_FUZZY = re.compile(r"(\d+) fuzzy translation")
+RE_UNTRANSLATED = re.compile(r"(\d+) untranslated message")
+
+
+def svn_cat(path):
+    """Contents of an svn file, or None if it doesn't exist."""
+    result = subprocess.run(["svn", "cat", SVN_ROOT + path], capture_output=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def percent_translated(data):
+    """Percentage of messages translated (not fuzzy, not empty), from msgfmt --statistics."""
+    with tempfile.NamedTemporaryFile(suffix=".po") as po:
+        po.write(data)
+        po.flush()
+        result = subprocess.run(["msgfmt", "--statistics", "-o", "/dev/null", po.name],
+                                capture_output=True, text=True)
+    counts = [int(m.group(1)) if m else 0
+              for m in (r.search(result.stderr) for r in (RE_STATS, RE_FUZZY, RE_UNTRANSLATED))]
+    total = sum(counts)
+    return 100.0 * counts[0] / total if total else 0.0
+
+
+def fix_up(data):
+    """Make a KDE .po file readable by lrelease."""
+    text = data.decode("utf-8")
+    # lrelease misreads "#~|" (the previous msgid of an obsolete message) as a translation.
+    text = re.sub(r"^#~\| ", "# ~| ", text, flags=re.MULTILINE)
+    # Without X-Qt-Contexts, lrelease reads msgctxt as a comment, not as "<class>|<comment>".
+    # KDE adds it, because Messages.sh makes the template with lconvert; make sure.
+    header_end = text.find("\n\n")
+    if "X-Qt-Contexts: true" not in text[:header_end]:
+        text = text[:header_end] + '\n"X-Qt-Contexts: true\\n"' + text[header_end:]
+    return text.encode("utf-8")
+
+
+def fetch(lang):
+    data = svn_cat(lang + "/" + CATALOG)
+    if data is None:
+        return lang, None, None
+    return lang, percent_translated(data), data
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--min", type=float, default=90.0,
+                        help="minimum percent translated to ship a language (default: %(default)s)")
+    parser.add_argument("languages", nargs="*",
+                        help="fetch only these languages (default: all KDE languages)")
+    args = parser.parse_args()
+
+    if not pathlib.Path("Messages.sh").exists():
+        sys.exit("Run this from kst's top-level directory.")
+
+    languages = args.languages
+    if not languages:
+        subdirs = svn_cat("subdirs")
+        if subdirs is None:
+            sys.exit("Can't read the language list from " + SVN_ROOT)
+        languages = subdirs.decode().split()
+
+    # Qt drops a locale's @modifier (sr_RS@latin is sr_RS to QLocale), so a file for a variant
+    # like ca@valencia or sr@latin would never be loaded.
+    variants = [lang for lang in languages if "@" in lang]
+    languages = [lang for lang in languages if "@" not in lang and lang != "en"]
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = sorted(pool.map(fetch, languages))
+
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    for old in OUTPUT_DIR.glob(OUTPUT_PATTERN.format("*")):
+        old.unlink()
+
+    shipped, skipped = [], []
+    for lang, percent, data in results:
+        if data is None:
+            continue
+        if percent >= args.min:
+            (OUTPUT_DIR / OUTPUT_PATTERN.format(lang)).write_bytes(fix_up(data))
+            shipped.append(lang)
+            print(f"  {lang:8} {percent:5.1f}%  shipped")
+        else:
+            skipped.append(lang)
+            print(f"  {lang:8} {percent:5.1f}%")
+
+    print(f"\nShipped {len(shipped)} languages (>= {args.min:g}%) in {OUTPUT_DIR}/: {' '.join(shipped)}")
+    print(f"Below the cutoff: {' '.join(skipped) or 'none'}")
+    if variants:
+        print(f"Not fetched (Qt can't select @variants): {' '.join(variants)}")
+
+
+if __name__ == "__main__":
+    main()

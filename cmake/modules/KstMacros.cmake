@@ -71,7 +71,7 @@ endfunction()
 # looks for them. Call it from the directory that creates `target`.
 function(kst_add_translations target)
 	if(NOT TARGET Qt6::lrelease)
-		message(STATUS "lrelease not found: ${target} gets no translations")
+		message(WARNING "lrelease (qt6-l10n-tools) not found: ${target} gets no translations")
 		return()
 	endif()
 	set(_qm_files)
