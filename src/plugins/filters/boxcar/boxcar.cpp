@@ -13,6 +13,9 @@
 #include "objectstore.h"
 #include "ui_boxcarconfig.h"
 
+#include <QtMath>
+#include <QVector>
+
 static const QString& VECTOR_IN = "Y Vector";
 static const QString& SCALAR_IN = "Samples Scalar";
 static const QString& VECTOR_OUT = "Y";
@@ -135,63 +138,68 @@ class ConfigBoxcarPlugin : public Kst::DataObjectConfigWidget, public Ui_BoxcarC
 
     virtual void updateLabels() {
       double sr = sampleRateSpin();
-      double box_len = 11.0; //selectedScalar()->value();
+      int box_len = 11;
       if (selectedScalar()) {
-        int i_box_len = selectedScalar()->value();
-        i_box_len = i_box_len/2;
-        box_len = i_box_len*2+1;
-        //selectedScalar()->setValue(box_len);
+        box_len = int(selectedScalar()->value());
       }
-      double stages = stagesSpin();
+      int stages = qMax(1, stagesSpin());
+
+      auto oddLen = [](int len) {
+        if (len % 2 == 0) {
+          len -= 1;
+        }
+        return qMax(1, len);
+      };
+
+      // Build the exact sequence of stage box lengths used in algorithm().
+      QVector<int> lengths;
+      lengths.reserve(stages);
+      int n_max = oddLen(box_len);
+      lengths.append(n_max);
+      if (stages > 1) {
+        double A = pow(0.5, 1.0 / double(stages + 1));
+        double scaled_boxlen = box_len;
+        for (int s = 1; s < stages; ++s) {
+          scaled_boxlen *= A;
+          int nk = oddLen(qMax(3, int(scaled_boxlen)));
+          lengths.append(nk);
+          n_max = qMax(n_max, nk);
+        }
+      }
+
+      // Solve H_total(f) = 0.5 (-6 dB amplitude, matching the Butterworth plugins)
+      // on [0, 1/n_max], where the cascaded Dirichlet kernel is strictly decreasing.
+      auto response = [&](double f) {
+        if (f <= 0.0) {
+          return 1.0;
+        }
+        double s_den = sin(M_PI * f);
+        double h = 1.0;
+        for (int nk : lengths) {
+          if (nk > 1) {
+            h *= sin(M_PI * f * nk) / (nk * s_den);
+          }
+        }
+        return h;
+      };
 
       double cutoff;
-      double f;
-      double p;
-
-      // Cutoff relations emperically determined.
-      // an anylytic is possible, but... not worth it?
-      switch((int)box_len) {
-      case 3:
-        if (stages <5.1) {
-          f = 0.2094;
-          p = -0.67;
-          cutoff = f/powf(2.0,p) * powf(stages+1.0, p);
-        } else {
-          f = 0.0860584165582;
-          p = -0.49;
-          cutoff = f/powf(8.0,p) * powf(stages+1.0, p);
+      if (n_max <= 1) {
+        cutoff = 0.5 * sr;
+      } else {
+        double lo = 0.0;
+        double hi = 1.0 / double(n_max);
+        const double target = 0.5;
+        for (int iter = 0; iter < 30; ++iter) {
+          double mid = 0.5 * (lo + hi);
+          if (response(mid) > target) {
+            lo = mid;
+          } else {
+            hi = mid;
+          }
         }
-      break;
-      case 5:
-        if (stages <5.1) {
-          f = 0.122474516267;
-          p = -0.32;
-          cutoff = f/powf(2.0,p) * powf(stages+1.0, p);
-        } else {
-          f = 0.07535;
-          p = -0.45;
-          cutoff = f/powf(8.0,p) * powf(stages+1.0, p);
-        }
-      break;
-      case 7:
-        if (stages <5.1) {
-          f = 0.0868583287554;
-          p = -0.35;
-          cutoff = f/powf(2.0,p) * powf(stages+1.0, p);
-        } else {
-          f = 0.052;
-          p = -0.45;
-          cutoff = f/powf(8.0,p) * powf(stages+1.0, p);
-        }
-      break;
-      default:
-        f = 0.58/box_len;
-        p=-0.427 + 0.07*(9/stages - 1);
-        cutoff = f/powf(2.0,p) * powf(stages+1.0, p);
-        break;
+        cutoff = 0.5 * (lo + hi) * sr;
       }
-
-      cutoff *= sr;
 
       QString str = QString("%1 Hz").arg(cutoff, 0, 'g', 2);
       _cutoffLabel->setText(str);
