@@ -43,7 +43,6 @@ target_sources(Kst6Core PRIVATE
     generatedmatrix.h
     generatedvector.h
     index_kst.h
-    kst_inf.h
     ksttimers.h
     ksttimezone.h
     labelinfo.h

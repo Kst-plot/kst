@@ -14,7 +14,6 @@
 #include "asciisourceconfig.h"
 
 //#include "math_kst.h"
-#include "kst_inf.h"
 
 #include "kst_atof.h"
 //#include "measuretime.h"

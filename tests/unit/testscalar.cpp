@@ -18,7 +18,9 @@
 #include <scalar.h>
 
 #include <math_kst.h>
-#include <kst_inf.h>
+#include <limits>
+
+static const double INF = std::numeric_limits<double>::infinity();
 
 #include <datacollection.h>
 #include <objectstore.h>
