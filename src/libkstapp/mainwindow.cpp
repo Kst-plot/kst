@@ -111,9 +111,6 @@ MainWindow::MainWindow() :
     _highlightPoint(false),
     _openingFile(false),
     _statusBarTimeout(0),
-#if defined(__QNX__)
-    qnxToolbarsVisible(true),
-#endif
     _ae_width(1280),
     _ae_height(1024),
     _ae_display(2),
@@ -157,11 +154,6 @@ MainWindow::MainWindow() :
   updateRecentKstFiles();
   setAcceptDrops(true);
 
-#if defined(__QNX__)
-  // We want to be able to intercept bezel gestures, which show up in Qt as menu button keyPressEvents.
-  qApp->installEventFilter(this);
-  qnxToggleToolbarVisibility();
-#endif
 
 }
 
@@ -2735,17 +2727,12 @@ bool MainWindow::isTiedTabs() {
 }
 
 void MainWindow::readSettings() {
-#if defined(__QNX__) || defined(__ANDROID__)
-  // There is only one size we want on mobile platforms - full screen!
-  setWindowState(Qt::WindowFullScreen);
-#else
   QByteArray geo = _settings.value("geometry").toByteArray();
   if (!geo.isEmpty()) {
       restoreGeometry(geo);
   } else {
       setGeometry(50, 50, 800, 600);
   }
-#endif // defined(__QNX__) || defined(__ANDROID__)
 
   restoreState(_settings.value("toolbarState").toByteArray());
   _tabTiedAct->setChecked(_settings.value("tieTabs").toBool());
@@ -2800,52 +2787,6 @@ void MainWindow::cleanUpDataSourceList() {
   _doc->objectStore()->cleanUpDataSourceList();
 }
 
-#if defined(__QNX__)
-bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
-  if (!qApp->activeWindow()) {
-    activateWindow();
-  }
-  if (event->type() == QEvent::KeyPress) {
-    QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
-    if (keyEvent->key()==Qt::Key_Menu) { // i.e., bezel swipe gesture...
-      qnxToggleToolbarVisibility();
-    }
-    return false;
-  } else if (event->type() == QEvent::MouseButtonPress && obj != menuBar()) {
-    if (_qnxToolbarsVisible) qnxToggleToolbarVisibility();
-    update();
-    return false;
-  } else if (event->type() == QEvent::WindowActivate) {
-    update();
-    return false;
-  } else {
-    return QObject::eventFilter(obj, event);
-  }
-}
-
-void MainWindow::keyPressEvent(QKeyEvent *event) {
-  if ((event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Menu)) {
-    qnxToggleToolbarVisibility();
-  }
-}
-
-void MainWindow::qnxToggleToolbarVisibility() {
-  if (_qnxLastToolbarEvent.msecsTo(QDateTime::currentDateTime()) < 100) {
-    return; // HACK
-  }
-  _qnxLastToolbarEvent = QDateTime::currentDateTime();
-  menuBar()->setVisible(!_qnxToolbarsVisible);
-  statusBar()->setVisible(!_qnxToolbarsVisible);
-  _fileToolBar->setVisible(!_qnxToolbarsVisible);
-  _editToolBar->setVisible(!_qnxToolbarsVisible);
-  _toolsToolBar->setVisible(!_qnxToolbarsVisible);
-  _rangeToolBar->setVisible(!_qnxToolbarsVisible);
-  _modeToolBar->setVisible(!_qnxToolbarsVisible);
-  _plotLayoutToolBar->setVisible(!_qnxToolbarsVisible);
-  _annotationToolBar->setVisible(!_qnxToolbarsVisible);
-  _qnxToolbarsVisible = !_qnxToolbarsVisible;
-}
-#endif
 
 }
 

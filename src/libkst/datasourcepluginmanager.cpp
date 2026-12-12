@@ -62,9 +62,6 @@ QStringList Kst::pluginSearchPaths()
   QString path = rootDir.canonicalPath() + '/';
   pluginPaths << path + QLatin1String("plugins");
   pluginPaths << path + QLatin1String(KST_INSTALL_PLUGINS);
-#if defined(__QNX__)
-  pluginPaths << "app/native/plugins";
-#endif
 
   // rootDir.cdUp();
   // path = rootDir.canonicalPath() + '/';

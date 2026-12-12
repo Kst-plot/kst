@@ -18,9 +18,6 @@
 #include <QPointer>
 #include <QLabel>
 
-#if defined(__QNX__)
-#include <QDateTime>
-#endif // defined(__QNX__)
 
 class QMenu;
 class QAction;
@@ -231,11 +228,6 @@ public Q_SLOTS:
 
     void dragEnterEvent(QDragEnterEvent *event);
     void dropEvent(QDropEvent *event);
-#if defined(__QNX__)
-    void keyPressEvent(QKeyEvent *event);
-    bool eventFilter(QObject *obj, QEvent *event);
-    void qnxToggleToolbarVisibility();
-#endif // defined(__QNX__)
 
   private:
     Document *_doc;
@@ -385,10 +377,6 @@ public Q_SLOTS:
     QList<QAction*> _bottomRecentDataActions;
     QString _statusBarMessage;
     int _statusBarTimeout;
-#if defined(__QNX__)
-    bool _qnxToolbarsVisible;
-    QDateTime _qnxLastToolbarEvent;
-#endif // defined(__QNX__)
 
     // autoExportGraphics fields
     QString _ae_filename;

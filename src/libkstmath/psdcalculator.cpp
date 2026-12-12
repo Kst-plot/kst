@@ -295,14 +295,10 @@ int PSDCalculator::calculatePowerSpectrum(
 
     nsamples += currentCopyLen;
 
-#if !defined(__QNX__)
     rdft(_fft_len, 1, _a); //real discrete fourier transorm on _a.
     if (cross_spectra) {
       rdft(_fft_len, 1, _b); //real discrete fourier transorm on _b.
     }
-#else
-    Q_ASSERT(0); // there is a linking problem when not compling with pch. . .
-#endif
 
     if (cross_spectra) {
       output[0] += _a[0] * _b[0];

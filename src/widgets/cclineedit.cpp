@@ -80,12 +80,6 @@ bool CategoricalCompleter::eventFilter(QObject *o, QEvent *e)
     } else {
         QKeyEvent *ke = static_cast<QKeyEvent *>(e);
         int key=ke->key();
-#if defined(__QNX__) || defined(__ANDROID__)
-        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
-            _tableView->hide();
-            return 1;
-        }
-#endif
         int cc=_tableView->currentIndex().column();
         bool cantMoveRight=(cc==_tableView->model()->columnCount()-1);
         bool cantMoveLeft=!cc;
@@ -433,9 +427,7 @@ void CCLineEdit::insert(const QString &i,bool stringIsCompletion)
     connect(timer,SIGNAL(timeout()),_cc->_tableView,SLOT(updateSuggestions()));
     connect(timer,SIGNAL(timeout()),timer,SLOT(deleteLater()));
     timer->start(0);
-#if !defined(__QNX__) && !defined(__ANDROID__)
     setFocus();
-#endif
 }
 
 void CCLineEdit::divide(QString x)
@@ -972,12 +964,6 @@ QVariant CCTableModel::headerData ( int section, Qt::Orientation orientation, in
 // CCTableView
 CCTableView::CCTableView(CompletionCase* data) : _data(data), origModel(0), completer(0), _le(0), _te(0), _goingRight(0)
 {
-#if defined(__QNX__) || defined(__ANDROID__)
-    _close = new QPushButton("X", this);
-    _close->setGeometry(width()-50,0,40,40);
-    _close->show();
-    connect(_close, SIGNAL(clicked()), this, SLOT(hide()));
-#endif
 
     setSelectionMode(QAbstractItemView::SingleSelection);
     setSelectionBehavior(QAbstractItemView::SelectItems);
@@ -1114,9 +1100,6 @@ void CCTableView::showEvent(QShowEvent *)
 
 void CCTableView::resizeEvent(QResizeEvent*ev)
 {
-#if defined(__QNX__) || defined(__ANDROID__)
-    _close->setGeometry(width()-50,0,40,40);
-#endif
     QTableView::resizeEvent(ev);
 }
 
