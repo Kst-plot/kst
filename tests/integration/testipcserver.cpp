@@ -1239,18 +1239,40 @@ private Q_SLOTS:
   }
 
   void disconnectWithQueuedRequests() {
-    // A client that goes away with requests still queued does not upset the others.
+    // A client that goes away with requests still queued does not upset the others: its queue is
+    // dropped, and theirs runs. Each step waits for what the server reports (ping is answered by
+    // the I/O thread, so it gets through while writes are held), never for a fixed time.
     auto *dialog = new ApplicationSettingsDialog(window());
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
+    QTRY_VERIFY(QApplication::activeModalWidget() == dialog);
+
+    auto ping = [](Client &c) { return result(c.call("ping")); };
+    auto blockedReason = [&](Client &c) {
+      return ping(c).value("gui").toObject().value("blocked").toObject().value("reason").toString();
+    };
+    auto queue = [&](Client &c, const char *key) { return ping(c).value("queue").toObject().value(key).toInt(); };
+
+    auto stays = connectClient();
+    QJsonValue kept;
     {
       auto gone = connectClient();
       gone->request("object.create", obj({{"type", "scalar"}, {"props", obj({{"name", "orphan"}})}}));
-      QTest::qWait(100);
+      // "blocked" is what the GUI thread found when it last looked at the queue, after the create
+      // arrived: wait for that. The create is then held, not run: still pending.
+      QTRY_COMPARE_WITH_TIMEOUT(blockedReason(*gone), QStringLiteral("modal_dialog"), Timeout);
+      QCOMPARE(queue(*gone, "pending"), 1);
+
+      kept = stays->request("object.create", obj({{"type", "scalar"}, {"props", obj({{"name", "kept"}})}}));
+      QCOMPARE(queue(*stays, "position"), 1);   // behind the orphan
     }
+    // Once the server has dropped the closed connection's queue, nothing is ahead of "kept".
+    QTRY_COMPARE_WITH_TIMEOUT(queue(*stays, "position"), 0, Timeout);
+
     dialog->close();
-    auto c = connectClient();
-    QCOMPARE(result(c->call("object.list", obj({{"name", "orphan"}}))).value("objects").toArray().size(), 0);
+    QVERIFY(stays->waitFor(kept).toObject().contains("result"));
+    QCOMPARE(result(stays->call("object.list", obj({{"name", "kept"}}))).value("objects").toArray().size(), 1);
+    QCOMPARE(result(stays->call("object.list", obj({{"name", "orphan"}}))).value("objects").toArray().size(), 0);
   }
 
   // ---- The kst binary
