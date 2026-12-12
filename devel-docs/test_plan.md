@@ -22,7 +22,7 @@ all passing in `build/` and in `build-asan/` (ASAN+UBSan, with the known leaks i
   by tier: unit gains testapplicationsettings, testsessionformat, testdatasourcepreparation,
   testmatrixframecount (no plugins from disk); integration gains testdatavectorstreaming,
   testshortnames (load real plugins); `ssdb/` holds the 2 SSDB tests. Fixtures in `tests/data/`
-  (`fitstable_testcase/` kept though unused: its plugin is not built; `matlab.kst` in
+  (`fitstable_testcase/` kept though unused, then removed with its plugin on 2026-12-11; `matlab.kst` in
   `data/sessions/` for step 6). Generators in `tools/` with a README; all four build
   (`replay.c` needed `<sys/time.h>`). Deleted: `kstcontrol/` (README.kstScript updated),
   `realloc/`, `main.cpp`, `HOWTO`, `regressions/` (the old SSDB tests and its CMake). Kept

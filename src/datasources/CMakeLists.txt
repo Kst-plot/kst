@@ -27,8 +27,6 @@ endif()
 if(TARGET CFITSIO::CFITSIO)
 	include_directories(${CFITSIO_INCLUDE_DIR})
 	kst_add_plugin(. fitsimage LINK_LIBRARIES ${CFITSIO_LIBRARIES})
-  #kst_add_plugin(. fitstable)
-	#kst_add_plugin(. healpix)
 endif()
 
 if(TARGET Netcdf::Netcdf)

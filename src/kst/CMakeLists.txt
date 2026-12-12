@@ -19,13 +19,6 @@ if(UNIX AND NOT APPLE)
 	install(FILES ${man} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 
 	set(k ${kst_dir}/src/kst)
-#	install(FILES ${k}/kstplugin.desktop
-#	              ${k}/kstdatasourceplugin.desktop
-#	              ${k}/kstdataobjectplugin.desktop
-#	              ${k}/kstbasicplugin.desktop
-#	              ${k}/kstfilter.desktop
-#	              ${k}/kstextension.desktop
-#	                                 DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/servicetypes/kst)
     install(FILES ${k}/x-kst.xml      DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/mime/packages)
 
     install(FILES org.kde.kst.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)

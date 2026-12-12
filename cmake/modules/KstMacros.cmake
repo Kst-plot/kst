@@ -14,7 +14,6 @@
 # ***************************************************************************
 
 include(MergedFilesBuild)
-# include(KstPchSupport)
 
 macro(kst_dbg)
 	foreach(it ${ARGN})
