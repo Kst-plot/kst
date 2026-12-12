@@ -18,6 +18,9 @@ kst_add_plugin(. qimagesource)
 kst_add_plugin(. sourcelist)
 kst_add_plugin(. its)
 
+# Template for new data sources: built so it keeps compiling, but not installed
+kst_add_plugin(. sampledatasource NO_INSTALL)
+
 if(TARGET Getdata::getdata)
 	include_directories(${GETDATA_INCLUDE_DIR})
   kst_add_plugin(. dirfilesource LINK_LIBRARIES ${GETDATA_LIBRARIES})

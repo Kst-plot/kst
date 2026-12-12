@@ -26,8 +26,11 @@ macro(kst_init_plugin dir)
 	set(kst_plugin_prefix ${ARGN})
 endmacro()
 
+# kst_add_plugin(<folder> <name> [NO_INSTALL] [LINK_LIBRARIES libs...])
+# NO_INSTALL is for the sample plugins: they are built so they keep compiling, but go to
+# ${CMAKE_BINARY_DIR}/samples, where kst doesn't look for plugins, and aren't installed.
 function(kst_add_plugin folder name)
-    cmake_parse_arguments(ARG "" "" "LINK_LIBRARIES" ${ARGN})
+    cmake_parse_arguments(ARG "NO_INSTALL" "" "LINK_LIBRARIES" ${ARGN})
 
 	message("Building plugin ${folder}/${name}")
     set(_name ${kst_plugin_prefix}${folder}_${name})
@@ -35,6 +38,7 @@ function(kst_add_plugin folder name)
     string(REPLACE / _  _name ${_name})
     string(REPLACE __ _ _name ${_name})
     string(REPLACE __ _ _name ${_name})
+    string(REGEX REPLACE "^_" "" _name ${_name})
 
     set(_folder ${folder}/${name})
     file(GLOB _sources     ${_folder}/*.c)
@@ -59,6 +63,11 @@ function(kst_add_plugin folder name)
         INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/kst"
     )
     
+    if(ARG_NO_INSTALL)
+        set_target_properties(${_name} PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/samples)
+        return()
+    endif()
+
     # Install the plugin
     if(NOT APPLE)
         install(TARGETS ${_name} LIBRARY DESTINATION ${kst_install_plugins})

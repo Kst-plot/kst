@@ -75,3 +75,6 @@ endif()
 
 
 
+
+# Template for new data-object plugins: built so it keeps compiling, but not installed
+kst_add_plugin(. sampleplugin NO_INSTALL)

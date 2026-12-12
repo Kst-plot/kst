@@ -71,3 +71,13 @@ kst_add_test(testtranslations
   LIBS Kst6App
   LABELS unit)
 kst_add_translations(testtranslations ${PROJECT_SOURCE_DIR}/tests/data/i18n/kst_common_fr.po)
+
+# The sample plugins (templates, built but not installed) still load as plugins
+kst_add_test(testsampleplugins
+  SOURCES testsampleplugins.cpp
+  LIBS Kst6Math
+  DEFINITIONS
+    KST_SAMPLE_DATAOBJECT_PLUGIN="$<TARGET_FILE:sampleplugin>"
+    KST_SAMPLE_DATASOURCE_PLUGIN="$<TARGET_FILE:datasource_sampledatasource>"
+  LABELS unit)
+add_dependencies(testsampleplugins sampleplugin datasource_sampledatasource)
