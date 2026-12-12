@@ -5,5 +5,5 @@ Abstract: KST is a data plotting and manipulation program with powerful plugin s
 Section: Science/Data Analysis
 
 Format: HTML
-Index: /usr/share/kst/handbook/html/index.html
-Files: /usr/share/kst/handbook/html/*.html
+Index: /usr/share/doc/kst-doc/handbook/html/index.html
+Files: /usr/share/doc/kst-doc/handbook/html/*.html
