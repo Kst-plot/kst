@@ -13,19 +13,20 @@
 #ifndef HANDBOOK_H
 #define HANDBOOK_H
 
-#include <QStringList>
+#include <QString>
 #include <QUrl>
 
 namespace Kst {
 
-// Where Help > Kst User's Guide goes: the handbook installed with kst
-// (share/kst/handbook/html/index.html, built by docbook/CMakeLists.txt) if there is one, and
-// otherwise the copy on kst-plot.kde.org.
+// Where Help > Kst User's Guide goes: the handbook installed with kst (built by
+// docbook/CMakeLists.txt) if there is one, and otherwise the copy on kst-plot.kde.org.
+// In a Flatpak it is always the web copy: kst would hand the browser its index.html through the
+// document portal, which shares that one file but not the stylesheet, images and other pages.
 QUrl handbookUrl();
 
-// The local index.html files handbookUrl() tries, in order: next to the program
-// (<bin>/../share/kst/handbook, which is also the build tree), then the XDG data directories.
-QStringList handbookCandidates();
+// The local handbook's index.html, whether or not it exists: <bin>/../KST_HANDBOOK_DIR/html/,
+// which is also where the build tree has it.
+QString handbookIndexPath();
 
 }
 

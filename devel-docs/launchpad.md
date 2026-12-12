@@ -94,8 +94,12 @@ strings show in English. The build compiles `po/` into kst, which needs lrelease
 when it finds them, and warns if lrelease is missing.
 
 The build also makes the handbook (docbook/CMakeLists.txt) with meinproc from `kdoctools5`,
-also in Build-Depends, and installs it in `usr/share/kst/handbook`, where Help looks for it;
-`kst-doc.install` ships that directory. CMake prints "Handbook: built with meinproc5".
+also in Build-Depends, and installs it in `usr/share/doc/kst/handbook` (CMake's default
+`KST_HANDBOOK_DIR`), where Help looks for it and where the snap Firefox (Ubuntu's default browser)
+can read it: snaps see the system's `/usr/share/doc` but not the rest of `/usr/share`.
+`kst-doc.install` ships that directory; Debian lets a -doc package use its main package's doc
+directory, as debhelper does for the examples. CMake prints "Handbook: built with meinproc5,
+installed in share/doc/kst/handbook".
 
 Add a new entry at the top of `debian/changelog`. The format must be exact: two spaces before
 `*`, one space before `--`, two spaces between the email and the date (`date -R` gives it):
