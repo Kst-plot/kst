@@ -68,7 +68,7 @@ void TestDataSource::testAscii() {
 
   {
     QTemporaryFile tf;
-    tf.open();
+    QVERIFY(tf.open());
     QTextStream ts(&tf);
     // comment lines, also indented ones, are skipped (the default comment character is "#")
     ts << "#" << Qt::endl;
@@ -131,7 +131,7 @@ void TestDataSource::testAscii() {
 
   {
     QTemporaryFile tf;
-    tf.open();
+    QVERIFY(tf.open());
     QTextStream ts(&tf);
     ts << "2e-1 \t .1415" << Qt::endl;
     ts << "nan -.4e-2" << Qt::endl;
@@ -195,7 +195,7 @@ void TestDataSource::testAscii() {
 
   {
     QTemporaryFile tf;
-    tf.open();
+    QVERIFY(tf.open());
     QTextStream ts(&tf);
     ts << "2 4" << Qt::endl;
 
@@ -248,7 +248,7 @@ void TestDataSource::testAscii() {
 
   {
     QTemporaryFile tf;
-    tf.open();
+    QVERIFY(tf.open());
     QTextStream ts(&tf);
     ts << ";" << Qt::endl;
 
@@ -263,7 +263,7 @@ void TestDataSource::testAscii() {
 
   {
     QTemporaryFile tf;
-    tf.open();
+    QVERIFY(tf.open());
     QTextStream ts(&tf);
     for (int i = 0; i < 39000; ++i) {
       ts << i << " " <<  i + 100 << " " << i + 1000 << Qt::endl;

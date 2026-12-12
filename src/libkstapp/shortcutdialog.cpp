@@ -37,12 +37,16 @@ ShortcutDialog::ShortcutDialog(QWidget *parent)
 
    initHelpPages();
    QFile htmlfile(":html/bindings.html");
-   htmlfile.open(QIODevice::ReadOnly | QIODevice::Text);
+   QString msg;
+   if (htmlfile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+     msg = htmlfile.readAll();
+   } else {
+     qWarning() << "Unable to open shortcut help resource:" << htmlfile.errorString();
+     msg = tr("Unable to load keyboard shortcut help.");
+   }
 
-   QString msg(htmlfile.readAll());
-
-  text->setText(msg);
-  text->setReadOnly(true);
+   text->setText(msg);
+   text->setReadOnly(true);
 
 }
 

@@ -167,7 +167,7 @@ void TestPSD::testPSD() {
 //   printf("Y Vector name [%s]", kstCHL[0].yVectorName());
 
   QTemporaryFile tf;
-  tf.open();
+  QVERIFY(tf.open());
   QXmlStreamWriter xml;
   xml.setDevice(&tf);
   xml.setAutoFormatting(true);
