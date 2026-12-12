@@ -3,10 +3,11 @@
 # meinproc (KDE's DocBook processor, from kdoctools) turns it into one page per section, using
 # KDE's web stylesheet: the default one links its CSS as help:/ URLs, which only KHelpCenter can
 # open. The pages link ../common/ for KDE's stylesheet and logo, so the layout is
-#     share/kst/handbook/html/*.html, *.png
-#     share/kst/handbook/common/
-# in the build tree (so build/bin/kst finds it) and installed. Kst::handbookUrl() looks for it
-# and falls back to the web copy. Without meinproc there is no local handbook.
+#     ${KST_HANDBOOK_DIR}/html/*.html, *.png
+#     ${KST_HANDBOOK_DIR}/common/
+# in the build tree (so build/bin/kst finds it) and installed (KST_HANDBOOK_DIR is set in the
+# top CMakeLists.txt; share/doc/kst/handbook by default). Kst::handbookUrl() looks for it and
+# falls back to the web copy. Without meinproc there is no local handbook.
 #
 # docbook/kst/doMakeHtml builds the same pages for kst-plot.kde.org.
 
@@ -38,7 +39,7 @@ foreach(_f ${_stylesheet} ${_common}/kde-default.css)
 endforeach()
 
 set(_src ${CMAKE_CURRENT_SOURCE_DIR}/kst)
-set(_out ${CMAKE_BINARY_DIR}/share/kst/handbook)
+set(_out ${CMAKE_BINARY_DIR}/${KST_HANDBOOK_DIR})
 file(GLOB _docbook CONFIGURE_DEPENDS ${_src}/*.docbook)
 file(GLOB _images CONFIGURE_DEPENDS ${_src}/*.png)
 
@@ -55,5 +56,5 @@ add_custom_command(OUTPUT ${_out}/html/index.html
 	VERBATIM)
 add_custom_target(handbook ALL DEPENDS ${_out}/html/index.html)
 
-install(DIRECTORY ${_out} DESTINATION ${CMAKE_INSTALL_DATADIR}/kst)
-message(STATUS "Handbook: built with ${_name}, installed in ${CMAKE_INSTALL_DATADIR}/kst/handbook")
+install(DIRECTORY ${_out}/ DESTINATION ${KST_HANDBOOK_DIR})
+message(STATUS "Handbook: built with ${_name}, installed in ${KST_HANDBOOK_DIR}")

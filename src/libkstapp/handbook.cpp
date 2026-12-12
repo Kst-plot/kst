@@ -15,31 +15,24 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QStandardPaths>
 
 namespace Kst {
 
-static const char *const HandbookIndex = "kst/handbook/html/index.html";
 static const char *const WebHandbook = "https://kst-plot.kde.org/docbook/html/index.html";
 
-QStringList handbookCandidates() {
-  QStringList candidates;
-  candidates << QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../share/")
-                                + QLatin1String(HandbookIndex));
-  for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
-    const QString path = QDir::cleanPath(dir + QLatin1Char('/') + QLatin1String(HandbookIndex));
-    if (!candidates.contains(path)) {
-      candidates << path;
-    }
-  }
-  return candidates;
+QString handbookIndexPath() {
+  return QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../")
+                         + QStringLiteral(KST_HANDBOOK_DIR) + QStringLiteral("/html/index.html"));
+}
+
+static bool inFlatpak() {
+  return qEnvironmentVariableIsSet("FLATPAK_ID") || QFileInfo::exists(QStringLiteral("/.flatpak-info"));
 }
 
 QUrl handbookUrl() {
-  for (const QString &path : handbookCandidates()) {
-    if (QFileInfo::exists(path)) {
-      return QUrl::fromLocalFile(path);
-    }
+  const QString path = handbookIndexPath();
+  if (!inFlatpak() && QFileInfo::exists(path)) {
+    return QUrl::fromLocalFile(path);
   }
   return QUrl(QLatin1String(WebHandbook));
 }

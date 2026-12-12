@@ -33,8 +33,9 @@ lists what it found when it runs:
 | libtiff  | 16-bit TIFF images                                       |
 
 Two tools are optional too. kdoctools' `meinproc6` (or `meinproc5`) builds the
-handbook, which is installed in `share/kst/handbook` and opened by Help; without
-it, Help opens the web copy. Qt's `lrelease` (`qt6-l10n-tools` on Ubuntu)
+handbook, which is installed in `share/doc/kst/handbook` (packagers can change that
+with `-DKST_HANDBOOK_DIR=...`) and opened by Help; without it, Help opens the web
+copy. Qt's `lrelease` (`qt6-l10n-tools` on Ubuntu)
 compiles the translations in `po/`, which `./get-translations` fetches from KDE.
 
 On Ubuntu or Debian:

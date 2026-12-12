@@ -35,6 +35,14 @@ set(kst_binary_name kst)
 
 set(kst_install_plugins "${CMAKE_INSTALL_LIBDIR}/kst" CACHE PATH "Kst plugin installation directory")
 
+# The handbook (docbook/CMakeLists.txt), relative to the install prefix and to the build tree:
+# kst looks for it at <bin>/../${KST_HANDBOOK_DIR}. Packagers can set their distribution's doc
+# directory (openSUSE's is share/doc/packages/kst).
+set(KST_HANDBOOK_DIR "share/doc/kst/handbook" CACHE STRING "Handbook directory, relative to the prefix")
+if(IS_ABSOLUTE "${KST_HANDBOOK_DIR}")
+	message(FATAL_ERROR "KST_HANDBOOK_DIR must be relative to the install prefix: ${KST_HANDBOOK_DIR}")
+endif()
+
 # Add more options as needed, or revisit legacy options if required
 
 message(STATUS)
