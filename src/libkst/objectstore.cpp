@@ -237,11 +237,12 @@ void ObjectStore::ensureUniqueShortName(Object *o) {
   }
   // Nothing refers to an object that is only now being added, so it is the
   // one to rename.  Past the largest index used, the new name is unused.
-  const QString oldName = o->Name();
+  // Only short names in the message: the new object is not set up yet, and
+  // its descriptive name may need what it does not have (a curve's vectors).
   advanceNameIndexesPastMax();
   o->renewShortName();
-  Debug::self()->log(QString("Short name %1 was already used by %2; renamed %3 to %4.")
-                     .arg(shortName, other->Name(), oldName, o->Name()), Debug::Warning);
+  Debug::self()->log(QString("Short name %1 was already used by %2; the new object is %3.")
+                     .arg(shortName, other->Name(), o->shortName()), Debug::Warning);
 }
 
 QList<ObjectStore::ShortNameRepair> ObjectStore::repairDuplicateShortNames() {

@@ -28,6 +28,7 @@
 #include "document.h"
 #include "editablevector.h"
 #include "matrix.h"
+#include "namedobject.h"
 #include "interactive.h"
 #include "ipcprotocol.h"
 #include "ipcregistry.h"
@@ -258,10 +259,27 @@ private Q_SLOTS:
     }
     f.close();
 
+    // Starting the server registers each plugin type by probing one in a scratch store. That must
+    // leave the session's short name indexes alone: kst starts the server after the command line
+    // has made its curves and plots, and resetting the indexes gave the next curve a used name.
+    Kst::_curvecnum = 7;
+    Kst::max_curvenum = 6;
+    Kst::_plotnum = 5;
+    Kst::max_plotnum = 4;
+    Kst::_datasourcenum = 3;
+    Kst::max_datasourcenum = 2;
+
     Ipc::Server::Options options;
     options.socketPath = _socket;
     _server = std::make_unique<Ipc::Server>(options);
     QVERIFY(_server->start());
+    QVERIFY(Ipc::Registry::self().type(QStringLiteral("boxcar_low_pass_filter")));   // probed
+    QCOMPARE(Kst::_curvecnum, 7);
+    QCOMPARE(Kst::max_curvenum, 6);
+    QCOMPARE(Kst::_plotnum, 5);
+    QCOMPARE(Kst::max_plotnum, 4);
+    QCOMPARE(Kst::_datasourcenum, 3);
+    QCOMPARE(Kst::max_datasourcenum, 2);
     QVERIFY(_server->isListening());
     QCOMPARE(qgetenv("KST_SESSION"), QFile::encodeName(_socket));
     QVERIFY(QFileInfo(_socket).exists());
