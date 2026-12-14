@@ -77,6 +77,10 @@ class KSTMATH_EXPORT EventMonitorEntry : public DataObject {
     virtual QString descriptionTip() const;
 
     virtual void internalUpdate();
+    // The vectors its expression uses are not among its input vectors:
+    // count them too, so that it runs when they change.
+    qint64 minInputSerial() const override;
+    qint64 maxInputSerialOfLastChange() const override;
   protected:
     EventMonitorEntry(ObjectStore *store);
     ~EventMonitorEntry();

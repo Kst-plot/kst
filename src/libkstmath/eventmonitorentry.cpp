@@ -223,6 +223,24 @@ void EventMonitorEntry::setEvent(const QString& strEvent) {
 }
 
 
+qint64 EventMonitorEntry::minInputSerial() const {
+  qint64 serial = DataObject::minInputSerial();
+  for (VectorMap::ConstIterator i = _vectorsUsed.constBegin(); i != _vectorsUsed.constEnd(); ++i) {
+    serial = qMin(serial, i.value()->serial());
+  }
+  return serial;
+}
+
+
+qint64 EventMonitorEntry::maxInputSerialOfLastChange() const {
+  qint64 serial = DataObject::maxInputSerialOfLastChange();
+  for (VectorMap::ConstIterator i = _vectorsUsed.constBegin(); i != _vectorsUsed.constEnd(); ++i) {
+    serial = qMax(serial, i.value()->serialOfLastChange());
+  }
+  return serial;
+}
+
+
 bool EventMonitorEntry::needToEvaluate() {
   // Always: its output vectors and match count are read (by plots, by
   // scripts) whether or not it logs.  doLog() checks what to log.
