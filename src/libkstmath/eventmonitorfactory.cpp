@@ -32,7 +32,7 @@ EventMonitorFactory::~EventMonitorFactory() {
 DataObjectPtr EventMonitorFactory::generateObject(ObjectStore *store, QXmlStreamReader& xml) {
   Q_ASSERT(store);
 
-  QString equation, description, emailRecipients, script;
+  QString equation, description, emailRecipients, script, descriptiveName;
   bool logDebug=false, logEmail=false, logELOG=false;
   int logLevel=1;
 
@@ -50,6 +50,10 @@ DataObjectPtr EventMonitorFactory::generateObject(ObjectStore *store, QXmlStream
         logDebug = attrs.value("logdebug").toString() == "true" ? true : false;
         logEmail = attrs.value("logemail").toString() == "true" ? true : false;
         logELOG = attrs.value("logelog").toString() == "true" ? true : false;
+        if (attrs.value("descriptiveNameIsManual").toString() == "true") {
+          descriptiveName = attrs.value("descriptiveName").toString();
+        }
+        Object::processShortNameIndexAttributes(attrs);
       } else {
         return 0;
       }
@@ -79,6 +83,7 @@ DataObjectPtr EventMonitorFactory::generateObject(ObjectStore *store, QXmlStream
   eventMonitor->setLogEMail(logEmail);
   eventMonitor->setLogELOG(logELOG);
   eventMonitor->setEMailRecipients(emailRecipients);
+  eventMonitor->setDescriptiveName(descriptiveName);
 
   eventMonitor->reparse();
 

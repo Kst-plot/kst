@@ -17,6 +17,7 @@
 #include <QTextEdit>
 #include <QStringList>
 #include "kstwidgets_export.h"
+#include "dialoglauncher.h"
 
 namespace Kst {
 
@@ -65,6 +66,7 @@ protected:
     void NewVector();
     void NewScalar();
     void NewString();
+    DialogLauncher::AppliedFn insertWhenCreated();
     void EditItem();
     void Insert(const QString&i,bool stringIsCompletion=true);
     CCCommonEdit() : _store(0) {_u.push_back(this); }

@@ -197,6 +197,9 @@ class MatrixDialog : public DataDialog {
 
   private:
     MatrixTab *_matrixTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

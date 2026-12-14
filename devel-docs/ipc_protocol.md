@@ -4,7 +4,10 @@ Status: phase 1 **reviewed 2026-12-05** (protocol version `0.1`); phase 2
 additions (binary attachments, array values, editable vectors and matrices,
 images, export; protocol version `0.2`) **reviewed 2026-12-10**; phase 1b
 additions (data-object plugins, spectrograms; protocol version `0.3`)
-**reviewed 2026-12-10** (section 8.2).
+**reviewed 2026-12-10** (section 8.2). Phase 3 additions (live updates:
+notifications for polling, temporary objects, `replace`, notifications,
+the event monitor; protocol version `0.4`; section 10) **draft 2026-12-14,
+not reviewed**.
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -223,7 +226,7 @@ waiting for a response. Events defined in protocol 0.1:
 | `session.closing` | `{"reason": "quit"}` | kst is quitting normally; the connection closes right after. Lets clients tell a normal quit from a crash (scenario 6). |
 | `protocol_error` | `{"message": ..., "detail": ...}` | a framing error; the connection closes right after. |
 
-*(phase 3)* `changed`, `deleted`, `session.cleared`, `session.loaded`.
+*(since 0.4)* `data.changed`, `ui.changed`: section 10.1.
 *(phase 5)* `action`, view events. Clients must ignore events they do not
 know.
 
@@ -255,7 +258,8 @@ the client cannot detect, so this is a client option that defaults to on).
 **Handles** are kst short names (`V3`, `P2`, `DS1`), as shown in the GUI.
 Prefixes: `DS` data source, `V` vector, `X` scalar, `T` string, `M` matrix,
 `E` equation, `H` histogram, `S` spectrum, `G` spectrogram, `I` image,
-`U` plugin, `C` curve, `P` plot, `L` legend, `D` other view items. A handle names the same
+`U` plugin, `C` curve, `P` plot, `L` legend, `D` other view items,
+`A` event monitor (*since 0.4*). A handle names the same
 object for as long as that object exists in this session; numbers are not
 reused within a session, but after `session.open` / `session.clear` they
 start over, so handles are only meaningful together with the session they
@@ -272,12 +276,12 @@ connection first (`hello_required`).
 
 ```json
 {"jsonrpc": "2.0", "id": 0, "method": "hello",
- "params": {"protocol_versions": ["0.3"],
+ "params": {"protocol_versions": ["0.4"],
             "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
 ```
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
-  "protocol_version": "0.3",
+  "protocol_version": "0.4",
   "kst_version": "3.2.1",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
@@ -357,7 +361,7 @@ and docs are generated from it.
 ```
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
-  "protocol_version": "0.3",
+  "protocol_version": "0.4",
   "kst_version": "3.2.1",
   "types": {
     "object": {
@@ -505,6 +509,10 @@ types.
 - **`data_source` is special:** kst keeps one data source per file. Creating
   one for a file that is already open returns the existing handle, with
   `"existing": true` in the result.
+- *(since 0.4)* `temporary: true` makes an object owned by this connection,
+  and `replace: true` updates an existing object instead of making a new one:
+  section 10.4. Both are parameters of `object.create`, next to `type` and
+  `props`, not properties.
 - Creating a **view item** (`plot`, ...) needs a tab: `tab` (index, default:
   the current tab). Without `pos`/`size` the item is added to the tab's
   automatic layout, like plots created from the GUI's dialogs; with them it
@@ -586,7 +594,7 @@ types.
 
 | method | params | result | notes |
 |---|---|---|---|
-| `session.info` | — | `{name, pid, instance_id, file, cwd, start_time, last_focus_time, headless, private, socket, clients, export_formats}` | `file` is `null` if unsaved; times are ISO 8601 UTC; `clients` is the number of connections; `export_formats` lists what `session.export` can write *(since 0.2)*. |
+| `session.info` | — | `{name, pid, instance_id, file, cwd, start_time, last_focus_time, headless, private, socket, clients, export_formats, generation}` | `file` is `null` if unsaved; times are ISO 8601 UTC; `clients` is the number of connections; `export_formats` lists what `session.export` can write *(since 0.2)*. |
 | `session.open` | `{file}` | `{}` | Replaces the current session (no "save changes?" question). `operation_failed` if it does not load. |
 | `session.save` | `{file?}` | `{file}` | Without `file`, saves to the current file; `invalid_params` if there is none. |
 | `session.clear` | — | `{}` | Like *File → New Session*, without asking. |
@@ -600,6 +608,8 @@ types.
 | `session.wait_for_data` | — | `{}` | Runs a forced update cycle now (even when paused) and answers when it is done: data sources re-read, vectors read, dependents updated. Like any request it occupies the GUI thread while it runs. |
 | `session.quit` | — | `{}` | Answered, then `session.closing` sent to every client, then kst exits without asking to save. |
 | `session.export` | `{file?, format?, tabs?, item?, size?}` | `{files}` or `{data}`, and `format` | Section 5.12 *(since 0.2)*. |
+| `session.watch` | `{data?, ui?}` | `{generation, serial}` | Notifications on/off: section 10.1 *(since 0.4)*. |
+| `session.notify` | `{message, level?, timeout_ms?}` | `{}` | Section 10.5 *(since 0.4)*. |
 
 Session properties (`session.get`/`set`, also listed in `describe` under the
 pseudo-type `session`):
@@ -678,7 +688,7 @@ bytes to the client. Nothing is ever sent to a printer.
   request uses `cancel` (if it has not started) and discards a late reply by
   its `id`.
 
-### 6.3 Interim execution gate (modal dialogs)
+### 6.3 Interim execution gate (modal dialogs and nested event loops)
 
 Until kst has no nested event loops left (see `ipc_plan.md`), the executor
 checks before starting each request:
@@ -690,20 +700,24 @@ checks before starting each request:
   `writes: true` wait; reads run. File, input and message dialogs block
   nothing.
 
-Only application-modal dialogs gate: those that grey the main window. The
-same edit dialog can be either. Opened from the data manager, a plot's
-context menu or the main menus, edit dialogs are non-modal and block
-nothing; opened from the Edit/New button beside a vector, scalar, matrix or
-string selector inside another dialog, they are modal (the calling dialog
-waits on them) and gate writes. While a non-modal edit dialog is open,
-scripts and the dialog both change the object, and the last to apply wins:
-pressing Apply writes the dialog's values over anything a script set since
-the dialog was opened. (Making the dialogs' modality consistent is left for
-later.)
+Only application-modal dialogs gate: those that grey the main window.
+*Since kst 3.3 (de-modal step f) no edit dialog is modal any more*, including
+those opened from the Edit/New button beside a selector, and the data wizard
+is not modal either, so in practice only nested event loops (a session
+loading with a missing data file, the ascii loader) hold requests back. The
+modal-dialog rule stays as a safety net.
+
+While an edit dialog is open, scripts and the dialog both change the object.
+*Since kst 3.3 (de-modal step e)* the dialog follows changes made elsewhere:
+fields not edited in the dialog take the new values, a field edited in the
+dialog and also changed by the script is named in a bar in the dialog, and
+Apply writes only the fields edited in the dialog. A script's change is
+therefore never undone silently. A deleted object disables its dialog.
 
 Reads are `hello`, `describe`, `object.get`, `object.list`, `session.info`,
-`session.get`, `session.tabs`, `session.export`, and `object.call` on
-methods with `writes: false`. Everything else writes. A batch writes if any of its
+`session.get`, `session.tabs`, `session.export`, `object.call` on
+methods with `writes: false`, and (*since 0.4*) `session.watch` and
+`session.notify`. Everything else writes. A batch writes if any of its
 requests does.
 
 A waiting request has not started: `ping` reports why (`gui.blocked`), and
@@ -717,7 +731,9 @@ the gate.)
 
 When a connection closes, kst drops its queued requests. A request already
 running finishes; its response is discarded. If the session was started with
-`--ipc-owned` and this was the owner, kst exits.
+`--ipc-owned` and this was the owner, kst exits. *(since 0.4)* The
+connection's notifications stop, and its temporary objects are deleted (section
+10.4).
 
 ### 6.5 Slow readers
 
@@ -1125,8 +1141,8 @@ number of dimensions for the property) are answered with `invalid_params`
   shape `[nbytes]`.
 - A response that would exceed `max_frame_length` fails with
   `operation_failed`, "too large for one frame"; nothing is sent in part.
-  (Range-limited reads come with phase 3's live data.)
-- Events never carry blobs in protocol 0.3.
+  Data vectors can be read a frame range at a time (`read`, section 10.2).
+- Events never carry blobs (protocol 0.4 included).
 
 ### 9.5 Example
 
@@ -1143,7 +1159,269 @@ blobs       = 8000:u64le  <8000 bytes>
 
 ---
 
-## 10. Conformance
+## 10. Live updates *(since 0.4)*
+
+Phase 3 of `ipc_plan.md`. Decided 2026-12-14:
+
+- **Values are polled.** A client reads what it cares about (scalars,
+  strings, plot ranges, ...) with the ordinary requests: `object.get`, in one
+  batch (section 3.3) for many objects. kst keeps nothing per client about
+  what it has read.
+- **Two coarse notifications say when polling is worthwhile**: `data.changed`
+  (an update finished: new data, or objects were edited, created or
+  deleted) and `ui.changed` (something in the view changed). They carry no
+  values and do not say what changed. They are for efficiency only: a client
+  may instead poll on its own timer and ignore them, and get the same
+  answers.
+- **History lives in data**, not in notifications: a data vector read by
+  frame number (10.2) returns every sample since the client last read,
+  however long it waited, and the event monitor keeps a count of matches
+  that only grows (10.6). Something that holds only briefly between two
+  polls of a *scalar* is not seen; conditions over time ("above 15 A for
+  more than 2 s") are worked out from vector data (pykst offers helpers), or
+  approximately in kst by polling the `min` slave scalar of a sliding-window
+  vector.
+
+### 10.1 Notifications: `session.watch`, `data.changed`, `ui.changed`
+
+```json
+{"method": "session.watch", "params": {"data": true, "ui": true}}
+```
+→ `{"generation": 4, "serial": 1234}`
+
+Turns the notifications on or off for this connection (each flag given
+sets that one; both are off when a client connects). The result gives the
+current session generation and update serial.
+
+```json
+{"jsonrpc": "2.0", "method": "data.changed", "params": {"serial": 1235, "generation": 4}}
+{"jsonrpc": "2.0", "method": "ui.changed",   "params": {"generation": 4}}
+```
+
+**`data.changed`** is sent at the end of each kst update cycle in which
+anything changed: a data source has new data, a data object recomputed, an
+object was edited (in a dialog, the data manager, by undo, by a script), or
+data objects or primitives were created, deleted or renamed. `serial` is
+kst's update serial (it grows by one or more per cycle). While data is
+coming in, that is every cycle: at most kst's update rate
+(`update_period_ms`), lower when the data arrives less often. With no new
+data and no edits, nothing is sent.
+
+**`ui.changed`** is sent when something a client could read from the view
+changed: a plot's shown range (zoom, pan, autoscale following new data, log
+mode), a view item created, deleted, edited, moved or resized, the layout,
+the window size, tabs added, removed, renamed or reordered, or the current
+tab. Zooming with the mouse or resizing the window change things
+continuously, so it is sent at most once every 100 ms.
+
+Both:
+
+- **Coalesced:** each connection has one pending flag of each kind, never a
+  queue. While the connection has more than 64 KiB of output the client has
+  not read yet, kst sends nothing and keeps the flags set; a stuck client
+  costs kst nothing that grows. A client that reads normally loses nothing,
+  because the notifications carry nothing but "look again".
+- **Consistent:** requests and update cycles run on the same thread, so a
+  request (or batch) sent after a notification sees one consistent state,
+  possibly a later one, never half an update.
+- **Generation:** both carry the session generation, a number kst increases
+  each time all handles become invalid: *File → New Session*,
+  `session.clear`, `session.open`, or a session opened in the GUI. Handles
+  start over then (section 4); `V3` may now be a different object. On a new
+  generation kst sends `data.changed` and `ui.changed` (to clients watching
+  them). The generation is also in `session.info`. A client that sees it
+  change re-creates its objects. An object deleted by someone else shows up
+  as `no_such_object` when the client next reads it.
+- A client's own requests trigger notifications like anyone's.
+- `session.closing` (section 3.4) is unchanged: sent to every connection when
+  kst quits, watched or not.
+
+### 10.2 Reading new data by frame: `data_vector.read`
+
+New read-only properties of `data_vector`:
+
+| property | type | meaning |
+|---|---|---|
+| `frame_start` | int | first frame of the data source now in the vector |
+| `frame_end` | int | one past the last frame now in the vector |
+
+(`start` and `num_frames` are what was asked for; these are what the vector
+holds after the last update, e.g. a sliding window with `count_from_end`.)
+
+New method of `data_vector` (`writes: false`):
+
+```json
+{"method": "object.call", "params": {"handle": "V3", "method": "read", "args": {"from_frame": 5000}}}
+```
+→
+```json
+{"value": {"from_frame": 5000, "to_frame": 5012,
+           "values": {"$blob": 0, "dtype": "f8", "shape": [120]}}}
+```
+
+- Returns the vector's samples for frames `from_frame` ≤ f < `to_frame`,
+  where `to_frame` is `frame_end` unless `args.to_frame` asks for less.
+  `samples_per_frame` samples per frame (one per `skip` frames when the
+  vector skips).
+- `from_frame` before `frame_start` (data that has scrolled out of the
+  vector) is moved up to `frame_start`; the result's `from_frame` says where
+  the samples really start, so a client sees that it missed data.
+  `from_frame` at or after `frame_end` → no samples (shape `[0]`).
+  Absent `from_frame` = `frame_start`.
+- Clients keep `to_frame` and pass it as the next `from_frame`; kst keeps
+  nothing per client. The client libraries offer this as "values since".
+- Other vectors (equation outputs, generated, editable) have no frames:
+  read `values` (section 8.1) after `changed`.
+
+### 10.3 Plot ranges as shown
+
+Reading a plot's `x_range` / `y_range` returns the range the plot **shows
+now**, whatever the zoom mode: with `auto`, `auto_border`,
+`spike_insensitive` or `mean_centered`, that is the range kst computed from
+the data at the last update, so a client can follow autoscaling (poll on
+`ui.changed`). In data coordinates, also on log axes. Setting either still
+makes that axis `fixed` (section 8). Read `x_zoom_mode` / `y_zoom_mode` to
+know whether the user or kst chose the range.
+
+### 10.4 Temporary objects and `replace`
+
+**`temporary: true`** (`object.create` parameter):
+
+```json
+{"method": "object.create",
+ "params": {"type": "data_vector", "temporary": true,
+            "props": {"data_source": "DS1", "field": "TEMP_BATT", "count_from_end": true, "num_frames": 50}}}
+```
+
+- The object belongs to this connection: it is deleted when the connection
+  closes (with everything that uses it), and it is **never saved** in a
+  `.kst` file.
+- **Promote on use:** as soon as a permanent object uses a temporary one
+  (a curve the user makes in the GUI from a temporary vector, a permanent
+  equation a script makes from it), the temporary object becomes permanent:
+  it no longer belongs to the connection, stays after the connection closes,
+  and is saved like any other. Objects that only temporary objects use stay
+  temporary. Promotion is one way: deleting the permanent user does not make
+  the object temporary again. So a saved `.kst` file never refers to an
+  object it does not contain, and nothing the user made goes away when a
+  script exits.
+- Being shown in a plot counts as use: a temporary curve or image added to
+  a plot becomes permanent, so nothing the user can see goes away when the
+  script exits.
+- Data sources cannot be temporary (`invalid_params`): kst has one per file,
+  shared by everyone. Neither can view items (plots, labels, ...): they
+  are what the user sees and arranges.
+- Slave primitives (a vector's `max`, a data object's outputs) are
+  temporary when their provider is.
+- New read-only property of every object: `temporary` (bool).
+
+**`replace: true`** (`object.create` parameter): update an existing object
+instead of making another one. Meant for results a script recomputes (a
+refit replaces the fit curve), which stay permanent and are saved.
+
+```json
+{"method": "object.create",
+ "params": {"type": "editable_vector", "replace": true,
+            "props": {"name": "lorentz fit", "values": {"$blob": 0, "dtype": "f8", "shape": [500]}}}}
+```
+→ `{"handle": "V12", "type": "editable_vector", "replaced": true}`
+
+- `props.name` is required. The existing object is the one with the same
+  type and descriptive name. If there is one, the given props are set on it
+  (`object.set`; props not given keep their values) and its handle is
+  returned with `"replaced": true`; curves, images and everything that uses
+  it follow (section 8.1). If there is none, the object is created as
+  usual (`"replaced": false`).
+- Several objects of that type with that name → `invalid_params` listing
+  them.
+- A create-only property (a view item's `tab`, a data source's `file`) that
+  differs from the existing object's → `invalid_params`: delete and create
+  instead.
+- `replace` with `temporary` → `invalid_params` (a temporary object goes
+  when the client goes; there is nothing to replace across runs).
+
+### 10.5 Notifications in kst: `session.notify`
+
+```json
+{"method": "session.notify", "params": {"message": "Battery over temperature", "level": "error"}}
+```
+→ `{}`
+
+All notifications appear in the **status bar** (decided 2026-12-14), never
+as dialogs or bars over the plots:
+
+| `level` | in kst |
+|---|---|
+| `info` (default) | the message in the status bar, plain |
+| `warning` | the message on an orange background; logged as a warning |
+| `error` | the message on a red background; logged as an error |
+
+- Shown for `timeout_ms` (default 10 000; `0` = until the next
+  notification replaces it). A click on it dismisses it. One at a time: a
+  new notification replaces the one shown.
+- Shown in its own part of the status bar, not as the status bar's
+  ordinary message: that one is rewritten constantly (the mouse position
+  over a plot), and would wipe a notification at once.
+- Phase 3 shows only what clients send. How kst shows its *own* errors and
+  warnings (equation errors, for one, never reach the status bar today) is
+  a separate project (`ipc_plan.md`, follow-ups), which may reuse this
+  part of the status bar.
+- Logged ones can be read again in Help → Debug Dialog → Log, and light the
+  status bar's log icon like any logged warning or error.
+- The client gets `{}` at once; there is no notification back when it is
+  shown or goes.
+- Headless kst only logs (warnings and errors go to stderr, as any logged
+  error does).
+
+### 10.6 The event monitor: `event_monitor`
+
+kst's *Event Monitor* data object (left out in phase 1b) evaluates an
+expression on every new sample, at full data rate, and logs the samples
+where it is true. kst does the per-sample work; a script polls the
+monitor and learns about matches without fetching every sample.
+
+| property | type | access | default | meaning |
+|---|---|---|---|---|
+| `expression` | string | rw, required | | an equation in kst's syntax, true where non-zero, e.g. `"[TEMP_BATT] > 45"` |
+| `description` | string | rw | `""` | text for the log message (the expression if empty) |
+| `level` | enum `notice`, `warning`, `error` | rw | `warning` | log level of its messages |
+| `log` | bool | rw | `true` | write a message to kst's log when it finds matches |
+| `matches` | int | r | | number of matching samples found since it was created; only grows |
+| `last_match` | int | r | -1 | sample index of the latest match |
+| outputs | | | | vectors `index` (sample numbers) and `triggered` (1 where true, else 0) |
+
+Handle prefix `A` (*new*: kst's event monitors had no short name). A client
+reads `matches` on each `data.changed` (or on its own timer) and compares it
+with the value it saw last: the difference is the number of new matches,
+however long it waited. `triggered` says where. The older e-mail and
+ELOG options are not exposed. *(Since kst 3.3 an event monitor evaluates
+whether or not it logs, so its outputs and `matches` are always current.)*
+Event monitors saved in a session keep their `A` handles.
+
+Conditions over time ("above 15 A for more than 2 s") are left to clients
+(pykst's `conditions` helpers read the data by frame and keep their state
+between reads), or to a sliding-window vector whose `min` slave scalar is
+polled (good when episodes last much longer than the client checks).
+
+### 10.7 `connect(file=...)` (client libraries)
+
+Nothing new on the wire: `hello` and `session.info` already report the
+session's `file`. `connect(file="flight.kst")` (pykst) /
+`Client::connect_file(...)` (kstrs) makes the path absolute against the
+client's working directory, canonicalizes it (symlinks resolved), and
+connects to the listed session whose `file`, canonicalized the same way, is
+that file. None → `NotRunning` ("no kst session has flight.kst open");
+several → an error naming them, unless `most_recent=True`.
+
+### 10.8 Decisions and open questions
+
+- *(settled 2026-12-14)* Values polled, two coarse notifications (10.1);
+  temporary objects promote on use (10.4); conditions over time left to
+  clients; plot ranges read as shown (10.3).
+- *(settled 2026-12-14)* Notifications in the status bar, orange for warnings,
+  red for errors (10.5).
+
+## 11. Conformance
 
 `tests/ipc/` holds the conformance tests. They start a private headless kst
 (`--headless --ipc-socket ... --ipc-owned`) and drive it through both

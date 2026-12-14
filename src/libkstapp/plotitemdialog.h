@@ -100,6 +100,9 @@ class PlotItemDialog : public ViewItemDialog
     //QList<DialogPage*> _relationPages;
 
     ObjectStore* _store;
+
+  protected:
+    void reloadFromTarget() override;
 };
 
 }

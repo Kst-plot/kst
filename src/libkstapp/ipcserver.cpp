@@ -26,6 +26,8 @@
 #include "interactive.h"
 #include "mainwindow.h"
 #include "objectstore.h"
+#include "plotitem.h"
+#include "plotaxis.h"
 #include "tabwidget.h"
 #include "updatemanager.h"
 #include "updateserver.h"
@@ -33,6 +35,8 @@
 #include "viewitem.h"
 
 #include <QCoreApplication>
+#include <QDataStream>
+#include <QGraphicsScene>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -40,6 +44,7 @@
 #include <QJsonDocument>
 #include <QTabBar>
 
+#include <climits>
 #include <cmath>
 #include <signal.h>
 #include <sys/stat.h>
@@ -49,6 +54,8 @@ namespace Kst {
 namespace Ipc {
 
 static const int HeartbeatMs = 250;
+// How often the view is compared, while a client watches it (section 10.1).
+static const int UiCheckMs = 100;
 
 /***************************************************************************/
 /* Setup                                                                   */
@@ -174,6 +181,30 @@ bool Server::start() {
 
   connect(&_heartbeat, &QTimer::timeout, this, &Server::heartbeat);
   _heartbeat.start(HeartbeatMs);
+
+  // Notifications (section 10.1).
+  connect(_io, &IoServer::connectionClosed, this, &Server::connectionClosed, Qt::QueuedConnection);
+  connect(UpdateManager::self(), &UpdateManager::objectsUpdated, this, [this]() {
+    if (UpdateManager::self()->lastUpdateChanged()) {
+      markChanged(true, false);
+    }
+  });
+  // Objects created or deleted, edit dialogs applied, undo/redo: may have
+  // changed data objects or the view, and may have made something
+  // permanent use a temporary object (section 10.4).
+  connect(UpdateServer::self(), &UpdateServer::objectListsChanged, this, [this]() {
+    Objects::promoteTemporaries(store());
+    markChanged(true, true);
+  });
+  connect(DialogSignals::self(), &DialogSignals::objectsChanged, this, [this]() {
+    Objects::promoteTemporaries(store());
+    markChanged(true, true);
+  });
+  if (kstApp && kstApp->mainWindow()) {
+    connect(kstApp->mainWindow(), &MainWindow::sessionReset, this, [this]() { markChanged(true, true); });
+  }
+  _uiTimer.setInterval(UiCheckMs);
+  connect(&_uiTimer, &QTimer::timeout, this, &Server::checkUi);
   connect(qApp, &QCoreApplication::aboutToQuit, this, &Server::shutdown);
   return true;
 }
@@ -233,7 +264,8 @@ static const QStringList &readMethods() {
   static const QStringList m{QStringLiteral("describe"), QStringLiteral("object.get"),
                              QStringLiteral("object.list"), QStringLiteral("session.info"),
                              QStringLiteral("session.get"), QStringLiteral("session.tabs"),
-                             QStringLiteral("session.export")};
+                             QStringLiteral("session.export"), QStringLiteral("session.watch"),
+                             QStringLiteral("session.notify")};
   return m;
 }
 
@@ -691,6 +723,26 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
     return QJsonObject();
   }
   if (method == QLatin1String("session.export")) return sessionExport(ctx, params);
+  if (method == QLatin1String("session.watch")) return sessionWatch(ctx, params);
+  if (method == QLatin1String("session.notify")) {
+    checkKnown(params, {QStringLiteral("message"), QStringLiteral("level"), QStringLiteral("timeout_ms")}, method);
+    const QString message = param(ctx, params, QStringLiteral("message"), TypeDesc::String, method, true).s;
+    const Value levelValue = param(ctx, params, QStringLiteral("level"), TypeDesc::String, method, false);
+    const QString level = levelValue.isNull ? QStringLiteral("info") : levelValue.s;
+    const QStringList levels{QStringLiteral("info"), QStringLiteral("warning"), QStringLiteral("error")};
+    if (!levels.contains(level)) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: level must be info, warning or error, not '%2'").arg(method, level),
+           paramData(method, QStringLiteral("level")));
+    }
+    const Value timeout = param(ctx, params, QStringLiteral("timeout_ms"), TypeDesc::Int, method, false);
+    if (!timeout.isNull && timeout.i < 0) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: timeout_ms must be 0 or more").arg(method),
+           paramData(method, QStringLiteral("timeout_ms")));
+    }
+    mw->notify(message, levels.indexOf(level), timeout.isNull ? 10000 : int(qMin<qint64>(timeout.i, INT_MAX)));
+    return QJsonObject();
+  }
   if (method == QLatin1String("session.wait_for_data")) {
     checkKnown(params, {}, method);
     UpdateManager::self()->doUpdates(true);
@@ -718,6 +770,129 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
 
 static QString iso(const QDateTime &t) {
   return t.toUTC().toString(Qt::ISODateWithMs);
+}
+
+/***************************************************************************/
+/* Notifications (section 10.1)                                            */
+/***************************************************************************/
+
+QJsonObject Server::sessionWatch(Context &ctx, const QJsonObject &params) {
+  const QString method = QStringLiteral("session.watch");
+  checkKnown(params, {QStringLiteral("data"), QStringLiteral("ui")}, method);
+  const Value data = param(ctx, params, QStringLiteral("data"), TypeDesc::Bool, method, false);
+  const Value ui = param(ctx, params, QStringLiteral("ui"), TypeDesc::Bool, method, false);
+  const int d = data.isNull ? -1 : int(data.b);
+  const int u = ui.isNull ? -1 : int(ui.b);
+  // Queued before this request's response, so the I/O thread has the new
+  // flags by the time the client reads the response.
+  QMetaObject::invokeMethod(_io, [io = _io, c = ctx.connection, d, u]() { io->setWatch(c, d, u); },
+                            Qt::QueuedConnection);
+  if (u == 1) {
+    _uiWatchers.insert(ctx.connection);
+  } else if (u == 0) {
+    _uiWatchers.remove(ctx.connection);
+  }
+  if (_uiWatchers.isEmpty()) {
+    _uiTimer.stop();
+  } else if (!_uiTimer.isActive()) {
+    _uiPrint = uiFingerprint();
+    _uiTimer.start();
+  }
+  QJsonObject r;
+  r.insert(QStringLiteral("generation"), double(kstApp->mainWindow()->sessionGeneration()));
+  r.insert(QStringLiteral("serial"), double(UpdateManager::self()->serial()));
+  return r;
+}
+
+void Server::connectionClosed(quint64 connection) {
+  if (_shutDown || !kstApp || !kstApp->mainWindow()) {
+    return;
+  }
+  // Its temporary objects go with it (section 10.4).  Not while a request
+  // runs or kst is in a nested event loop: later, from the next pass.
+  if (_executing || gate().nested) {
+    QTimer::singleShot(HeartbeatMs, this, [this, connection]() { connectionClosed(connection); });
+    return;
+  }
+  Objects::deleteTemporaries(store(), connection);
+  _uiWatchers.remove(connection);
+  if (_uiWatchers.isEmpty()) {
+    _uiTimer.stop();
+  }
+}
+
+void Server::markChanged(bool data, bool ui) {
+  if (!_io) {
+    return;
+  }
+  _pendingData = _pendingData || data;
+  _pendingUi = _pendingUi || ui;
+  if (!_notifyScheduled) {
+    // Once per event loop pass, after the request or update that caused it
+    // (and its response) is done.
+    _notifyScheduled = true;
+    QTimer::singleShot(0, this, &Server::sendNotifications);
+  }
+}
+
+void Server::sendNotifications() {
+  _notifyScheduled = false;
+  if (!_io || !(_pendingData || _pendingUi)) {
+    return;
+  }
+  const bool data = _pendingData;
+  const bool ui = _pendingUi;
+  _pendingData = _pendingUi = false;
+  if (ui) {
+    _uiPrint = uiFingerprint();   // already reported
+  }
+  const qint64 serial = UpdateManager::self()->serial();
+  const qint64 generation = kstApp->mainWindow()->sessionGeneration();
+  QMetaObject::invokeMethod(_io, [io = _io, data, ui, serial, generation]() {
+    io->notify(data, ui, serial, generation);
+  }, Qt::QueuedConnection);
+}
+
+// What a client could read from the view, condensed: the window size, the
+// tabs, and every view item's geometry (plots: also the range shown and
+// log axes).  Compared every 100 ms while someone watches the view.
+QByteArray Server::uiFingerprint() const {
+  QByteArray out;
+  MainWindow *mw = kstApp ? kstApp->mainWindow() : nullptr;
+  if (!mw) {
+    return out;
+  }
+  QDataStream ds(&out, QIODevice::WriteOnly);
+  TabWidget *tabs = mw->tabWidget();
+  ds << mw->size() << tabs->count() << tabs->currentIndex();
+  for (int i = 0; i < tabs->count(); ++i) {
+    ds << tabs->tabText(i);
+  }
+  for (View *view : tabs->views()) {
+    ds << view->size();
+    if (!view->scene()) {
+      continue;
+    }
+    for (QGraphicsItem *item : view->scene()->items()) {
+      ViewItem *vi = dynamic_cast<ViewItem *>(item);
+      if (!vi) {
+        continue;
+      }
+      ds << vi->pos() << vi->rect() << vi->rotationAngle() << vi->isVisible();
+      if (PlotItem *plot = qobject_cast<PlotItem *>(vi)) {
+        ds << plot->projectionRect() << plot->xAxis()->axisLog() << plot->yAxis()->axisLog();
+      }
+    }
+  }
+  return out;
+}
+
+void Server::checkUi() {
+  const QByteArray now = uiFingerprint();
+  if (now != _uiPrint) {
+    _uiPrint = now;
+    markChanged(false, true);
+  }
 }
 
 QJsonObject Server::sessionSnapshot() const {
@@ -758,6 +933,9 @@ QJsonObject Server::sessionInfo() const {
   r.insert(QStringLiteral("headless"), session.value(QStringLiteral("headless")));
   r.insert(QStringLiteral("private"), session.value(QStringLiteral("private")));
   r.insert(QStringLiteral("socket"), _socketPath);
+  if (kstApp && kstApp->mainWindow()) {
+    r.insert(QStringLiteral("generation"), double(kstApp->mainWindow()->sessionGeneration()));
+  }
   r.insert(QStringLiteral("clients"), _shared->connections.load());
   r.insert(QStringLiteral("export_formats"), QJsonArray::fromStringList(exportFormats()));
   return r;

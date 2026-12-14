@@ -127,6 +127,9 @@ class ImageDialog : public DataDialog {
     void configureTab(ObjectPtr object);
 
     ImageTab *_imageTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

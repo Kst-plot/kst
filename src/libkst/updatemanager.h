@@ -36,6 +36,11 @@ class KSTCORE_EXPORT UpdateManager : public QObject
 
     bool inDoUpdates() const { return _inDoUpdates; }
 
+    // Whether the last update cycle changed anything (new data, or an
+    // object recomputed).  Valid when objectsUpdated() is emitted.
+    bool lastUpdateChanged() const { return _lastUpdateChanged; }
+    qint64 serial() const { return _serial; }
+
     void setStore(ObjectStore *store) {_store = store;}
     ObjectStore *store() const { return _store; }
 
@@ -61,6 +66,7 @@ class KSTCORE_EXPORT UpdateManager : public QObject
     bool _delayedUpdateScheduled;
     bool _updateInProgress;
     bool _inDoUpdates;
+    bool _lastUpdateChanged = false;
     qint64 _serial;
     ObjectStore *_store;
 };

@@ -640,6 +640,12 @@ ObjectPtr CurveDialog::editExistingDataObject() const {
   return dataObject();
 }
 
+
+
+void CurveDialog::configureFromObject() {
+  configureTab(dataObject());
+}
+
 }
 
 // vim: ts=2 sw=2 et

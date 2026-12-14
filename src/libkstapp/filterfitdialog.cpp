@@ -322,6 +322,12 @@ ObjectPtr FilterFitDialog::editExistingDataObject() const {
   return dataObject();
 }
 
+
+
+void FilterFitDialog::configureFromObject() {
+  _filterFitTab->configWidget()->setupFromObject(dataObject());
+}
+
 }
 
 // vim: ts=2 sw=2 et

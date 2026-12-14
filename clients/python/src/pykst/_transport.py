@@ -26,7 +26,7 @@ from . import errors
 log = logging.getLogger("pykst")
 
 #: Protocol versions this client speaks, best first.
-PROTOCOL_VERSIONS = ["0.3"]
+PROTOCOL_VERSIONS = ["0.4"]
 
 # Section 7 of the spec: ping when a response is slow, give up when pings
 # go unanswered.
@@ -147,6 +147,7 @@ class Connection:
         self._closed = False
         self._closing_reason: Optional[str] = None
         self._event_handlers: List[Callable[[str, dict], None]] = []
+        self._close_handlers: List[Callable[[], None]] = []
         self._reader = threading.Thread(target=self._read_loop, name="pykst reader", daemon=True)
         self._reader.start()
         try:
@@ -173,6 +174,12 @@ class Connection:
     def add_event_handler(self, handler: Callable[[str, dict], None]) -> None:
         """Calls ``handler(method, params)`` (in the reader thread) for each event."""
         self._event_handlers.append(handler)
+
+    def add_close_handler(self, handler: Callable[[], None]) -> None:
+        """Calls ``handler()`` (in the reader thread) once the connection has closed."""
+        self._close_handlers.append(handler)
+        if self._closed:
+            handler()
 
     def request(self, method: str, params: Optional[dict] = None, timeout: Optional[float] = None) -> Any:
         """Sends a request and returns its result; raises :class:`errors.KstError` on error."""
@@ -374,6 +381,11 @@ class Connection:
             with self._cv:
                 self._closed = True
                 self._cv.notify_all()
+            for handler in list(self._close_handlers):
+                try:
+                    handler()
+                except Exception:
+                    log.exception("pykst close handler failed")
 
     def _dispatch(self, message: Any) -> None:
         if isinstance(message, list):

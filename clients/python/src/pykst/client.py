@@ -18,6 +18,9 @@ import numpy as np
 from . import errors
 from ._transport import Connection, decode_float, encode_float
 
+if False:   # typing only
+    from ._live import Watcher  # noqa: F401
+
 #: Default for optional keyword arguments of generated methods: "not given".
 UNSET: Any = type("Unset", (), {"__repr__": lambda self: "UNSET", "__bool__": lambda self: False})()
 
@@ -177,6 +180,8 @@ class Client:
         self._types: Dict[str, str] = {}   # handle -> kst type, as far as known
         self._local = threading.local()
         self._describe: Optional[dict] = None
+        self._live: Any = None
+        self._live_lock = threading.Lock()
 
     # connection ---------------------------------------------------------------
 
@@ -219,6 +224,71 @@ class Client:
         """Sends any request as is and returns its result (the escape hatch)."""
         return self._conn.request(method, params, timeout)
 
+    # live updates (section 10) -------------------------------------------------
+
+    def _live_state(self) -> Any:
+        from ._live import _Live
+        with self._live_lock:
+            if self._live is None:
+                self._live = _Live(self)
+            return self._live
+
+    def watch(self, data: bool = True, ui: bool = False) -> "Watcher":
+        """Notifications from kst that looking again is worthwhile, as a :class:`Watcher`.
+
+        ``data``: an update cycle changed something (new data, objects edited, created or
+        deleted). ``ui``: the view changed (zoom, autoscale, layout, tabs, window size).
+        The events carry no values: read what you need with the ordinary properties.
+        They are for efficiency only; polling on a timer gets the same answers::
+
+            with k.watch(data=True) as w:
+                for ev in w:                  # or w.next(timeout=1.0), or w.poll()
+                    if ev.reset:              # New Session or a .kst file opened: handles are gone
+                        ...
+                    if limit.value > 45:
+                        k.notify("Battery over temperature", level="error")
+        """
+        from ._live import Watcher
+        return Watcher(self, data=data, ui=ui)
+
+    def on(self, kind: str) -> Callable[[Callable], Callable]:
+        """Decorator: calls the function with each event of ``kind`` (``"data"``, ``"ui"``,
+        or ``"reset"`` for a new session generation), in a pykst thread::
+
+            @k.on("data")
+            def check(ev):
+                ...
+            k.run_forever()
+
+        Callbacks run one at a time, in the order events arrive; a slow one delays the rest.
+        They may make requests. Anything they share with other threads needs the usual care.
+        """
+        from ._live import add_handler
+
+        def register(fn: Callable) -> Callable:
+            add_handler(self, kind, fn)
+            return fn
+        return register
+
+    def run_forever(self) -> None:
+        """Waits, running callbacks (:meth:`on`), until kst closes the connection,
+        :meth:`stop` is called or Ctrl-C."""
+        from ._live import run_forever
+        run_forever(self)
+
+    def stop(self) -> None:
+        """Makes :meth:`run_forever` return; callbacks stop being called."""
+        self._live_state().stopped.set()
+
+    def notify(self, message: str, level: str = "info", timeout_ms: Optional[int] = None) -> None:
+        """Shows a message in kst's status bar: ``"info"`` plain, ``"warning"`` orange,
+        ``"error"`` red (warnings and errors are also logged). ``timeout_ms``: how long it
+        stays (default 10 s; 0: until the next message)."""
+        params: Dict[str, Any] = {"message": message, "level": level}
+        if timeout_ms is not None:
+            params["timeout_ms"] = int(timeout_ms)
+        self._write("session.notify", params)
+
     # batches ------------------------------------------------------------------
 
     def batch(self) -> "_BatchContext":
@@ -257,10 +327,20 @@ class Client:
             self._describe = self._read("describe", {})
         return self._describe
 
-    def create(self, type: str, **props: Any) -> KstObject:
-        """Creates an object of a kst type; ``props`` as in ``describe``."""
+    def create(self, type: str, *, temporary: bool = False, replace: bool = False, **props: Any) -> KstObject:
+        """Creates an object of a kst type; ``props`` as in ``describe``.
+
+        ``temporary``: the object belongs to this connection: kst deletes it when the connection
+        closes and never saves it, unless something permanent comes to use it.
+        ``replace``: if an object of this type is already named ``props["name"]``, set the given
+        properties on it instead (its handle is kept, so plots using it follow).
+        """
         cls = self._class(type)
-        params = {"type": type, "props": self._encode_props(cls, props)}
+        params: Dict[str, Any] = {"type": type, "props": self._encode_props(cls, props)}
+        if temporary:
+            params["temporary"] = True
+        if replace:
+            params["replace"] = True
         batch = self._batch
         if batch is not None:
             pending = batch.add("object.create", params)

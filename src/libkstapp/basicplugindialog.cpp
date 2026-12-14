@@ -115,6 +115,12 @@ ObjectPtr BasicPluginDialog::editExistingDataObject() const {
   return dataObject();
 }
 
+
+
+void BasicPluginDialog::configureFromObject() {
+  _basicPluginTab->configWidget()->setupFromObject(dataObject());
+}
+
 }
 
 // vim: ts=2 sw=2 et

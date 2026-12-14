@@ -105,6 +105,8 @@ class CreateLabelCommand : public CreateCommand {
     virtual ~CreateLabelCommand() {}
     virtual void createTextItem(QString *inText = 0);
     virtual void createItem();
+  private:
+    void startPlacing();
 };
 
 class LabelItemFactory : public GraphicsFactory {

@@ -46,6 +46,9 @@ class LegendItemDialog : public ViewItemDialog
     LegendTab *_legendTab;
 
     ObjectStore* _store;
+
+  protected:
+    void reloadFromTarget() override;
 };
 
 }

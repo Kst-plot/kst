@@ -94,11 +94,14 @@ void UpdateManager::doUpdates(bool forceImmediate) {
 
   int n_updated=0, n_deferred=0, n_unchanged = 0;
   qint64 retval = 0;
+  bool changed = false;
 
   // update the datasources
   foreach (DataSourcePtr ds, _store->dataSourceList()) {
     ds->writeLock();
-    ds->objectUpdate(_serial);
+    if (ds->objectUpdate(_serial) == Object::Updated) {
+      changed = true;
+    }
     ds->unlock();
   }
 
@@ -126,6 +129,9 @@ void UpdateManager::doUpdates(bool forceImmediate) {
         n_unchanged++;
       }
     }
+    if (n_updated > 0) {
+      changed = true;
+    }
     maxloop = qMin(maxloop,n_deferred);
     i_loop++;
   } while ((n_deferred + n_updated > 0) && (i_loop<=maxloop));
@@ -135,9 +141,9 @@ void UpdateManager::doUpdates(bool forceImmediate) {
         ds->vector().readingDone();
     }
   }
-_inDoUpdates = false;
+  _inDoUpdates = false;
+  _lastUpdateChanged = changed;
 
-  
   emit objectsUpdated(_serial);
 }
 }

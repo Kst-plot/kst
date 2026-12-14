@@ -29,6 +29,7 @@ namespace Kst
   int _legendnum = 1; // legend
   int _viewitemnum = 1; // view item
   int _datasourcenum = 1; // datasource
+  int _eventmonitornum = 1; // event monitor
 
   int max_vectornum = 0; // vectors
   int max_pluginnum = 0; // plugins
@@ -45,4 +46,5 @@ namespace Kst
   int max_legendnum = 0; // legends
   int max_viewitemnum = 0; // view item
   int max_datasourcenum = 0; // datasource
+  int max_eventmonitornum = 0; // event monitor
 }

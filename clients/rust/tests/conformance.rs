@@ -3,10 +3,14 @@
 //! Needs a kst binary in $KST_BINARY; each test passes without doing anything if it is unset.
 
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use kstrs::{as_f64, float, json, Array, Attachments, CloseReason, Client, Error, ErrorKind, ExportOptions, StartOptions};
+use kstrs::{
+    as_f64, float, json, Array, Attachments, CloseReason, Client, CreateOptions, Error, ErrorKind, ExportOptions,
+    NotificationKind, StartOptions,
+};
 
 fn kst() -> Option<PathBuf> {
     let path = PathBuf::from(std::env::var_os("KST_BINARY")?);
@@ -40,7 +44,7 @@ fn kind<T: std::fmt::Debug>(r: Result<T, Error>) -> ErrorKind {
 #[test]
 fn hello_and_info() {
     let Some(mut k) = start() else { return };
-    assert_eq!(k.protocol_version(), "0.3");
+    assert_eq!(k.protocol_version(), "0.4");
     assert!(!k.kst_version().is_empty());
     let info = k.session_info().unwrap();
     assert_eq!(info["private"], json!(true));
@@ -144,7 +148,7 @@ fn session_calls() {
     k.open(&file).unwrap();
     assert_eq!(k.list(None, Some("answer")).unwrap().len(), 1);
     assert_eq!(k.tabs().unwrap()[0].0, 0);
-    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.3"));
+    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.4"));
 }
 
 #[test]
@@ -358,4 +362,51 @@ fn plugins() {
     assert!(k.get_prop(&g, "matrix").unwrap().as_str().unwrap().starts_with('M'));
     assert_eq!(kind(k.delete(&fit, false)), ErrorKind::InUse);
     assert!(k.delete(&fit, true).unwrap().contains(&fit));
+}
+
+#[test]
+fn live_updates() {
+    let Some(mut k) = start() else { return };
+    let file = data_file("live.dat");
+    let ds = k.create("data_source", json!({"file": file.to_str().unwrap()})).unwrap();
+    let v = k.create("data_vector", json!({"data_source": ds, "field": "Column 1"})).unwrap();
+    k.wait_for_data().unwrap();
+    let all = k.read_frames(&v, None).unwrap();
+    assert_eq!((all.from_frame, all.to_frame, all.values.len()), (0, 100, 100));
+    assert!(k.read_frames(&v, Some(all.to_frame)).unwrap().values.is_empty());
+
+    let generation = k.watch(true, false).unwrap();
+    k.poll_notifications().unwrap();
+    let text: String = (101..=103).map(|i| format!("{} {}\n", i, i * i)).collect();
+    fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(text.as_bytes()).unwrap();
+    k.wait_for_data().unwrap();
+    let n = k.next_notification(Some(Duration::from_secs(10))).unwrap().expect("a notification");
+    assert_eq!(n.kind, NotificationKind::Data);
+    assert_eq!(n.generation, generation);
+    assert!(!n.reset);
+    let new = k.read_frames(&v, Some(all.to_frame)).unwrap();
+    assert_eq!(new.values, vec![101.0, 102.0, 103.0]);
+    k.poll_notifications().unwrap();
+    assert_eq!(k.next_notification(Some(Duration::from_millis(500))).unwrap(), None);
+
+    k.clear().unwrap();
+    let n = k.next_notification(Some(Duration::from_secs(10))).unwrap().expect("a notification");
+    assert!(n.reset);
+
+    k.notify_user("hello", "warning", Some(100)).unwrap();
+    assert_eq!(kind(k.notify_user("hello", "alarm", None)), ErrorKind::InvalidParams);
+}
+
+#[test]
+fn temporary_and_replace() {
+    let Some(mut k) = start() else { return };
+    let (t, replaced) = k
+        .create_with("generated_vector", json!({"name": "helper"}), CreateOptions { temporary: true, replace: false })
+        .unwrap();
+    assert!(!replaced);
+    assert_eq!(k.get_prop(&t, "temporary").unwrap(), json!(true));
+    let (a, _) = k.create_with("scalar", json!({"name": "s", "value": 1}), CreateOptions { replace: true, ..Default::default() }).unwrap();
+    let (b, replaced) = k.create_with("scalar", json!({"name": "s", "value": 2}), CreateOptions { replace: true, ..Default::default() }).unwrap();
+    assert_eq!((a.as_str(), replaced), (b.as_str(), true));
+    assert_eq!(as_f64(&k.get_prop(&b, "value").unwrap()), Some(2.0));
 }

@@ -53,7 +53,7 @@ class TestPykst(unittest.TestCase):
     # ---- connection
 
     def test_hello(self):
-        self.assertEqual(self.k.protocol_version, "0.3")
+        self.assertEqual(self.k.protocol_version, "0.4")
         self.assertTrue(self.k.kst_version)
         info = self.k.session_info()
         self.assertTrue(info["private"])
@@ -247,7 +247,7 @@ class TestPykst(unittest.TestCase):
 
     def test_describe(self):
         d = self.k.describe()
-        self.assertEqual(d["protocol_version"], "0.3")
+        self.assertEqual(d["protocol_version"], "0.4")
         for name in pykst.Client._classes:
             self.assertIn(name, d["types"])
 
@@ -481,6 +481,144 @@ def fake_kst(directory: str, name: str, version: str, exits: bool) -> str:
     return path
 
 
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestLive(unittest.TestCase):
+    """Live updates (protocol section 10)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="pykst-live-")
+        self.data = write_data(self.dir, rows=20)
+        self.k = pykst.start(kst=KST, headless=True, keep=False)
+
+    def tearDown(self):
+        self.k.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def append(self, first: int, last: int) -> None:
+        with open(self.data, "a") as f:
+            for i in range(first, last + 1):
+                f.write(f"{i} {i * i}\n")
+
+    def test_watch_and_read_new_frames(self):
+        k = self.k
+        ds = k.data_source(file=self.data)
+        v = k.data_vector(data_source=ds, field="Column 2")
+        k.wait_for_data()
+        reader = v.reader()
+        self.assertEqual(list(reader.read()), [float(i * i) for i in range(1, 21)])
+        self.assertEqual(len(reader.read()), 0)
+        with k.watch(data=True) as w:
+            w.poll()   # whatever came before
+            self.append(21, 25)
+            k.wait_for_data()
+            ev = w.next(timeout=10)
+            self.assertIsNotNone(ev)
+            self.assertEqual(ev.kind, "data")
+            self.assertFalse(ev.reset)
+            self.assertEqual(list(reader.read()), [float(i * i) for i in range(21, 26)])
+            self.assertEqual(reader.frames, (20, 25))
+            # Nothing changes: nothing comes.
+            w.poll()
+            self.assertIsNone(w.next(timeout=0.5))
+            # Many changes while the script is busy: one event.
+            for _ in range(10):
+                k.scalar(value=1)
+            time.sleep(0.5)
+            self.assertEqual([e.kind for e in w.poll()], ["data"])
+
+    def test_sliding_window_reports_missed_frames(self):
+        k = self.k
+        ds = k.data_source(file=self.data)
+        v = k.data_vector(data_source=ds, field="Column 1", count_from_end=True, num_frames=5)
+        k.wait_for_data()
+        reader = v.reader(from_frame=0)
+        self.assertEqual(list(reader.read()), [16.0, 17.0, 18.0, 19.0, 20.0])
+        self.assertEqual(reader.missed, 15)
+
+    def test_reset_on_new_session(self):
+        k = self.k
+        with k.watch(data=True) as w:
+            k.scalar(value=1)
+            self.assertFalse(w.next(timeout=10).reset)
+            k.clear()
+            ev = w.next(timeout=10)
+            self.assertTrue(ev.reset)
+
+    def test_ui_events_and_ranges(self):
+        k = self.k
+        p = k.plot()
+        with k.watch(data=False, ui=True) as w:
+            w.poll()
+            p.x_range = (2, 3)
+            ev = w.next(timeout=10)
+            self.assertEqual(ev.kind, "ui")
+            self.assertEqual(p.x_range, (2.0, 3.0))
+
+    def test_callbacks(self):
+        k = self.k
+        got = threading.Event()
+
+        @k.on("data")
+        def check(ev):
+            got.set()
+            k.stop()
+
+        k.scalar(value=3)
+        runner = threading.Thread(target=k.run_forever)
+        runner.start()
+        runner.join(10)
+        self.assertFalse(runner.is_alive())
+        self.assertTrue(got.is_set())
+
+    def test_temporary_and_replace(self):
+        k = self.k
+        other = pykst.Client(pykst.Connection(k.socket))
+        t = other.generated_vector(temporary=True, name="helper")
+        self.assertTrue(t.temporary)
+        kept = other.generated_vector(temporary=True)
+        mine = k[kept.handle]
+        k.curve(x=mine, y=mine)   # used by something permanent: kept
+        other.close()
+        deadline = time.monotonic() + 10
+        while k.objects(name="helper") and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertEqual(k.objects(name="helper"), [])
+        self.assertFalse(k[kept.handle].temporary)
+
+        fit = k.editable_vector(values=[1, 2, 3], name="fit", replace=True)
+        again = k.editable_vector(values=[4, 5], name="fit", replace=True)
+        self.assertEqual(fit, again)
+        self.assertEqual(list(again.values), [4.0, 5.0])
+
+    def test_notify(self):
+        self.k.notify("hello", level="warning", timeout_ms=100)
+        with self.assertRaises(errors.InvalidParams):
+            self.k.notify("hello", level="alarm")
+
+    def test_event_monitor_and_sustained(self):
+        k = self.k
+        ds = k.data_source(file=self.data)
+        x = k.data_vector(data_source=ds, field="Column 1")
+        monitor = k.event_monitor(expression=f"[{x.handle}] > 18", log=False)
+        k.wait_for_data()
+        self.assertEqual(monitor.matches, 2)
+        self.assertEqual(monitor.last_match, 19)
+
+        over = pykst.conditions.sustained(lambda v: v > 22, x, samples=3)
+        self.assertEqual(over.update(), [])
+        self.append(21, 24)                      # 23, 24: two in a row
+        k.wait_for_data()
+        self.assertEqual(over.update(), [])
+        self.assertTrue(over.active)
+        self.append(25, 26)                      # 23..26: the third, and more
+        k.wait_for_data()
+        episodes = over.update()
+        self.assertEqual(len(episodes), 1)
+        self.assertEqual(episodes[0].duration, 2.0)
+        self.assertEqual(over.update(), [])
+        self.assertEqual(monitor.matches, 8)
+
+
 class TestOldKst(unittest.TestCase):
     """Section 7.1: a kst without the scripting interface gives KstTooOld."""
 
@@ -568,6 +706,18 @@ class TestLifecycle(unittest.TestCase):
             self.assertEqual(found[0].pid, process.pid)
             with pykst.connect() as k:
                 self.assertEqual(k.session_info()["pid"], process.pid)
+                # connect(file=...): the session that has this file open (section 10.7).
+                kst_file = os.path.join(runtime, "listed.kst")
+                k.save(kst_file)
+            old_cwd = os.getcwd()
+            os.chdir(runtime)
+            try:
+                with pykst.connect(file="listed.kst") as k:
+                    self.assertEqual(k.session_info()["pid"], process.pid)
+            finally:
+                os.chdir(old_cwd)
+            with self.assertRaises(errors.NotRunning):
+                pykst.connect(file=os.path.join(runtime, "other.kst"))
             with pykst.connect("listed") as k:
                 k.quit()
             process.wait(10)

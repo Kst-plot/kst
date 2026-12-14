@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "document.h"
+#include "ipcregistry.h"
 #include "mainwindow.h"
 #include "sessionmodel.h"
 #include "tabwidget.h"
@@ -130,6 +131,9 @@ bool Document::save(const QString& to) {
   Q_ASSERT(objectStore());
 
   objectStore()->cleanUpDataSourceList();
+  // Scripts' temporary objects are not saved; those that something saved
+  // uses have become permanent first (ipc_protocol.md section 10.4).
+  Ipc::Objects::promoteTemporaries(objectStore());
 
   _fileName = file;
 
@@ -152,30 +156,42 @@ bool Document::save(const QString& to) {
   xml.writeStartElement("variables");
 
   foreach (VectorPtr s, objectStore()->getObjects<Vector>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   foreach (MatrixPtr s, objectStore()->getObjects<Matrix>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   foreach (ScalarPtr s, objectStore()->getObjects<Scalar>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   foreach (StringPtr s, objectStore()->getObjects<String>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   xml.writeEndElement();
 
   xml.writeStartElement("objects");
   ObjectList<DataObject> dataObjects = sortedDataObjectList();
   foreach (DataObjectPtr s, dataObjects) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   dataObjects.clear();
   xml.writeEndElement();
 
   xml.writeStartElement("relations");
   foreach (RelationPtr s, objectStore()->getObjects<Relation>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   xml.writeEndElement();
 

@@ -30,6 +30,7 @@
 #include "editablematrix.h"
 #include "editablevector.h"
 #include "equation.h"
+#include "eventmonitorentry.h"
 #include "generatedvector.h"
 #include "histogram.h"
 #include "image.h"
@@ -54,6 +55,7 @@
 #include <QRegularExpression>
 
 #include <climits>
+#include <cmath>
 #include <QTransform>
 
 namespace Kst {
@@ -273,6 +275,10 @@ void addObject(Registry &r) {
                    QJsonValue(QJsonValue::Undefined),
                    QStringLiteral("Descriptive name. Setting it turns automatic naming off; "
                                   "setting \"\" turns it back on."));
+  type.props << ro(QStringLiteral("temporary"), t(K::Bool),
+                   [](const Target &target) { return target.object && Objects::isTemporary(target.object.data()); },
+                   QStringLiteral("Made with temporary=True by a client that is still connected, and not used "
+                                  "by anything permanent: deleted when that client disconnects, never saved."));
   r.add(documented(type));
 }
 
@@ -555,6 +561,56 @@ void addVectors(Registry &r) {
     }, false, QStringLiteral("With skip, average the skipped frames instead of dropping them."));
   dv.props << ro(QStringLiteral("samples_per_frame"), t(K::Int),
                  [](const Target &target) { return as<DataVector>(target)->samplesPerFrame(); });
+  dv.props << ro(QStringLiteral("frame_start"), t(K::Int),
+                 [](const Target &target) { return double(qint64(as<DataVector>(target)->startFrame())); },
+                 QStringLiteral("First frame of the data source the vector holds now (after the last update)."));
+  dv.props << ro(QStringLiteral("frame_end"), t(K::Int),
+                 [](const Target &target) {
+                   DataVectorPtr v = as<DataVector>(target);
+                   return double(qint64(v->startFrame()) + qint64(v->numFrames()));
+                 },
+                 QStringLiteral("One past the last frame the vector holds now."));
+
+  MethodInfo read;
+  read.name = QStringLiteral("read");
+  read.doc = QStringLiteral("The vector's samples for frames from_frame <= f < to_frame: what a client has not "
+                            "read yet, if it passes the to_frame it got last time as from_frame. Returns "
+                            "{from_frame, to_frame, values}; from_frame is moved up to frame_start if that "
+                            "data is no longer in the vector.");
+  read.writes = false;
+  ArgInfo fromFrame;
+  fromFrame.name = QStringLiteral("from_frame");
+  fromFrame.type = t(K::Int);
+  fromFrame.doc = QStringLiteral("First frame wanted (default: frame_start).");
+  read.args << fromFrame;
+  ArgInfo toFrame;
+  toFrame.name = QStringLiteral("to_frame");
+  toFrame.type = t(K::Int);
+  toFrame.doc = QStringLiteral("One past the last frame wanted (default: frame_end).");
+  read.args << toFrame;
+  read.returns = t(K::Object);
+  read.call = [](Context &ctx, const Target &target, const QHash<QString, Value> &args) -> QJsonValue {
+    DataVectorPtr v = as<DataVector>(target);
+    v->readLock();
+    const qint64 f0 = qint64(v->startFrame());
+    const qint64 nf = qint64(v->numFrames());
+    const qint64 n = v->length();
+    qint64 from = args.contains(QStringLiteral("from_frame")) ? args.value(QStringLiteral("from_frame")).i : f0;
+    qint64 to = args.contains(QStringLiteral("to_frame")) ? args.value(QStringLiteral("to_frame")).i : f0 + nf;
+    from = qBound(f0, from, f0 + nf);
+    to = qBound(from, to, f0 + nf);
+    // Samples per frame held: samples_per_frame, or 1/skip when skipping.
+    auto sample = [&](qint64 f) { return nf > 0 ? qBound<qint64>(0, qint64(std::llround(double(f - f0) * n / nf)), n) : 0; };
+    const qint64 i0 = sample(from), i1 = sample(to);
+    const QByteArray bytes = encodeDoubles(v->value() + i0, int(i1 - i0));
+    v->unlock();
+    QJsonObject r;
+    r.insert(QStringLiteral("from_frame"), double(from));
+    r.insert(QStringLiteral("to_frame"), double(to));
+    r.insert(QStringLiteral("values"), Objects::attach(ctx, bytes, QStringLiteral("f8"), {i1 - i0}));
+    return r;
+  };
+  dv.methods << read;
   dv.create = [=](Context &ctx, const QHash<QString, Value> &props) {
     DataVectorPtr dvp = ctx.store->createObject<DataVector>();
     dvp->writeLock();
@@ -1068,6 +1124,69 @@ void addDataObjects(Registry &r) {
   };
   r.add(documented(eq));
 
+  // event_monitor (section 10.6) -------------------------------------------
+  const QStringList levels{QStringLiteral("notice"), QStringLiteral("warning"), QStringLiteral("error")};
+  auto levelOf = [](Debug::LogLevel l) {
+    return l == Debug::Error ? 2 : (l == Debug::Warning ? 1 : 0);
+  };
+  TypeInfo em;
+  em.name = QStringLiteral("event_monitor");
+  em.inherits = QStringLiteral("data_object");
+  em.prefix = QStringLiteral("A");
+  em.doc = QStringLiteral("Evaluates an expression at every new sample and logs the samples where it is true "
+                          "(non-zero), at full data rate. A client polls matches to learn how many were found.");
+  em.matches = [](const Target &target) { return bool(as<EventMonitorEntry>(target)); };
+  em.props << required(rw(QStringLiteral("expression"), t(K::String),
+    [](const Target &target) { return as<EventMonitorEntry>(target)->kstEvent(); },
+    [](Context &, const Target &target, const Value &v) {
+      EventMonitorEntryPtr e = as<EventMonitorEntry>(target);
+      e->setEvent(v.s);
+      e->reparse();
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("An equation in kst's syntax, true where non-zero, e.g. \"[TEMP_BATT] > 45\".")));
+  em.props << rw(QStringLiteral("description"), t(K::String),
+    [](const Target &target) { return as<EventMonitorEntry>(target)->description(); },
+    [](Context &, const Target &target, const Value &v) { as<EventMonitorEntry>(target)->setDescription(v.s); },
+    QString(), QStringLiteral("Text of the log message (the expression if empty)."));
+  em.props << rw(QStringLiteral("level"), TypeDesc::enumOf(levels),
+    [=](const Target &target) { return levels.value(levelOf(as<EventMonitorEntry>(target)->level())); },
+    [=](Context &, const Target &target, const Value &v) {
+      const Debug::LogLevel l[] = {Debug::Notice, Debug::Warning, Debug::Error};
+      as<EventMonitorEntry>(target)->setLevel(l[qBound(0, int(levels.indexOf(v.s)), 2)]);
+    }, QStringLiteral("warning"), QStringLiteral("Log level of its messages."));
+  em.props << rw(QStringLiteral("log"), t(K::Bool),
+    [](const Target &target) { return as<EventMonitorEntry>(target)->logDebug(); },
+    [](Context &, const Target &target, const Value &v) { as<EventMonitorEntry>(target)->setLogDebug(v.b); },
+    true, QStringLiteral("Write a message to kst's log when it finds matches."));
+  em.props << ro(QStringLiteral("matches"), t(K::Int),
+    [](const Target &target) { return double(as<EventMonitorEntry>(target)->matchCount()); },
+    QStringLiteral("Matching samples found since it was created. Only grows: compare with the value read last "
+                   "time to know how many are new."));
+  em.props << ro(QStringLiteral("last_match"), t(K::Int),
+    [](const Target &target) { return double(as<EventMonitorEntry>(target)->lastMatch()); },
+    QStringLiteral("Sample index of the latest match; -1 if none."));
+  em.props << output(QStringLiteral("index"), [](const Target &target) {
+    return as<EventMonitorEntry>(target)->outputVectors().value(QStringLiteral("X"));
+  });
+  em.props << output(QStringLiteral("triggered"), [](const Target &target) {
+    return as<EventMonitorEntry>(target)->outputVectors().value(QStringLiteral("Y"));
+  });
+  em.create = [](Context &ctx, const QHash<QString, Value> &) {
+    EventMonitorEntryPtr e = ctx.store->createObject<EventMonitorEntry>();
+    Target target;
+    target.object = e;
+    return target;
+  };
+  em.check = [](const Target &target) {
+    EventMonitorEntryPtr e = as<EventMonitorEntry>(target);
+    if (!e->isValid()) {
+      QJsonObject d = paramData(QStringLiteral("expression"));
+      d.insert(QStringLiteral("detail"), e->kstEvent());
+      fail(ErrorCode::OperationFailed, QStringLiteral("expression does not parse: %1").arg(e->kstEvent()), d);
+    }
+  };
+  r.add(documented(em));
+
   // histogram --------------------------------------------------------------
   const QStringList norms{QStringLiteral("number"), QStringLiteral("percent"),
                           QStringLiteral("fraction"), QStringLiteral("peak_one")};
@@ -1505,7 +1624,8 @@ void addViewItems(Registry &r) {
       }
       const QRectF r = p->projectionRect();
       p->zoomXRange(QRectF(QPointF(lo, r.top()), QPointF(hi, r.bottom())));
-    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the x axis fixed."));
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("The range shown, also while kst autoscales. Setting it makes the x axis fixed."));
   plot.props << rw(QStringLiteral("y_range"), t(K::Range),
     [=](const Target &target) {
       const QRectF r = plotOf(target)->projectionRect();
@@ -1520,7 +1640,8 @@ void addViewItems(Registry &r) {
       }
       const QRectF r = p->projectionRect();
       p->zoomYRange(QRectF(QPointF(r.left(), lo), QPointF(r.right(), hi)));
-    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the y axis fixed."));
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("The range shown, also while kst autoscales. Setting it makes the y axis fixed."));
   auto zoomMode = [=](bool x) {
     return rw(x ? QStringLiteral("x_zoom_mode") : QStringLiteral("y_zoom_mode"), TypeDesc::enumOf(zoomModes),
       [=](const Target &target) {

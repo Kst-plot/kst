@@ -112,6 +112,9 @@ class HistogramDialog : public DataDialog {
     void configureTab(ObjectPtr object=0);
 
     HistogramTab *_histogramTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

@@ -107,6 +107,9 @@ class EventMonitorDialog : public DataDialog {
     void configureTab(ObjectPtr object);
 
     EventMonitorTab *_eventMonitorTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

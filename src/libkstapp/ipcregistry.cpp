@@ -20,7 +20,10 @@
 #include "dataobject.h"
 #include "mainwindow.h"
 #include "objectstore.h"
+#include "plotitem.h"
+#include "plotitemmanager.h"
 #include "plotrenderitem.h"
+#include "updateserver.h"
 #include "primitive.h"
 #include "relation.h"
 #include "tabwidget.h"
@@ -809,10 +812,20 @@ static void destroy(ObjectStore *store, const Target &t) {
   }
 }
 
+static QJsonObject replaceExisting(Context &ctx, const TypeInfo &type, const QJsonObject &props,
+                                   const QString &method, bool *found);
+
 QJsonObject create(Context &ctx, const QJsonObject &params) {
   const QString method = QStringLiteral("object.create");
-  checkParams(params, {QStringLiteral("type"), QStringLiteral("props")}, method);
+  checkParams(params, {QStringLiteral("type"), QStringLiteral("props"), QStringLiteral("temporary"),
+                       QStringLiteral("replace")}, method);
   const QString typeName = requireString(params, QStringLiteral("type"), method);
+  auto flag = [&](const QString &name) {
+    return params.contains(name)
+             && convert(ctx, TypeDesc::make(TypeDesc::Bool), params.value(name), method, name).b;
+  };
+  const bool temporary = flag(QStringLiteral("temporary"));
+  const bool replace = flag(QStringLiteral("replace"));
   const TypeInfo *type = Registry::self().type(typeName);
   if (!type || type->abstract || !type->create) {
     QJsonObject d = errData(method, QStringLiteral("type"));
@@ -823,6 +836,24 @@ QJsonObject create(Context &ctx, const QJsonObject &params) {
          d);
   }
   const QJsonObject props = optionalObject(params, QStringLiteral("props"), method);
+  if (temporary && replace) {
+    fail(ErrorCode::InvalidParams,
+         QStringLiteral("%1: 'temporary' and 'replace' cannot be used together").arg(method),
+         errData(method, QStringLiteral("replace")));
+  }
+  if (temporary && (Registry::self().isA(typeName, QStringLiteral("data_source"))
+                    || Registry::self().isA(typeName, QStringLiteral("view_item")))) {
+    fail(ErrorCode::InvalidParams,
+         QStringLiteral("%1: a %2 cannot be temporary").arg(method, typeName),
+         errData(method, QStringLiteral("temporary")));
+  }
+  if (replace) {
+    bool found = false;
+    QJsonObject r = replaceExisting(ctx, *type, props, method, &found);
+    if (found) {
+      return r;
+    }
+  }
   const QHash<QString, Value> values = validateProps(ctx, *type, props, method, QString(), true);
 
   ctx.createExtra = QJsonObject();
@@ -837,9 +868,80 @@ QJsonObject create(Context &ctx, const QJsonObject &params) {
       throw;
     }
   }
+  if (temporary && t.object) {
+    t.object->setTemporaryOwner(ctx.connection);
+  }
   QJsonObject result = ctx.createExtra;
   result.insert(QStringLiteral("handle"), t.handle());
   result.insert(QStringLiteral("type"), typeOfOrBase(t).name);
+  if (replace) {
+    result.insert(QStringLiteral("replaced"), false);
+  }
+  return result;
+}
+
+// replace: true (section 10.4).  Sets props on the one object of this type
+// with props.name; *found is false if there is none.
+static QJsonObject replaceExisting(Context &ctx, const TypeInfo &type, const QJsonObject &props,
+                                   const QString &method, bool *found) {
+  *found = false;
+  const QJsonValue nameValue = props.value(QStringLiteral("name"));
+  if (!nameValue.isString() || nameValue.toString().isEmpty()) {
+    fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'replace' needs props.name").arg(method),
+         errData(method, QStringLiteral("name")));
+  }
+  const QString name = nameValue.toString();
+  QList<Target> matches;
+  for (const Target &t : all(ctx.store)) {
+    if (typeOfOrBase(t).name == type.name && t.name() == name) {
+      matches << t;
+    }
+  }
+  if (matches.isEmpty()) {
+    return QJsonObject();
+  }
+  if (matches.size() > 1) {
+    QJsonArray handles;
+    QStringList names;
+    for (const Target &t : matches) {
+      handles.append(t.handle());
+      names << t.handle();
+    }
+    QJsonObject d = errData(method, QStringLiteral("name"));
+    d.insert(QStringLiteral("handles"), handles);
+    fail(ErrorCode::InvalidParams,
+         QStringLiteral("%1: several %2 objects are named '%3' (%4); replace needs exactly one")
+           .arg(method, type.name, name, names.join(QStringLiteral(", "))),
+         d);
+  }
+  const Target t = matches.first();
+  // Create-only properties cannot change: they must match the object's.
+  QJsonObject settable;
+  for (auto it = props.constBegin(); it != props.constEnd(); ++it) {
+    const PropInfo *p = Registry::self().property(type, it.key());
+    if (p && !p->readOnly && !p->set) {
+      const QJsonValue now = p->get ? p->get(t) : QJsonValue(QJsonValue::Undefined);
+      if (now != it.value()) {
+        fail(ErrorCode::InvalidParams,
+             QStringLiteral("%1: '%2' of %3 cannot be changed by replace; delete it and create it again")
+               .arg(method, it.key(), t.handle()),
+             errData(method, it.key(), t.handle()));
+      }
+      continue;
+    }
+    if (it.key() == QLatin1String("name")) {
+      continue;
+    }
+    settable.insert(it.key(), it.value());
+  }
+  const QHash<QString, Value> values = validateProps(ctx, type, settable, method, t.handle(), false);
+  applyProps(ctx, type, t, values, method);
+  check(type, t);
+  *found = true;
+  QJsonObject result;
+  result.insert(QStringLiteral("handle"), t.handle());
+  result.insert(QStringLiteral("type"), type.name);
+  result.insert(QStringLiteral("replaced"), true);
   return result;
 }
 
@@ -1037,6 +1139,103 @@ static QList<ObjectPtr> usersOf(ObjectStore *store, ObjectPtr o) {
     }
   }
   return users;
+}
+
+bool isTemporary(const Object *object) {
+  for (int depth = 0; object && depth < 16; ++depth) {
+    if (object->temporaryOwner()) {
+      return true;
+    }
+    const Primitive *p = qobject_cast<const Primitive *>(object);
+    object = p ? p->provider().data() : nullptr;
+  }
+  return false;
+}
+
+static QList<PlotItem *> allPlots() {
+  QList<PlotItem *> plots;
+  if (kstApp && kstApp->mainWindow()) {
+    for (View *view : kstApp->mainWindow()->tabWidget()->views()) {
+      plots << PlotItemManager::plotsForView(view);
+    }
+  }
+  return plots;
+}
+
+void promoteTemporaries(ObjectStore *store) {
+  bool any = false;
+  for (ObjectPtr o : store->objectList()) {
+    if (o->temporaryOwner()) {
+      any = true;
+      break;
+    }
+  }
+  if (!any) {
+    return;
+  }
+  // Until nothing changes: promoting a curve makes its vectors used by
+  // something permanent.
+  for (bool changed = true; changed;) {
+    changed = false;
+    for (PlotItem *plot : allPlots()) {
+      for (PlotRenderItem *ri : plot->renderItems()) {
+        for (RelationPtr rel : ri->relationList()) {
+          if (rel->temporaryOwner()) {
+            rel->setTemporaryOwner(0);
+            changed = true;
+          }
+        }
+      }
+    }
+    for (ObjectPtr o : store->objectList()) {
+      if (!o->temporaryOwner()) {
+        continue;
+      }
+      for (ObjectPtr user : usersOf(store, o)) {
+        if (!isTemporary(user.data())) {
+          o->setTemporaryOwner(0);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+}
+
+void deleteTemporaries(ObjectStore *store, quint64 connection) {
+  if (!store) {
+    return;
+  }
+  promoteTemporaries(store);
+  QList<ObjectPtr> owned;
+  for (ObjectPtr o : store->objectList()) {
+    if (o->temporaryOwner() == connection) {
+      owned << o;
+    }
+  }
+  if (owned.isEmpty()) {
+    return;
+  }
+  // removeObject() also deletes what uses an object: only temporary
+  // objects by now.
+  for (ObjectPtr o : owned) {
+    if (!store->objectList().contains(o)) {
+      continue;   // went with an earlier one
+    }
+    if (RelationPtr r = kst_cast<Relation>(o)) {
+      for (PlotItem *plot : allPlots()) {
+        for (PlotRenderItem *ri : plot->renderItems()) {
+          if (ri->relationList().contains(r)) {
+            ri->removeRelation(r);
+            plot->update();
+          }
+        }
+      }
+    }
+    store->removeObject(o);
+  }
+  removeUnusedLiterals(store);
+  UpdateServer::self()->requestUpdateSignal();
 }
 
 QJsonObject remove(Context &ctx, const QJsonObject &params) {

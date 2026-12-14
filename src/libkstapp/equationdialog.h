@@ -96,6 +96,9 @@ class EquationDialog : public DataDialog {
     void configureTab(ObjectPtr object);
 
     EquationTab *_equationTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

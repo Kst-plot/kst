@@ -79,6 +79,9 @@ class CSDDialog : public DataDialog {
     void configureTab(ObjectPtr object);
 
     CSDTab *_CSDTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

@@ -54,6 +54,11 @@ class TestExamples(unittest.TestCase):
         out = self.run_example("live_sine.py", "3")
         self.assertIn("wrote", out)
 
+    def test_alert(self):
+        out = self.run_example("alert.py", "6")
+        self.assertIn("1 alarm(s)", out)
+        self.assertEqual(self.k.objects(name="alert: last 5 s"), [])   # temporary: gone with the script
+
     def test_batch_save(self):
         out = self.run_example("batch_save.py", "damped.kst")
         self.assertTrue(os.path.getsize(os.path.join(self.dir, "damped.kst")) > 0, out)
@@ -90,7 +95,7 @@ class TestExamples(unittest.TestCase):
     def test_every_example_is_tested(self):
         tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py", "image_viewer.py",
                   "batch_export.py", "fit_gaussian.py",
-                  "boxcar_filter.py"}
+                  "boxcar_filter.py", "alert.py"}
         present = {f for f in os.listdir(EXAMPLES) if f.endswith(".py")}
         self.assertEqual(present, tested)
 

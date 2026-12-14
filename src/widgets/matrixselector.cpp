@@ -10,6 +10,7 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <QPointer>
 #include "matrixselector.h"
 
 #include "objectstore.h"
@@ -84,14 +85,14 @@ void MatrixSelector::setSelectedMatrix(MatrixPtr selectedMatrix) {
 
 
 void MatrixSelector::newMatrix() {
-  QString matrixName;
-  DialogLauncher::self()->showMatrixDialog(matrixName, 0, true);
-  fillMatrices();
-  MatrixPtr matrix = kst_cast<Matrix>(_store->retrieveObject(matrixName));
-
-  if (matrix) {
-    setSelectedMatrix(matrix);
-  }
+  QPointer<MatrixSelector> self(this);
+  DialogLauncher::self()->showMatrixDialog(0, [self](ObjectPtr created) {
+    MatrixPtr matrix = kst_cast<Matrix>(created);
+    if (self && matrix) {
+      self->fillMatrices();
+      self->setSelectedMatrix(matrix);
+    }
+  });
 }
 
 
@@ -100,8 +101,12 @@ void MatrixSelector::editMatrix() {
   if (selectedMatrix()->provider()) {
     DialogLauncher::self()->showObjectDialog(selectedMatrix()->provider());
   } else {
-    QString matrixName;
-    DialogLauncher::self()->showMatrixDialog(matrixName, ObjectPtr(selectedMatrix()), true);
+    QPointer<MatrixSelector> self(this);
+    DialogLauncher::self()->showMatrixDialog(ObjectPtr(selectedMatrix()), [self](ObjectPtr) {
+      if (self) {
+        self->fillMatrices();
+      }
+    });
   }
 
 }

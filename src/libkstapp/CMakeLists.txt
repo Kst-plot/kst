@@ -184,6 +184,7 @@ target_sources(Kst6App PRIVATE
     matrixdialog.h
     matrixmodel.h
     memorywidget.h
+    notificationlabel.h
     overridelabeltab.h
     pictureitem.h
     plotaxis.h
@@ -316,6 +317,7 @@ target_sources(Kst6App PRIVATE
     matrixdialog.cpp
     matrixmodel.cpp
     memorywidget.cpp
+    notificationlabel.cpp
     overridelabeltab.cpp
     pictureitem.cpp
     plotaxis.cpp

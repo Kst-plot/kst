@@ -11,6 +11,8 @@
  ***************************************************************************/
 
 #include "mainwindow.h"
+#include "notificationlabel.h"
+#include "dialog.h"
 #include "boxitem.h"
 #include <QActionGroup>
 #include <QPageLayout>
@@ -126,6 +128,8 @@ MainWindow::MainWindow() :
 
   _tabWidget = new TabWidget(this);
   _undoGroup = new QUndoGroup(this);
+  // Moving, resizing, undo and redo of view items: open edit dialogs look again.
+  connect(_undoGroup, &QUndoGroup::indexChanged, this, []() { Dialog::objectsChanged(); });
   _debugDialog = new DebugDialog(this);
 
   Debug::self()->setHandler(_debugDialog);
@@ -363,6 +367,8 @@ void MainWindow::newDoc(bool force) {
       _debugDialog->setObjectStore(_doc->objectStore());
     }
     tabWidget()->createView();
+    ++_sessionGeneration;
+    emit sessionReset();
     return;
   } else {
     return;
@@ -661,6 +667,19 @@ bool MainWindow::saveSession(const QString &file, QString *error) {
   _sessionFileName = _doc->fileName();
   setKstWindowTitle();
   return true;
+}
+
+
+void MainWindow::notify(const QString &message, int level, int timeoutMs) {
+  if (_notification) {
+    _notification->notify(message, NotificationLabel::Level(qBound(0, level, 2)), timeoutMs);
+  }
+  if (level == 1) {
+    Debug::self()->log(message, Debug::Warning);
+  } else if (level >= 2) {
+    _notifiedError = message;   // the log reports it later: not twice
+    Debug::self()->log(message, Debug::Error);
+  }
 }
 
 
@@ -1064,26 +1083,22 @@ void MainWindow::createSharedAxisBox() {
 }
 
 void MainWindow::createVector() {
-  QString tmp;
-  DialogLauncher::self()->showVectorDialog(tmp);
+  DialogLauncher::self()->showVectorDialog();
 }
 
 
 void MainWindow::createMatrix() {
-  QString tmp;
-  DialogLauncher::self()->showMatrixDialog(tmp);
+  DialogLauncher::self()->showMatrixDialog();
 }
 
 
 void MainWindow::createScalar() {
-  QString scalarName;
-  DialogLauncher::self()->showScalarDialog(scalarName);
+  DialogLauncher::self()->showScalarDialog();
 }
 
 
 void MainWindow::createString() {
-  QString stringName;
-  DialogLauncher::self()->showStringDialog(stringName);
+  DialogLauncher::self()->showStringDialog();
 }
 
 
@@ -1925,6 +1940,9 @@ void MainWindow::createStatusBar() {
   _messageLabel = new QLabel(statusBar());
   setStatusMessage(tr("Ready"), 3000);
 
+  _notification = new NotificationLabel(statusBar());
+  statusBar()->addPermanentWidget(_notification);
+
   _progressBar = new QProgressBar(statusBar());
   _progressBar->setFixedWidth(200);
   _progressBar->hide();
@@ -1938,6 +1956,10 @@ void MainWindow::createStatusBar() {
   // Errors that come up by themselves (e.g. during an update) are logged
   // rather than shown in a dialog: show them in the status bar as well.
   connect(_debugDialog, &DebugDialog::errorLogged, this, [this](const QString &msg) {
+    if (!_notifiedError.isEmpty() && msg == _notifiedError) {
+      _notifiedError.clear();
+      return;   // a script's notification, shown already
+    }
     setStatusMessage(tr("Error: %1").arg(msg.simplified()), 10000);
   });
   statusBar()->addPermanentWidget(dn);

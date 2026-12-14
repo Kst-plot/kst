@@ -237,6 +237,14 @@ namespace Objects {
   KSTAPP_EXPORT QJsonObject remove(Context &ctx, const QJsonObject &params);
   // Does object.call of this request write?  (For the execution gate.)
   KSTAPP_EXPORT bool callWrites(ObjectStore *store, const QJsonObject &params);
+
+  // Temporary objects (section 10.4).  Whether an object is temporary (its
+  // own owner, or its provider's); makes permanent every temporary object
+  // that something permanent uses (a data object, a primitive, a plot);
+  // and deletes what a connection still owns.
+  KSTAPP_EXPORT bool isTemporary(const Object *object);
+  KSTAPP_EXPORT void promoteTemporaries(ObjectStore *store);
+  KSTAPP_EXPORT void deleteTemporaries(ObjectStore *store, quint64 connection);
 }
 
 }

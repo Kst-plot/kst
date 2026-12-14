@@ -112,6 +112,9 @@ class CurveDialog : public DataDialog {
     void configureTab(ObjectPtr curve=0);
 
     CurveTab *_curveTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

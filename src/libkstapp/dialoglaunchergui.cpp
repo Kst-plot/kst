@@ -39,6 +39,9 @@
 #include "csd.h"
 #include "basicplugin.h"
 
+#include <QHash>
+#include <QPointer>
+
 namespace Kst {
 
 DialogLauncherGui::DialogLauncherGui() {
@@ -49,75 +52,82 @@ DialogLauncherGui::~DialogLauncherGui() {
 }
 
 
-void DialogLauncherGui::showVectorDialog(QString &vectorname, ObjectPtr objectPtr, bool modal) {
+// Shows the edit dialog of objectPtr if one is open; true if so.
+static bool raiseExisting(ObjectPtr objectPtr, DialogLauncher::AppliedFn applied = DialogLauncher::AppliedFn()) {
+  if (!objectPtr) {
+    return false;
+  }
+  if (DataDialog *open = qobject_cast<DataDialog *>(Dialog::editorFor(objectPtr.data()))) {
+    if (applied) {
+      open->setApplied(applied);
+    }
+    return Dialog::raiseEditorFor(objectPtr.data());
+  }
+  return false;
+}
+
+
+// The primitive dialogs are never modal: a caller that needs the result
+// gets it through applied (devel-docs/demodal_plan.md, step f).
+template <class D>
+static void showPrimitiveDialog(ObjectPtr objectPtr, DialogLauncher::AppliedFn applied) {
+  if (raiseExisting(objectPtr, applied)) {
+    return;
+  }
+  D *dialog = new D(objectPtr, kstApp->mainWindow());
+  dialog->setApplied(applied);
+  dialog->show();
+}
+
+
+void DialogLauncherGui::showVectorDialog(ObjectPtr objectPtr, AppliedFn applied, const QString &field) {
+  if (raiseExisting(objectPtr, applied)) {
+    return;
+  }
   VectorDialog *dialog = new VectorDialog(objectPtr, kstApp->mainWindow());
-  if (!vectorname.isEmpty()) {
-    dialog->setField(vectorname);
+  if (!field.isEmpty()) {
+    dialog->setField(field);
   }
-  if (modal) {
-    dialog->setAttribute(Qt::WA_DeleteOnClose, false);
-    dialog->exec();
-    vectorname = dialog->dataObjectName();
-    delete dialog;
-  } else {
-    dialog->show();
-  }
+  dialog->setApplied(applied);
+  dialog->show();
 }
 
 
-void DialogLauncherGui::showMatrixDialog(QString &matrixName, ObjectPtr objectPtr, bool modal) {
-  MatrixDialog *dialog = new MatrixDialog(objectPtr, kstApp->mainWindow());
-  if (modal) {
-    dialog->setAttribute(Qt::WA_DeleteOnClose, false);
-    dialog->exec();
-    matrixName = dialog->dataObjectName();
-    delete dialog;
-  } else {
-    dialog->show();
-  }
+void DialogLauncherGui::showMatrixDialog(ObjectPtr objectPtr, AppliedFn applied) {
+  showPrimitiveDialog<MatrixDialog>(objectPtr, applied);
 }
 
 
-void DialogLauncherGui::showScalarDialog(QString &scalarname, ObjectPtr objectPtr, bool modal) {
-  ScalarDialog *dialog = new ScalarDialog(objectPtr, kstApp->mainWindow());
-  if (modal) {
-    dialog->setAttribute(Qt::WA_DeleteOnClose, false);
-    dialog->exec();
-    scalarname = dialog->dataObjectName();
-    delete dialog;
-  } else {
-    dialog->show();
-  }
+void DialogLauncherGui::showScalarDialog(ObjectPtr objectPtr, AppliedFn applied) {
+  showPrimitiveDialog<ScalarDialog>(objectPtr, applied);
 }
 
 
-void DialogLauncherGui::showStringDialog(QString &stringname, ObjectPtr objectPtr, bool modal) {
-  StringDialog *dialog = new StringDialog(objectPtr, kstApp->mainWindow());
-  if (modal) {
-    dialog->setAttribute(Qt::WA_DeleteOnClose, false);
-    dialog->exec();
-    stringname = dialog->dataObjectName();
-    delete dialog;
-  } else {
-    dialog->show();
-  }
+void DialogLauncherGui::showStringDialog(ObjectPtr objectPtr, AppliedFn applied) {
+  showPrimitiveDialog<StringDialog>(objectPtr, applied);
 }
 
 
-void DialogLauncherGui::showDataSourceDialog(QString &datasourcename, ObjectPtr datasource, bool modal) {
+void DialogLauncherGui::showDataSourceDialog(ObjectPtr datasource) {
+  // Not a Kst::Dialog; one per data source all the same.
+  static QHash<Object *, QPointer<DataSourceDialog>> open;
+  QPointer<DataSourceDialog> existing = open.value(datasource.data());
+  if (existing) {
+    existing->show();
+    existing->raise();
+    existing->activateWindow();
+    return;
+  }
   DataSourceDialog *dialog = new DataSourceDialog(datasource, kstApp->mainWindow());
-  if (modal) {
-    dialog->setAttribute(Qt::WA_DeleteOnClose, false);
-    dialog->exec();
-    //datasourcename = dialog->dataObjectName();
-    delete dialog;
-  } else {
-    dialog->show();
-  }
+  open.insert(datasource.data(), dialog);
+  dialog->show();
 }
 
 
 void DialogLauncherGui::showCurveDialog(ObjectPtr objectPtr, VectorPtr vector, PlotItemInterface *plotItem) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   CurveDialog *dialog = new CurveDialog(objectPtr, kstApp->mainWindow());
   if (vector) {
     dialog->setVector(vector);
@@ -137,6 +147,9 @@ void DialogLauncherGui::showMultiCurveDialog(QList<ObjectPtr> curves) {
 
 
 void DialogLauncherGui::showImageDialog(ObjectPtr objectPtr, MatrixPtr matrix) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   ImageDialog *dialog = new ImageDialog(objectPtr, kstApp->mainWindow());
   if (matrix) {
     dialog->setMatrix(matrix);
@@ -153,12 +166,18 @@ void DialogLauncherGui::showMultiImageDialog(QList<ObjectPtr> images) {
 
 
 void DialogLauncherGui::showEquationDialog(ObjectPtr objectPtr) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   EquationDialog *dialog = new EquationDialog(objectPtr, kstApp->mainWindow());
   dialog->show();
 }
 
 
 void DialogLauncherGui::showHistogramDialog(ObjectPtr objectPtr, VectorPtr vector) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   HistogramDialog *dialog = new HistogramDialog(objectPtr, kstApp->mainWindow());
   if (vector) {
     dialog->setVector(vector);
@@ -168,6 +187,9 @@ void DialogLauncherGui::showHistogramDialog(ObjectPtr objectPtr, VectorPtr vecto
 
 
 void DialogLauncherGui::showPowerSpectrumDialog(ObjectPtr objectPtr, VectorPtr vector) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   PowerSpectrumDialog *dialog = new PowerSpectrumDialog(objectPtr, kstApp->mainWindow());
   if (vector) {
     dialog->setVector(vector);
@@ -177,6 +199,9 @@ void DialogLauncherGui::showPowerSpectrumDialog(ObjectPtr objectPtr, VectorPtr v
 
 
 void DialogLauncherGui::showCSDDialog(ObjectPtr objectPtr, VectorPtr vector) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   CSDDialog *dialog = new CSDDialog(objectPtr, kstApp->mainWindow());
   if (vector) {
     dialog->setVector(vector);
@@ -186,12 +211,18 @@ void DialogLauncherGui::showCSDDialog(ObjectPtr objectPtr, VectorPtr vector) {
 
 
 void DialogLauncherGui::showEventMonitorDialog(ObjectPtr objectPtr) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   EventMonitorDialog *dialog = new EventMonitorDialog(objectPtr, kstApp->mainWindow());
   dialog->show();
 }
 
 
 void DialogLauncherGui::showBasicPluginDialog(QString pluginName, ObjectPtr objectPtr, VectorPtr vectorX, VectorPtr vectorY, PlotItemInterface *plotItem) {
+  if (raiseExisting(objectPtr)) {
+    return;
+  }
   if (DataObject::pluginType(pluginName) == DataObjectPluginInterface::Generic) {
     BasicPluginDialog *dialog = new BasicPluginDialog(pluginName, objectPtr, kstApp->mainWindow());
     dialog->show();
@@ -244,22 +275,17 @@ void DialogLauncherGui::showObjectDialog(ObjectPtr objectPtr) {
   } else if (CSDPtr csd = kst_cast<CSD>(objectPtr)) {
     DialogLauncher::self()->showCSDDialog(csd);
   } else if (VectorPtr vector = kst_cast<Vector>(objectPtr)) {
-    QString tmp;
-    DialogLauncher::self()->showVectorDialog(tmp, vector);
+    DialogLauncher::self()->showVectorDialog(vector);
   } else if (MatrixPtr matrix = kst_cast<Matrix>(objectPtr)) {
-    QString tmp;
-    DialogLauncher::self()->showMatrixDialog(tmp, matrix);
+    DialogLauncher::self()->showMatrixDialog(matrix);
   } else if (BasicPluginPtr plugin = kst_cast<BasicPlugin>(objectPtr)) {
     DialogLauncher::self()->showBasicPluginDialog(plugin->pluginName(), plugin);
   }  else if (ScalarPtr scalar = kst_cast<Scalar>(objectPtr)) {
-    QString tmp;
-    DialogLauncher::self()->showScalarDialog(tmp, scalar);
+    DialogLauncher::self()->showScalarDialog(scalar);
   } else if (StringPtr string = kst_cast<String>(objectPtr)) {
-    QString tmp;
-    DialogLauncher::self()->showStringDialog(tmp, string);
+    DialogLauncher::self()->showStringDialog(string);
   } else if (DataSourcePtr datasource = kst_cast<DataSource>(objectPtr)) {
-    QString tmp;
-    DialogLauncher::self()->showDataSourceDialog(tmp, objectPtr);
+    DialogLauncher::self()->showDataSourceDialog(objectPtr);
   }
 }
 

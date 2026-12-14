@@ -52,7 +52,18 @@ class KSTCORE_EXPORT Object : public QObject, public Shared, public KstRWLock, p
     enum UpdateType { NoChange = 0, Updated, Deferred };
 
     virtual UpdateType objectUpdate(qint64 newSerial);
-    virtual void registerChange() {_serial = Forced; emit dirty();}
+    virtual void registerChange() {_serial = Forced; ++_editCount; emit dirty();}
+    // How often registerChange() was called: changes when the object's
+    // settings are changed (by a dialog, a script, ...).  Edit dialogs use it
+    // to notice changes made elsewhere.
+    quint64 editCount() const {return _editCount;}
+
+    // Temporary objects of the scripting interface (ipc_protocol.md section
+    // 10.4): the id of the connection that owns this object, or 0.  An
+    // object with an owner is not saved, and is deleted when its owner
+    // disconnects.  (Slave primitives follow their provider.)
+    quint64 temporaryOwner() const {return _temporaryOwner;}
+    void setTemporaryOwner(quint64 connection) {_temporaryOwner = connection;}
 
     virtual void reset();
 
@@ -92,6 +103,8 @@ class KSTCORE_EXPORT Object : public QObject, public Shared, public KstRWLock, p
     qint64 _serialOfLastChange;
     bool _used;
   private:
+    quint64 _editCount = 0;
+    quint64 _temporaryOwner = 0;
 
   signals:
     void dirty();

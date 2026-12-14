@@ -123,20 +123,16 @@ void DataSourceSelector::updateFile(const QString &file) {
 
 
 void DataSourceSelector::chooseFile() {
-  QString file;
-  QPointer<DataSourceSelectorDialog> dialog = new DataSourceSelectorDialog( _file, this );
-
+  DataSourceSelectorDialog *dialog = new DataSourceSelectorDialog( _file, this );
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setFileMode(QFileDialog::ExistingFile);
-
-  if (dialog->exec() == QDialog::Accepted) {
-    file = dialog->selectedDataSource();
-
+  connect(dialog, &QDialog::accepted, this, [this, dialog]() {
+    const QString file = dialog->selectedDataSource();
     if (!file.isEmpty()) {
       setFile(file);
     }
-  }
-
-  delete dialog;
+  });
+  dialog->open();
 }
 
 }

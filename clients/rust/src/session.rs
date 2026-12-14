@@ -100,6 +100,8 @@ pub struct SessionInfo {
     pub start_time: String,
     pub last_focus_time: Option<String>,
     pub kst_version: String,
+    /// kst's working directory (a relative `file` is relative to it).
+    pub cwd: String,
 }
 
 fn pid_alive(pid: u32) -> bool {
@@ -129,6 +131,7 @@ fn probe(socket: &Path) -> Option<SessionInfo> {
         start_time: s("start_time").unwrap_or_default(),
         last_focus_time: s("last_focus_time"),
         kst_version: s("kst_version").unwrap_or_default(),
+        cwd: s("cwd").unwrap_or_default(),
     })
 }
 
@@ -151,6 +154,40 @@ fn describe(found: &[SessionInfo]) -> String {
         .map(|s| format!("{} (pid {})", s.name, s.pid))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// The socket of the session that has this .kst file open (protocol section 10.7).
+pub(crate) fn resolve_file(file: &Path) -> Result<PathBuf> {
+    let wanted = if file.is_absolute() {
+        file.to_path_buf()
+    } else {
+        std::env::current_dir().map(|d| d.join(file)).unwrap_or_else(|_| file.to_path_buf())
+    };
+    let matches: Vec<SessionInfo> = sessions()
+        .into_iter()
+        .filter(|s| {
+            s.file
+                .as_ref()
+                .is_some_and(|f| same_file(&Path::new(if s.cwd.is_empty() { "/" } else { &s.cwd }).join(f), &wanted))
+        })
+        .collect();
+    match matches.len() {
+        0 => Err(Error::NotRunning(format!("no kst session has {} open {}", wanted.display(), OLD_KST_NOTE))),
+        1 => Ok(matches[0].socket.clone()),
+        n => Err(Error::NotRunning(format!(
+            "{} kst sessions have {} open: {}",
+            n,
+            wanted.display(),
+            describe(&matches)
+        ))),
+    }
 }
 
 pub(crate) fn resolve(name: Option<&str>) -> Result<PathBuf> {

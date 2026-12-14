@@ -26,6 +26,14 @@ Writes a file while kst plots it.
 .. literalinclude:: ../examples/live_sine.py
    :language: python
 
+Alerts
+------
+
+Watches live data and raises warnings and errors in kst's status bar.
+
+.. literalinclude:: ../examples/alert.py
+   :language: python
+
 Batch: save a session without a window
 --------------------------------------
 

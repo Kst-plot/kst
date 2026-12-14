@@ -798,47 +798,37 @@ void SVCCTextEdit::contextMenuEvent(QContextMenuEvent *event)
     delete editAction;
 }
 
+// The "New ..." dialogs are not modal: the new object's name is inserted
+// once the dialog has made it, if this edit still exists then.
+DialogLauncher::AppliedFn CCCommonEdit::insertWhenCreated()
+{
+    CCCommonEdit *edit = this;
+    return [edit](ObjectPtr created) {
+        if (!_u.contains(edit)) {
+            return;
+        }
+        foreach(CCCommonEdit* ccc, _u) {
+            ccc->fillKstObjects();
+        }
+        if (created) {
+            edit->Insert('['+created->Name()+']',0);
+        }
+    };
+}
+
 void CCCommonEdit::NewVector()
 {
-    QString newName;
-    DialogLauncher::self()->showVectorDialog(newName, 0, true);
-    foreach(CCCommonEdit* ccc, _u) {
-        ccc->fillKstObjects();
-    }
-    VectorPtr vector = kst_cast<Vector>(_store->retrieveObject(newName));
-
-    if (vector) {
-        QString vName='['+vector->Name()+']';
-        Insert(vName,0);
-    }
+    DialogLauncher::self()->showVectorDialog(0, insertWhenCreated());
 }
 
 void CCCommonEdit::NewScalar()
 {
-    QString scalarName;
-    DialogLauncher::self()->showScalarDialog(scalarName, 0, true);
-    foreach(CCCommonEdit* ccc, _u) {
-        ccc->fillKstObjects();
-    }    ScalarPtr scalar = kst_cast<Scalar>(_store->retrieveObject(scalarName));
-
-    if (scalar) {
-        QString sName='['+scalar->Name()+']';
-        Insert(sName,0);
-    }
+    DialogLauncher::self()->showScalarDialog(0, insertWhenCreated());
 }
 
 void CCCommonEdit::NewString()
 {
-    QString stringName;
-    DialogLauncher::self()->showStringDialog(stringName, 0, true);
-    foreach(CCCommonEdit* ccc, _u) {
-        ccc->fillKstObjects();
-    }    StringPtr string = kst_cast<String>(_store->retrieveObject(stringName));
-
-    if (string) {
-        QString sName='['+string->Name()+']';
-        Insert(sName,0);
-    }
+    DialogLauncher::self()->showStringDialog(0, insertWhenCreated());
 }
 
 void CCCommonEdit::EditItem()
@@ -862,8 +852,11 @@ void CCCommonEdit::EditItem()
                 } else {
                     if(ObjectPtr(vector))
                     {
-                        QString vectorName;
-                        DialogLauncher::self()->showVectorDialog(vectorName,ObjectPtr(vector),1);
+                        DialogLauncher::self()->showVectorDialog(ObjectPtr(vector), [](ObjectPtr) {
+                            foreach(CCCommonEdit* ccc, _u) {
+                                ccc->fillKstObjects();
+                            }
+                        });
                     }
                 }
                 foreach(CCCommonEdit* ccc, _u) {
@@ -875,8 +868,11 @@ void CCCommonEdit::EditItem()
                 } else {
                     if(ObjectPtr(scalar))
                     {
-                        QString scalarName;
-                        DialogLauncher::self()->showScalarDialog(scalarName,ObjectPtr(scalar),1);
+                        DialogLauncher::self()->showScalarDialog(ObjectPtr(scalar), [](ObjectPtr) {
+                            foreach(CCCommonEdit* ccc, _u) {
+                                ccc->fillKstObjects();
+                            }
+                        });
                     }
                 }
                 foreach(CCCommonEdit* ccc, _u) {
@@ -888,8 +884,11 @@ void CCCommonEdit::EditItem()
                 } else {
                     if(ObjectPtr(string))
                     {
-                        QString stringName;
-                        DialogLauncher::self()->showScalarDialog(stringName,ObjectPtr(string),1);
+                        DialogLauncher::self()->showStringDialog(ObjectPtr(string), [](ObjectPtr) {
+                            foreach(CCCommonEdit* ccc, _u) {
+                                ccc->fillKstObjects();
+                            }
+                        });
                     }
                 }
                 foreach(CCCommonEdit* ccc, _u) {

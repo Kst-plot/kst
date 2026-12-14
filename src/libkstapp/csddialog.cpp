@@ -344,6 +344,12 @@ ObjectPtr CSDDialog::editExistingDataObject() const {
   return dataObject();
 }
 
+
+
+void CSDDialog::configureFromObject() {
+  configureTab(dataObject());
+}
+
 }
 
 // vim: ts=2 sw=2 et

@@ -376,7 +376,11 @@ void PlotItem::save(QXmlStreamWriter &xml) {
 
 
 void PlotItem::edit(PlotClickEditRegion region) {
-  PlotItemDialog *editDialog = new PlotItemDialog(this, kstApp->mainWindow());
+  // One dialog per plot: an open one is raised (at the page clicked).
+  PlotItemDialog *editDialog = qobject_cast<PlotItemDialog *>(Dialog::editorFor(this));
+  if (!editDialog) {
+    editDialog = new PlotItemDialog(this, kstApp->mainWindow());
+  }
   if (region == LABEL) {
     editDialog->selectLabelsPage();
   } else if (region == XAXIS) {
@@ -385,6 +389,8 @@ void PlotItem::edit(PlotClickEditRegion region) {
     editDialog->selectYAxisPage();
   }
   editDialog->show();
+  editDialog->raise();
+  editDialog->activateWindow();
 }
 
 

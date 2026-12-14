@@ -16,6 +16,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QThread>
 #include <QTimer>
@@ -69,6 +70,11 @@ class KSTAPP_EXPORT Server : public QObject {
     void runNext();
     void heartbeat();
     void ownerGone();
+    void connectionClosed(quint64 connection);
+    // Notifications (section 10.1).
+    void markChanged(bool data, bool ui);
+    void sendNotifications();
+    void checkUi();
 
   private:
     struct Gate {
@@ -90,6 +96,8 @@ class KSTAPP_EXPORT Server : public QObject {
     QJsonObject sessionSet(Context &ctx, const QJsonObject &params);
     QJsonObject describe(const QJsonObject &params) const;
     QJsonObject sessionExport(Context &ctx, const QJsonObject &params);
+    QJsonObject sessionWatch(Context &ctx, const QJsonObject &params);
+    QByteArray uiFingerprint() const;
 
     ObjectStore *store() const;
 
@@ -105,6 +113,14 @@ class KSTAPP_EXPORT Server : public QObject {
     bool _executing = false;
     QDateTime _startTime;
     QDateTime _lastFocusTime;
+    // Notifications: what is pending for the next sendNotifications(), and
+    // the connections that watch the view (polled every 100 ms).
+    bool _pendingData = false;
+    bool _pendingUi = false;
+    bool _notifyScheduled = false;
+    QSet<quint64> _uiWatchers;
+    QTimer _uiTimer;
+    QByteArray _uiPrint;
 };
 
 }

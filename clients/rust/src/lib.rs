@@ -42,7 +42,7 @@ pub use error::{CloseReason, Error, ErrorKind, KstError, Result};
 pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOptions};
 
 /// Protocol versions this client speaks, best first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["0.3"];
+pub const PROTOCOL_VERSIONS: &[&str] = &["0.4"];
 
 const FIRST_PING_AFTER: Duration = Duration::from_secs(2);
 const PING_INTERVAL: Duration = Duration::from_secs(3);
@@ -54,6 +54,50 @@ const MAX_FRAME: u32 = 1 << 30;
 pub struct Event {
     pub method: String,
     pub params: Value,
+}
+
+/// What a notification says should be looked at again (protocol section 10.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotificationKind {
+    /// An update cycle changed something: new data, objects edited, created or deleted.
+    Data,
+    /// The view changed: zoom, autoscale, layout, tabs, window size.
+    Ui,
+}
+
+/// kst says looking again is worthwhile. It carries no values: read what you
+/// need. Notifications that arrive while the program is busy are merged, so
+/// their number means nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Notification {
+    pub kind: NotificationKind,
+    /// The session generation; it grows when every handle became invalid (New
+    /// Session, a .kst file opened, [`Client::clear`]).
+    pub generation: i64,
+    /// The generation changed since the previous notification: handles are gone.
+    pub reset: bool,
+    /// kst's update serial, for [`NotificationKind::Data`].
+    pub serial: Option<i64>,
+}
+
+/// How [`Client::create_with`] creates an object (protocol section 10.4).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CreateOptions {
+    /// Owned by this connection: kst deletes it when the connection closes and never
+    /// saves it, unless something permanent comes to use it.
+    pub temporary: bool,
+    /// If an object of this type already has `props.name`, set the props on it instead.
+    pub replace: bool,
+}
+
+/// What [`Client::read_frames`] returns: the samples of frames `from_frame..to_frame`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frames {
+    /// Where the samples start; later than asked if the vector no longer holds those frames.
+    pub from_frame: i64,
+    /// One past the last frame; pass it as the next `from_frame`.
+    pub to_frame: i64,
+    pub values: Vec<f64>,
 }
 
 /// An object as [`Client::list`] reports it.
@@ -75,6 +119,7 @@ pub struct Client {
     closed: bool,
     hello: Value,
     started: Option<session::Started>,
+    generation: Option<i64>,
 }
 
 impl Client {
@@ -114,6 +159,13 @@ impl Client {
         }
     }
 
+    /// Connects to the session that has this .kst file open (relative to the current
+    /// directory). With none, or several, the error says so.
+    pub fn connect_file(file: impl AsRef<Path>) -> Result<Client> {
+        let socket = session::resolve_file(file.as_ref())?;
+        Client::connect_path(socket)
+    }
+
     /// Connects to the session listening on this socket.
     pub fn connect_path(socket: impl AsRef<Path>) -> Result<Client> {
         let socket = socket.as_ref().to_path_buf();
@@ -130,6 +182,7 @@ impl Client {
             closed: false,
             hello: Value::Null,
             started: None,
+            generation: None,
         };
         client.hello = client.request(
             "hello",
@@ -257,6 +310,20 @@ impl Client {
         Ok(r["handle"].as_str().unwrap_or("").to_string())
     }
 
+    /// Creates an object, temporary or replacing an existing one of that name
+    /// ([`CreateOptions`]); returns its handle and whether it replaced one.
+    pub fn create_with(&mut self, type_name: &str, props: Value, options: CreateOptions) -> Result<(String, bool)> {
+        let mut params = json!({"type": type_name, "props": props});
+        if options.temporary {
+            params["temporary"] = json!(true);
+        }
+        if options.replace {
+            params["replace"] = json!(true);
+        }
+        let r = self.request("object.create", params)?;
+        Ok((r["handle"].as_str().unwrap_or("").to_string(), r["replaced"].as_bool().unwrap_or(false)))
+    }
+
     /// Reads properties (all readable ones if `props` is empty).
     pub fn get(&mut self, handle: &str, props: &[&str]) -> Result<Map<String, Value>> {
         let mut params = json!({"handle": handle});
@@ -368,6 +435,113 @@ impl Client {
         let mut att = Attachments::new();
         let v = att.add(values);
         self.request_attached("object.set", json!({"handle": handle, "props": {"values": v}}), att).map(|_| ())
+    }
+
+    // ---- live updates (section 10) --------------------------------------------
+
+    /// Turns notifications on or off ([`NotificationKind`]); returns the session generation.
+    /// They are for efficiency only: polling on a timer gets the same answers.
+    pub fn watch(&mut self, data: bool, ui: bool) -> Result<i64> {
+        let r = self.request("session.watch", json!({"data": data, "ui": ui}))?;
+        let generation = r["generation"].as_i64().unwrap_or(0);
+        if self.generation.is_none() {
+            self.generation = Some(generation);
+        }
+        Ok(generation)
+    }
+
+    /// The next notification, waiting up to `timeout` (`None`: as long as it takes);
+    /// `Ok(None)` on timeout.
+    pub fn next_notification(&mut self, timeout: Option<Duration>) -> Result<Option<Notification>> {
+        let deadline = timeout.map(|t| Instant::now() + t);
+        loop {
+            if let Some(n) = self.take_notification() {
+                return Ok(Some(n));
+            }
+            if deadline.is_some_and(|d| Instant::now() >= d) {
+                return Ok(None);
+            }
+            // Wake now and then to see what read_message queued.
+            let wake = Instant::now() + Duration::from_millis(200);
+            let until = deadline.map_or(wake, |d| d.min(wake));
+            // A response here answers nothing: no request is waiting.
+            let _ = self.read_message(Some(until))?;
+        }
+    }
+
+    /// The notifications that have arrived, without waiting: at most one of each kind.
+    pub fn poll_notifications(&mut self) -> Result<Vec<Notification>> {
+        while self.read_message(Some(Instant::now()))?.is_some() {}
+        let mut out = Vec::new();
+        while let Some(n) = self.take_notification() {
+            out.push(n);
+        }
+        Ok(out)
+    }
+
+    /// Merges the queued data/ui events into one notification of the first kind queued.
+    fn take_notification(&mut self) -> Option<Notification> {
+        let mut found: Option<Notification> = None;
+        let mut kept = VecDeque::new();
+        for e in self.events.drain(..) {
+            let kind = match e.method.as_str() {
+                "data.changed" => NotificationKind::Data,
+                "ui.changed" => NotificationKind::Ui,
+                _ => {
+                    kept.push_back(e);
+                    continue;
+                }
+            };
+            let generation = e.params["generation"].as_i64().unwrap_or(0);
+            let reset = self.generation.is_some_and(|g| g != generation);
+            self.generation = Some(generation);
+            let serial = e.params["serial"].as_i64();
+            match &mut found {
+                None => found = Some(Notification { kind, generation, reset, serial }),
+                Some(f) if f.kind == kind => {
+                    f.reset |= reset;
+                    f.generation = generation;
+                    f.serial = serial.or(f.serial);
+                }
+                Some(_) => kept.push_back(e),
+            }
+        }
+        self.events = kept;
+        found
+    }
+
+    /// A data vector's samples for frames `from_frame..` (all it holds if `None`); pass
+    /// the returned `to_frame` as the next `from_frame` to get only new data.
+    pub fn read_frames(&mut self, handle: &str, from_frame: Option<i64>) -> Result<Frames> {
+        let args = match from_frame {
+            Some(f) => json!({"from_frame": f}),
+            None => json!({}),
+        };
+        let reply = self.request_attached(
+            "object.call",
+            json!({"handle": handle, "method": "read", "args": args}),
+            Attachments::new(),
+        )?;
+        let value = &reply.result["value"];
+        let values = reply
+            .array(&value["values"])
+            .ok_or_else(|| Error::Protocol("read: no array in the reply".into()))?
+            .to_f64();
+        Ok(Frames {
+            from_frame: value["from_frame"].as_i64().unwrap_or(0),
+            to_frame: value["to_frame"].as_i64().unwrap_or(0),
+            values,
+        })
+    }
+
+    /// Shows a message in kst's status bar: level `"info"`, `"warning"` (orange) or
+    /// `"error"` (red); `timeout_ms` how long (`None`: 10 s; `Some(0)`: until the next).
+    pub fn notify_user(&mut self, message: &str, level: &str, timeout_ms: Option<u32>) -> Result<()> {
+        let mut params = json!({"message": message, "level": level});
+        if let Some(t) = timeout_ms {
+            params["timeout_ms"] = json!(t);
+        }
+        self.request("session.notify", params).map(|_| ())
     }
 
     // ---- export (section 5.12) ----------------------------------------------

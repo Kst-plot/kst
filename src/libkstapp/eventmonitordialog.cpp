@@ -410,6 +410,12 @@ ObjectPtr EventMonitorDialog::editExistingDataObject() const {
   }
   return dataObject();}
 
+
+
+void EventMonitorDialog::configureFromObject() {
+  configureTab(dataObject());
+}
+
 }
 
 // vim: ts=2 sw=2 et
