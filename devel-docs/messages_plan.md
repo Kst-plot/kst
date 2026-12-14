@@ -408,5 +408,7 @@ Follow-ups found (not fixed; separate decisions):
 - ~~An indexed reference is rewritten as the whole vector~~ (fixed
   2026-12-14: `[V1[2]]+1` used to become `[V1]+1` once re-parsed or saved).
 - ~~The constant `e` was 2.7128182846~~ (fixed 2026-12-14: now `M_E`).
-- `[=expr]` sub-expressions are not checked (they are parsed when first
-  evaluated).
+- ~~`[=expr]` sub-expressions are not checked~~ (fixed 2026-12-14:
+  `Equations::check` checks them, and vector indices `[V[expr]]`, after the
+  outer parse: "In [=foo(2)]: Unknown function foo()."). Brackets inside an
+  index (`[V[[S]+1]]`) never lexed; still so.

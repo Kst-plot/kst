@@ -718,6 +718,20 @@ void TestEqParser::testCheck() {
   QVERIFY(!Equations::check(&store, "foo([NoSuch])", &message));
   QVERIFY(message.contains("foo()") && message.contains("[NoSuch]"));
 
+  // [=...] sub-expressions and vector indices: parsed only when evaluated,
+  // they used to pass unchecked
+  QVERIFY2(Equations::check(&store, QString("[=[%1]*2]+1").arg(sn), &message), qPrintable(message));
+  QVERIFY2(Equations::check(&store, QString("[%1[1+1]]").arg(vn), &message), qPrintable(message));
+  QVERIFY2(Equations::check(&store, QString("[%1[2]]").arg(vn), &message), qPrintable(message));
+  QVERIFY(!Equations::check(&store, "[=foo(2)]+1", &message));
+  QCOMPARE(message, QString("In [=foo(2)]: Unknown function foo()."));
+  QVERIFY(!Equations::check(&store, "[=[NoSuch]*2]", &message));
+  QVERIFY(message.startsWith("In [=") && message.contains("Unknown object [NoSuch]."));
+  QVERIFY(!Equations::check(&store, "[=1+*]", &message));
+  QVERIFY(message.contains("Two operands are required."));
+  QVERIFY(!Equations::check(&store, QString("[%1[y]]").arg(vn), &message));
+  QVERIFY(message.startsWith(QString("In the index of [%1[y]]: Unknown name y").arg(vn)));
+
   // Nothing is logged and nothing is created
   QCOMPARE(Kst::Debug::self()->logLength(), logBefore);
   QCOMPARE(store.getObjects<Kst::Object>().count(), objectsBefore);

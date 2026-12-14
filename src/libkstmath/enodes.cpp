@@ -101,8 +101,14 @@ double Equations::interpret(ObjectStore *store, const char *txt, bool *ok, int l
 }
 
 
+// Sub-expressions ([=...] and vector indices) found while checking names.
+// They are parsed only when first evaluated, so check() checks them itself
+// after the outer parse; the parser is not reentrant. Guarded by mutex().
+static QList<QPair<QString, QString> > *checkSubExpressions = 0L;
+
 bool Equations::check(ObjectStore *store, const QString &txt, QString *message) {
   QStringList problems;
+  QList<QPair<QString, QString> > subExpressions;
   if (txt.trimmed().isEmpty()) {
     problems << QObject::tr("Enter an expression.");
   } else {
@@ -115,7 +121,9 @@ bool Equations::check(ObjectStore *store, const QString &txt, QString *message) 
     Equations::Node *eq = static_cast<Equations::Node*>(ParsedEquation);
     ParsedEquation = 0L;
     if (rc == 0 && eq) {
+      checkSubExpressions = &subExpressions;
       eq->checkNames(problems);
+      checkSubExpressions = 0L;
     } else {
       // The parser's generic "syntax error" adds nothing when it also said
       // what was wrong.
@@ -130,6 +138,12 @@ bool Equations::check(ObjectStore *store, const QString &txt, QString *message) 
     }
     mutex().unlock();
     delete eq;
+  }
+  for (const QPair<QString, QString> &sub : subExpressions) {
+    QString subMessage;
+    if (!check(store, sub.second, &subMessage)) {
+      problems << QStringLiteral("%1: %2").arg(sub.first, subMessage);
+    }
   }
   problems.removeDuplicates();
   if (message) {
@@ -933,8 +947,19 @@ bool DataNode::takeVectors(const Kst::VectorMap& c) {
 
 
 void DataNode::checkNames(QStringList &problems) const {
-  if (_isEquation || _vector || _scalar) {
-    // [=...] is parsed when first evaluated; it is not checked here.
+  if (_isEquation) {
+    if (checkSubExpressions) {
+      checkSubExpressions->append(qMakePair(QObject::tr("In [=%1]").arg(_tagName), _tagName));
+    }
+    return;
+  }
+  if (_vector && !_vectorIndex.isEmpty()) {
+    if (checkSubExpressions) {
+      checkSubExpressions->append(qMakePair(QObject::tr("In the index of [%1]").arg(_tagName), _vectorIndex));
+    }
+    return;
+  }
+  if (_vector || _scalar) {
     return;
   }
   QString name = _tagName;
