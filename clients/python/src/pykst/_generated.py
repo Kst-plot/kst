@@ -1478,6 +1478,71 @@ class Equation(DataObject):
         """Output: the equation's values. Read-only."""
         return self._get("y_out")
 
+class EventMonitor(DataObject):
+    """Evaluates an expression at every new sample and logs the samples where it is True (non-
+    zero), at full data rate. A client polls matches to learn how many were found.
+    """
+    _type = "event_monitor"
+    _schema = {"expression": {"kind": "string"}, "description": {"kind": "string"}, "level": {"kind": "enum", "values": ["notice", "warning", "error"]}, "log": {"kind": "bool"}, "matches": {"kind": "int"}, "last_match": {"kind": "int"}, "index": {"kind": "handle", "of": "vector"}, "triggered": {"kind": "handle", "of": "vector"}}
+
+    @property
+    def expression(self) -> str:
+        """An equation in kst's syntax, True where non-zero, e.g. "[TEMP_BATT] > 45"."""
+        return self._get("expression")
+
+    @expression.setter
+    def expression(self, value: str) -> None:
+        self._set("expression", value)
+
+    @property
+    def description(self) -> str:
+        """Text of the log message (the expression if empty). Default: ""."""
+        return self._get("description")
+
+    @description.setter
+    def description(self, value: str) -> None:
+        self._set("description", value)
+
+    @property
+    def level(self) -> Literal["notice", "warning", "error"]:
+        """Log level of its messages. Default: "warning"."""
+        return self._get("level")
+
+    @level.setter
+    def level(self, value: Literal["notice", "warning", "error"]) -> None:
+        self._set("level", value)
+
+    @property
+    def log(self) -> bool:
+        """Write a message to kst's log when it finds matches. Default: True."""
+        return self._get("log")
+
+    @log.setter
+    def log(self, value: bool) -> None:
+        self._set("log", value)
+
+    @property
+    def matches(self) -> int:
+        """Matching samples found since it was created. Only grows: compare with the value read
+        last time to know how many are new. Read-only.
+        """
+        return self._get("matches")
+
+    @property
+    def last_match(self) -> int:
+        """Sample index of the latest match; -1 if none. Read-only."""
+        return self._get("last_match")
+
+    @property
+    def index(self) -> "Vector":
+        """Read-only."""
+        return self._get("index")
+
+    @property
+    def triggered(self) -> "Vector":
+        """Read-only."""
+        return self._get("triggered")
+
 class ExponentialFilter(Filter):
     """Computes the exponential of an input vector."""
     _type = "exponential_filter"
@@ -4383,6 +4448,21 @@ class Client(_client.Client):
         """
         return self.create("equation", **{"equation": equation, "x": x, "name": name, "interpolate": interpolate})  # type: ignore[return-value]
 
+    def event_monitor(self, *, expression: str, name: str = UNSET, description: str = UNSET, level: Literal["notice", "warning", "error"] = UNSET, log: bool = UNSET) -> EventMonitor:
+        """Evaluates an expression at every new sample and logs the samples where it is True (non-
+        zero), at full data rate. A client polls matches to learn how many were found.
+
+        Args:
+            expression: Required. An equation in kst's syntax, True where non-zero, e.g.
+                "[TEMP_BATT] > 45".
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            description: Text of the log message (the expression if empty). Default: "".
+            level: Log level of its messages. Default: "warning".
+            log: Write a message to kst's log when it finds matches. Default: True.
+        """
+        return self.create("event_monitor", **{"expression": expression, "name": name, "description": description, "level": level, "log": log})  # type: ignore[return-value]
+
     def exponential_filter(self, *, vector: "Vector", alpha: Union["Scalar", float], name: str = UNSET) -> ExponentialFilter:
         """Computes the exponential of an input vector.
 
@@ -5031,6 +5111,7 @@ Client._classes = {
     "editable_vector": EditableVector,
     "effective_bandwidth": EffectiveBandwidth,
     "equation": Equation,
+    "event_monitor": EventMonitor,
     "exponential_filter": ExponentialFilter,
     "fit": Fit,
     "exponential_fit": ExponentialFit,
@@ -5116,6 +5197,7 @@ __all__ = [
     "EditableVector",
     "EffectiveBandwidth",
     "Equation",
+    "EventMonitor",
     "ExponentialFilter",
     "Fit",
     "ExponentialFit",

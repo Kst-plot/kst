@@ -30,6 +30,7 @@
 #include "editablematrix.h"
 #include "editablevector.h"
 #include "equation.h"
+#include "eventmonitorentry.h"
 #include "generatedvector.h"
 #include "histogram.h"
 #include "image.h"
@@ -1122,6 +1123,69 @@ void addDataObjects(Registry &r) {
     }
   };
   r.add(documented(eq));
+
+  // event_monitor (section 10.6) -------------------------------------------
+  const QStringList levels{QStringLiteral("notice"), QStringLiteral("warning"), QStringLiteral("error")};
+  auto levelOf = [](Debug::LogLevel l) {
+    return l == Debug::Error ? 2 : (l == Debug::Warning ? 1 : 0);
+  };
+  TypeInfo em;
+  em.name = QStringLiteral("event_monitor");
+  em.inherits = QStringLiteral("data_object");
+  em.prefix = QStringLiteral("A");
+  em.doc = QStringLiteral("Evaluates an expression at every new sample and logs the samples where it is true "
+                          "(non-zero), at full data rate. A client polls matches to learn how many were found.");
+  em.matches = [](const Target &target) { return bool(as<EventMonitorEntry>(target)); };
+  em.props << required(rw(QStringLiteral("expression"), t(K::String),
+    [](const Target &target) { return as<EventMonitorEntry>(target)->kstEvent(); },
+    [](Context &, const Target &target, const Value &v) {
+      EventMonitorEntryPtr e = as<EventMonitorEntry>(target);
+      e->setEvent(v.s);
+      e->reparse();
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("An equation in kst's syntax, true where non-zero, e.g. \"[TEMP_BATT] > 45\".")));
+  em.props << rw(QStringLiteral("description"), t(K::String),
+    [](const Target &target) { return as<EventMonitorEntry>(target)->description(); },
+    [](Context &, const Target &target, const Value &v) { as<EventMonitorEntry>(target)->setDescription(v.s); },
+    QString(), QStringLiteral("Text of the log message (the expression if empty)."));
+  em.props << rw(QStringLiteral("level"), TypeDesc::enumOf(levels),
+    [=](const Target &target) { return levels.value(levelOf(as<EventMonitorEntry>(target)->level())); },
+    [=](Context &, const Target &target, const Value &v) {
+      const Debug::LogLevel l[] = {Debug::Notice, Debug::Warning, Debug::Error};
+      as<EventMonitorEntry>(target)->setLevel(l[qBound(0, int(levels.indexOf(v.s)), 2)]);
+    }, QStringLiteral("warning"), QStringLiteral("Log level of its messages."));
+  em.props << rw(QStringLiteral("log"), t(K::Bool),
+    [](const Target &target) { return as<EventMonitorEntry>(target)->logDebug(); },
+    [](Context &, const Target &target, const Value &v) { as<EventMonitorEntry>(target)->setLogDebug(v.b); },
+    true, QStringLiteral("Write a message to kst's log when it finds matches."));
+  em.props << ro(QStringLiteral("matches"), t(K::Int),
+    [](const Target &target) { return double(as<EventMonitorEntry>(target)->matchCount()); },
+    QStringLiteral("Matching samples found since it was created. Only grows: compare with the value read last "
+                   "time to know how many are new."));
+  em.props << ro(QStringLiteral("last_match"), t(K::Int),
+    [](const Target &target) { return double(as<EventMonitorEntry>(target)->lastMatch()); },
+    QStringLiteral("Sample index of the latest match; -1 if none."));
+  em.props << output(QStringLiteral("index"), [](const Target &target) {
+    return as<EventMonitorEntry>(target)->outputVectors().value(QStringLiteral("X"));
+  });
+  em.props << output(QStringLiteral("triggered"), [](const Target &target) {
+    return as<EventMonitorEntry>(target)->outputVectors().value(QStringLiteral("Y"));
+  });
+  em.create = [](Context &ctx, const QHash<QString, Value> &) {
+    EventMonitorEntryPtr e = ctx.store->createObject<EventMonitorEntry>();
+    Target target;
+    target.object = e;
+    return target;
+  };
+  em.check = [](const Target &target) {
+    EventMonitorEntryPtr e = as<EventMonitorEntry>(target);
+    if (!e->isValid()) {
+      QJsonObject d = paramData(QStringLiteral("expression"));
+      d.insert(QStringLiteral("detail"), e->kstEvent());
+      fail(ErrorCode::OperationFailed, QStringLiteral("expression does not parse: %1").arg(e->kstEvent()), d);
+    }
+  };
+  r.add(documented(em));
 
   // histogram --------------------------------------------------------------
   const QStringList norms{QStringLiteral("number"), QStringLiteral("percent"),

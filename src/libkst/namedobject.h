@@ -43,6 +43,7 @@ KSTCORE_EXPORT extern int _plotnum; // plot item
 KSTCORE_EXPORT extern int _legendnum; // legend
 KSTCORE_EXPORT extern int _viewitemnum; // view item (drawable)
 KSTCORE_EXPORT extern int _datasourcenum; // datasource
+KSTCORE_EXPORT extern int _eventmonitornum; // event monitor
 
 KSTCORE_EXPORT extern int max_vectornum; // vectors
 KSTCORE_EXPORT extern int max_pluginnum; // plugins
@@ -59,6 +60,7 @@ KSTCORE_EXPORT extern int max_plotnum; // plot item
 KSTCORE_EXPORT extern int max_legendnum; // legend
 KSTCORE_EXPORT extern int max_viewitemnum; // view item
 KSTCORE_EXPORT extern int max_datasourcenum; // datasource
+KSTCORE_EXPORT extern int max_eventmonitornum; // event monitor
 
 struct SizeCache {
     int nameWidthPixels;
@@ -82,7 +84,7 @@ class KSTCORE_EXPORT NameIndexSnapshot
     NameIndexSnapshot &operator=(const NameIndexSnapshot &) = delete;
 
   private:
-    int _saved[30];
+    int _saved[32];
 };
 
 class KSTCORE_EXPORT NamedObject 
@@ -106,7 +108,8 @@ public:
       PLOTNUM      = 0x0800,
       LEGENDNUM    = 0x1000,
       VIEWITEMNUM  = 0x2000,
-      DATASOURCENUM= 0x4000
+      DATASOURCENUM= 0x4000,
+      EVENTMONITORNUM = 0x8000
     };
 
     // name system: see object names devel doc
@@ -188,6 +191,7 @@ public:
     int _initial_legendnum; // legend
     int _initial_viewitemnum; // view item
     int _initial_datasourcenum; // datasource
+    int _initial_eventmonitornum; // event monitor
   private:
     // (session load state is kept outside the object, in namedobject.cpp, so
     // that the class layout, and the plugin ABI, do not change)

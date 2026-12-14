@@ -1480,6 +1480,40 @@ private Q_SLOTS:
     QCOMPARE(errorName(c->call("session.notify")), QStringLiteral("invalid_params"));
   }
 
+  void eventMonitor() {
+    auto c = connectClient();
+    const QString ds = result(c->call("object.create", obj({{"type", "data_source"},
+                                                            {"props", obj({{"file", _data}})}}))).value("handle").toString();
+    const QString v = result(c->call("object.create", obj({{"type", "data_vector"},
+                                      {"props", obj({{"data_source", ds}, {"field", "Column 1"}})}}))).value("handle").toString();
+    QJsonObject r = c->call("object.create", obj({{"type", "event_monitor"},
+                                                  {"props", obj({{"expression", QStringLiteral("[%1] > 90").arg(v)},
+                                                                 {"description", "high"}, {"log", false}})}}));
+    const QString a = result(r).value("handle").toString();
+    QVERIFY2(a.startsWith('A'), qPrintable(a));
+    c->call("session.wait_for_data");
+    QJsonObject p = result(c->call("object.get", obj({{"handle", a}}))).value("props").toObject();
+    QCOMPARE(p.value("matches").toInt(), 10);
+    QCOMPARE(p.value("last_match").toInt(), 99);
+    QCOMPARE(p.value("level").toString(), QStringLiteral("warning"));
+    QCOMPARE(p.value("description").toString(), QStringLiteral("high"));
+    QVERIFY(p.value("triggered").toString().startsWith('V'));
+    QCOMPARE(errorName(c->call("object.create", obj({{"type", "event_monitor"},
+                                                     {"props", obj({{"expression", "[nonsense"}})}}))),
+             QStringLiteral("operation_failed"));
+
+    // Saved and opened again: the same handle and settings.
+    const QString file = _dir.filePath("monitor.kst");
+    QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
+    QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
+    const QJsonArray monitors = result(c->call("object.list", obj({{"type", "event_monitor"}}))).value("objects").toArray();
+    QCOMPARE(monitors.size(), 1);
+    QCOMPARE(monitors.at(0).toObject().value("handle").toString(), a);
+    p = result(c->call("object.get", obj({{"handle", a}}))).value("props").toObject();
+    QCOMPARE(p.value("description").toString(), QStringLiteral("high"));
+    QCOMPARE(p.value("log").toBool(), false);
+  }
+
   // ---- Execution model
 
   void severalClients() {

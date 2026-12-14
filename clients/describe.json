@@ -3491,6 +3491,130 @@
     "y_out"
    ]
   },
+  "event_monitor": {
+   "abstract": false,
+   "doc": "Evaluates an expression at every new sample and logs the samples where it is true (non-zero), at full data rate. A client polls matches to learn how many were found.",
+   "handle_prefix": "A",
+   "inherits": "data_object",
+   "methods": {},
+   "properties": {
+    "description": {
+     "access": "rw",
+     "default": "",
+     "doc": "Text of the log message (the expression if empty).",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "expression": {
+     "access": "rw",
+     "doc": "An equation in kst's syntax, true where non-zero, e.g. \"[TEMP_BATT] > 45\".",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "index": {
+     "access": "ro",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "last_match": {
+     "access": "ro",
+     "doc": "Sample index of the latest match; -1 if none.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "level": {
+     "access": "rw",
+     "default": "warning",
+     "doc": "Log level of its messages.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "notice",
+       "warning",
+       "error"
+      ]
+     }
+    },
+    "log": {
+     "access": "rw",
+     "default": true,
+     "doc": "Write a message to kst's log when it finds matches.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "matches": {
+     "access": "ro",
+     "doc": "Matching samples found since it was created. Only grows: compare with the value read last time to know how many are new.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "triggered": {
+     "access": "ro",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "outputs",
+    "expression",
+    "description",
+    "level",
+    "log",
+    "matches",
+    "last_match",
+    "index",
+    "triggered"
+   ]
+  },
   "exponential_filter": {
    "abstract": false,
    "doc": "Computes the exponential of an input vector.",

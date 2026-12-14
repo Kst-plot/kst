@@ -88,6 +88,10 @@ EventMonitorEntry::EventMonitorEntry(ObjectStore *store) : DataObject(store) {
 }
 
 void EventMonitorEntry::_initializeShortName() {
+  _shortName = 'A'+QString::number(_eventmonitornum);
+  if (_eventmonitornum>max_eventmonitornum)
+    max_eventmonitornum = _eventmonitornum;
+  _eventmonitornum++;
 }
 
 bool EventMonitorEntry::reparse() {
@@ -130,6 +134,7 @@ void EventMonitorEntry::save(QXmlStreamWriter &xml) {
   xml.writeAttribute("logelog", QVariant(_logELOG).toString());
   xml.writeAttribute("emailrecipients", _eMailRecipients);
   xml.writeAttribute("script", _script);
+  saveNameInfo(xml, VECTORNUM|SCALARNUM|EVENTMONITORNUM);
   xml.writeEndElement();
 }
 
@@ -219,7 +224,9 @@ void EventMonitorEntry::setEvent(const QString& strEvent) {
 
 
 bool EventMonitorEntry::needToEvaluate() {
-  return _logDebug || _logEMail || _logELOG || !_script.isEmpty();
+  // Always: its output vectors and match count are read (by plots, by
+  // scripts) whether or not it logs.  doLog() checks what to log.
+  return true;
 }
 
 
@@ -304,6 +311,8 @@ void EventMonitorEntry::doLog(const QString& logMessage) const {
 
 
 void EventMonitorEntry::log(int idx) {
+  ++_matchCount;
+  _lastMatch = idx;
   _indexArray.append(idx);
   if (_indexArray.size() > 1000) {
     logImmediately();

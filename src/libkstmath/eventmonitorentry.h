@@ -52,6 +52,10 @@ class KSTMATH_EXPORT EventMonitorEntry : public DataObject {
     bool logEMail() const { return _logEMail; }
     bool logELOG() const { return _logELOG; }
     const QString& eMailRecipients() const { return _eMailRecipients; }
+    // Matching samples found since it was created (only grows), and the
+    // index of the latest (-1: none).
+    qint64 matchCount() const { return _matchCount; }
+    qint64 lastMatch() const { return _lastMatch; }
     const QString& scriptCode() const;
 
     void setScriptCode(const QString& script);
@@ -107,6 +111,8 @@ class KSTMATH_EXPORT EventMonitorEntry : public DataObject {
     bool _logELOG;
     bool _isValid;
     int _numDone;
+    qint64 _matchCount = 0;
+    qint64 _lastMatch = -1;
     QString _script;
 };
 

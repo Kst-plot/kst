@@ -55,6 +55,7 @@ const ShortNameTypeInfo shortNameTypes[] = {
   {NamedObject::PLOTNUM, "P", "initialPlotNum"},
   {NamedObject::LEGENDNUM, "L", "initialLNum"},
   {NamedObject::VIEWITEMNUM, "D", "initialDNum"},
+  {NamedObject::EVENTMONITORNUM, "A", "initialANum"},
 };
 
 // The short name index ranges claimed by the session file being loaded.
@@ -94,6 +95,7 @@ int *maxIndex(NamedObject::ShortNameIndex type) {
     case NamedObject::LEGENDNUM: return &max_legendnum;
     case NamedObject::VIEWITEMNUM: return &max_viewitemnum;
     case NamedObject::DATASOURCENUM: return &max_datasourcenum;
+    case NamedObject::EVENTMONITORNUM: return &max_eventmonitornum;
   }
   return 0;
 }
@@ -118,6 +120,7 @@ NamedObject::NamedObject() : _manualDescriptiveName(QString()), _shortName(QStri
   _initial_legendnum = _legendnum; // legend
   _initial_viewitemnum = _viewitemnum; // view image
   _initial_datasourcenum = _datasourcenum; // datasource
+  _initial_eventmonitornum = _eventmonitornum; // event monitor
 
   _sizeCache = new SizeCache;
   _sizeCache->fontSize = 0;
@@ -283,6 +286,8 @@ void NamedObject::saveNameInfo(QXmlStreamWriter &s, unsigned I) {
     s.writeAttribute("initialDNum", QString::number(_initial_viewitemnum));
   if (I & DATASOURCENUM)
     s.writeAttribute("initialDSNum", QString::number(_initial_datasourcenum));
+  if (I & EVENTMONITORNUM)
+    s.writeAttribute("initialANum", QString::number(_initial_eventmonitornum));
 }
 
 void NamedObject::processShortNameIndexAttributes(QXmlStreamAttributes &attrs) {
@@ -348,6 +353,10 @@ void NamedObject::processShortNameIndexAttributes(QXmlStreamAttributes &attrs) {
   R = attrs.value("initialDSNum");
   if (!R.isEmpty())
     _datasourcenum = R.toInt();
+
+  R = attrs.value("initialANum");
+  if (!R.isEmpty())
+    _eventmonitornum = R.toInt();
 
   if (sessionLoad.active) {
     ++sessionLoad.serial;
@@ -462,6 +471,7 @@ void NamedObject::renewShortName() {
     case LEGENDNUM: _initial_legendnum = n; break;
     case VIEWITEMNUM: _initial_viewitemnum = n; break;
     case DATASOURCENUM: _initial_datasourcenum = n; break;
+    case EVENTMONITORNUM: _initial_eventmonitornum = n; break;
   }
   sessionLoad.serialOf.remove(this);
   sessionLoad.claimed.remove(this);
@@ -503,6 +513,7 @@ void NamedObject::resetNameIndex() {
   _legendnum = 1; // legends
   _viewitemnum = 1; // other view objects
   _datasourcenum = 1; // datasource
+  _eventmonitornum = 1; // event monitor
 
   max_vectornum = 0; // vectors
   max_pluginnum = 0; // plugins
@@ -519,6 +530,7 @@ void NamedObject::resetNameIndex() {
   max_legendnum = 0;
   max_viewitemnum = 0;
   max_datasourcenum = 0;
+  max_eventmonitornum = 0;
 }
 
 // for sorting a list in order of creation (ie, short name number)
@@ -547,6 +559,7 @@ void resetNameIndexes() {
    _legendnum = 1; // legend
    _viewitemnum = 1; // view item
    _datasourcenum = 1; // datasource
+   _eventmonitornum = 1; // event monitor
 
    max_vectornum = 0; // vectors
    max_pluginnum = 0; // plugins
@@ -563,6 +576,7 @@ void resetNameIndexes() {
    max_legendnum = 0; // legends
    max_viewitemnum = 0; // view item
    max_datasourcenum = 0; // datasource
+   max_eventmonitornum = 0; // event monitor
 
 }
 
@@ -583,6 +597,7 @@ static int *const allNameIndexes[] = {
     &_legendnum,
     &_viewitemnum,
     &_datasourcenum,
+    &_eventmonitornum,
     &max_vectornum,
     &max_pluginnum,
     &max_csdnum,
@@ -597,7 +612,8 @@ static int *const allNameIndexes[] = {
     &max_plotnum,
     &max_legendnum,
     &max_viewitemnum,
-    &max_datasourcenum
+    &max_datasourcenum,
+    &max_eventmonitornum
 };
 
 NameIndexSnapshot::NameIndexSnapshot() {
@@ -629,6 +645,7 @@ void advanceNameIndexesPastMax() {
   _legendnum = qMax(_legendnum, max_legendnum + 1);
   _viewitemnum = qMax(_viewitemnum, max_viewitemnum + 1);
   _datasourcenum = qMax(_datasourcenum, max_datasourcenum + 1);
+  _eventmonitornum = qMax(_eventmonitornum, max_eventmonitornum + 1);
 }
 
 //void NamedObject::_initializeShortName() {
