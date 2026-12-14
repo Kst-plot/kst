@@ -785,6 +785,44 @@ building it, beyond the plan above:
   (`@k.on_change(obj)`, `@k.on("session.loaded")`) run on a pykst
   dispatcher thread, with `k.run_forever()`. asyncio stays in phase 6.
 - De-modal step e (dialog conflicts): see `demodal_plan.md`, "Step e".
+- Client API sketch for phase 3 (draft with the spec, section 10 of
+  `ipc_protocol.md`; to be reviewed):
+
+  ```python
+  k = pykst.connect(file="flight.kst")
+  ds = k.data_source("flight.ssdb")                 # the open one (existing)
+  temp = k.data_vector(data_source=ds, field="TEMP_BATT", count_from_end=True,
+                       num_frames=50, temporary=True)
+  hot = k.event_monitor(expression="[TEMP_BATT] > 45", description="battery hot",
+                        temporary=True)
+  fit = k.editable_vector(model, name="lorentz fit", replace=True)
+
+  w = k.watch(temp, hot, session=True)              # a Watcher
+  for ev in w:                                      # blocks; w.next(timeout=1.0); w.poll() -> list
+      if ev.kind == "triggered":                    # ev.object is hot, ev.samples
+          k.session.current_tab = "Power"
+          k.notify("Battery over temperature", level="alarm")
+      elif ev.kind == "changed":                    # ev.objects
+          new = reader.read()                       # reader = temp.reader(): numpy array of the
+                                                    # frames since the last read; reader.missed
+      elif ev.kind == "session.loaded":
+          ...                                       # handles start over: re-create, re-watch
+  w.close()                                         # unwatch
+
+  @k.on_change(temp)                                # callbacks, on a pykst dispatcher thread
+  def got(ev): ...
+  @k.on("triggered", hot)
+  def alarm(ev): ...
+  @k.on("session.loaded")
+  def reloaded(ev): ...
+  k.run_forever()                                   # until the connection closes or Ctrl-C
+  ```
+
+  kstrs (blocking, no reader thread): `watch(&[handles])`, `unwatch`,
+  `watch_session(bool)`, `next_event(timeout)`, `poll_events()`,
+  `read_frames(handle, from_frame)`, `notify(message, level)`,
+  `CreateOptions { temporary, replace }` on its create calls, and
+  `connect_file(path)`.
 
 Alongside: de-modal steps e (edit dialogs cope with their object changing or
 being deleted) and f ("create new …" dialogs non-modal) before phase 3; steps
