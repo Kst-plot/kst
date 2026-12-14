@@ -57,6 +57,13 @@ fn kept_sessions_and_connect_or_start() {
 
     let mut k2 = Client::connect_named("kept").unwrap();
     assert_eq!(k2.list(None, Some("seven")).unwrap().len(), 1);
+    // connect_file: the session that has this .kst file open.
+    let kst_file = runtime.join("kept.kst");
+    k2.save(Some(&kst_file)).unwrap();
+    let mut k3 = Client::connect_file(&kst_file).expect("connect_file finds the session");
+    assert_eq!(k3.session_info().unwrap()["pid"].as_u64(), Some(pid as u64));
+    drop(k3);
+    assert!(matches!(Client::connect_file(runtime.join("other.kst")), Err(Error::NotRunning(_))));
     k2.quit().unwrap();
     drop(k2);
     let gone = wait_gone(pid);
