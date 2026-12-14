@@ -238,11 +238,13 @@ void ScalarTab::fileNameChanged(const QString &file) {
 
 
 void ScalarTab::showConfigWidget() {
-  QPointer<DataSourceConfigureDialog> dialog = new DataSourceConfigureDialog(dataDialog()->editMode(), _dataSource, this);
-  if ( dialog->exec() == QDialog::Accepted ) {
-    fileNameChanged(_dataSource->fileName());
-  }
-  delete dialog;
+  // Window-modal, without a nested event loop.
+  DataSourceConfigureDialog *dialog = new DataSourceConfigureDialog(dataDialog()->editMode(), _dataSource, this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &QDialog::accepted, this, [this, dialog]() {
+    fileNameChanged(dialog->dataSource()->fileName());
+  });
+  dialog->open();
 }
 
 
@@ -488,6 +490,12 @@ ObjectPtr ScalarDialog::editExistingDataObject() const {
   }
 
   return dataObject();
+}
+
+
+
+void ScalarDialog::configureFromObject() {
+  configureTab(dataObject());
 }
 
 }

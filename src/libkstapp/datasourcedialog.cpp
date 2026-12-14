@@ -39,9 +39,9 @@ DataSourceDialog::~DataSourceDialog() {
 }
 
 void DataSourceDialog::showConfigWidget() {
-  QPointer<DataSourceConfigureDialog> dialog = new DataSourceConfigureDialog(DataDialog::Edit, _datasource, this);
-  dialog->exec();
-  delete dialog;
+  DataSourceConfigureDialog *dialog = new DataSourceConfigureDialog(DataDialog::Edit, _datasource, this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->open();
 }
 
 void DataSourceDialog::updateUpdateBox()

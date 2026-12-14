@@ -10,6 +10,7 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <QPointer>
 #include "scalarselector.h"
 
 #include "dialoglauncher.h"
@@ -51,6 +52,9 @@ ScalarSelector::ScalarSelector(QWidget *parent, ObjectStore *store)
   ui->_selectScalar->setFixedSize(iconWidth(), iconWidth());
 
   _scalarListSelector = new ScalarListSelector(this);
+  connect(_scalarListSelector, &QDialog::accepted, this, [this]() {
+    ui->_scalar->setCurrentIndex(ui->_scalar->findText(_scalarListSelector->selectedScalar()));
+  });
 
 
   //_scalar->resize(10,5);
@@ -265,15 +269,15 @@ void ScalarSelector::setSelectedScalar(ScalarPtr selectedScalar) {
 }
 
 void ScalarSelector::newScalar() {
-  QString scalarName;
-  DialogLauncher::self()->showScalarDialog(scalarName, 0, true);
-  fillScalars();
-  ScalarPtr scalar = kst_cast<Scalar>(_store->retrieveObject(scalarName));
-
-  if (scalar) {
-    setSelectedScalar(scalar);
-    emitSelectionChanged();
-  }
+  QPointer<ScalarSelector> self(this);
+  DialogLauncher::self()->showScalarDialog(0, [self](ObjectPtr created) {
+    ScalarPtr scalar = kst_cast<Scalar>(created);
+    if (self && scalar) {
+      self->fillScalars();
+      self->setSelectedScalar(scalar);
+      self->emitSelectionChanged();
+    }
+  });
 }
 
 
@@ -281,16 +285,19 @@ void ScalarSelector::editScalar() {
   if (selectedScalar()->provider()) {
     DialogLauncher::self()->showObjectDialog(selectedScalar()->provider());
   } else {
-    QString scalarName;
-    DialogLauncher::self()->showScalarDialog(scalarName, ObjectPtr(selectedScalar()), true);
+    QPointer<ScalarSelector> self(this);
+    DialogLauncher::self()->showScalarDialog(ObjectPtr(selectedScalar()), [self](ObjectPtr) {
+      if (self) {
+        self->fillScalars();
+      }
+    });
+    return;
   }
   fillScalars();
 }
 
 void ScalarSelector::selectScalar() {
-  if (_scalarListSelector->exec() == QDialog::Accepted) {
-    ui->_scalar->setCurrentIndex(ui->_scalar->findText(_scalarListSelector->selectedScalar()));
-  }
+  _scalarListSelector->open();
 }
 
 

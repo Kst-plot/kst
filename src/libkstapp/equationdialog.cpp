@@ -453,6 +453,12 @@ ObjectPtr EquationDialog::editExistingDataObject() const {
   return dataObject();
 }
 
+
+
+void EquationDialog::configureFromObject() {
+  configureTab(dataObject());
+}
+
 }
 
 // vim: ts=2 sw=2 et

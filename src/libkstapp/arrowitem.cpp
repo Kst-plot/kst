@@ -151,6 +151,9 @@ void ArrowItem::save(QXmlStreamWriter &xml) {
 
 
 void ArrowItem::edit() {
+  if (Dialog::raiseEditorFor(this)) {
+    return;
+  }
   ArrowItemDialog *editDialog = new ArrowItemDialog(this);
   editDialog->show();
 }

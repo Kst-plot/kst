@@ -80,6 +80,9 @@ class FilterFitDialog : public DataDialog {
     FilterFitTab *_filterFitTab;
     VectorPtr _vectorX;
     VectorPtr _vectorY;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

@@ -143,6 +143,13 @@ void LabelItemDialog::saveDimensions(ViewItem *viewitem) {
     dialogDefaults().setValue(item->staticDefaultsGroupName()+"/fixLeft",_labelDimensionsTab->fixLeft());
   }
 }
+
+
+void LabelItemDialog::reloadFromTarget() {
+  ViewItemDialog::reloadFromTarget();
+  setupProperties();
+}
+
 }
 
 // vim: ts=2 sw=2 et

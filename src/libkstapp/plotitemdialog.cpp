@@ -825,6 +825,22 @@ void PlotItemDialog::globalFontUpdate() {
   _axisLabelTab->setFontSpecsIfDefault(font, fontScale, color);
 }
 
+
+
+void PlotItemDialog::reloadFromTarget() {
+  ViewItemDialog::reloadFromTarget();
+  setupContent();
+  setupAxis();
+  setupRange();
+  setupLabels();
+  setupMarkers();
+  if (_plotItem->descriptiveNameIsManual()) {
+    setTagString(_plotItem->descriptiveName());
+  } else {
+    setTagString(_defaultTagString);
+  }
+}
+
 }
 
 // vim: ts=2 sw=2 et

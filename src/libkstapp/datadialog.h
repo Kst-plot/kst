@@ -15,6 +15,8 @@
 
 #include "dialog.h"
 
+#include <functional>
+
 // #include "kst_export.h"
 
 #include "dataobject.h"
@@ -45,6 +47,10 @@ class DataDialog : public Dialog {
 
     void editMultiple(const QList<ObjectPtr> &objects);
 
+    // Called with the object each time this dialog has created or changed
+    // it (DialogLauncher::AppliedFn).
+    void setApplied(std::function<void(ObjectPtr)> applied) { _applied = applied; }
+
   protected:
     virtual QString tagString() const;
     void setTagString(const QString &tagString);
@@ -64,6 +70,14 @@ class DataDialog : public Dialog {
 
     virtual bool dialogValid() const {return true;}
     void updateApplyButton();
+
+    // Step e (see Dialog): fill the dialog's tab(s) again from dataObject(),
+    // as the constructor does in Edit mode.  The name is done here.
+    virtual void configureFromObject() {}
+    bool tracksTarget() const override;
+    bool targetGone() const override;
+    void reloadFromTarget() override;
+    QByteArray targetState() const override;
   public Q_SLOTS:
     void slotEditMultiple();
 
@@ -86,6 +100,7 @@ class DataDialog : public Dialog {
     QLabel *_nameLabel;
     QPushButton *_editMultipleButton;
     ObjectPtr _dataObject;
+    std::function<void(ObjectPtr)> _applied;
     EditMode _mode;
     bool _modified;
     int _coreWindowWidth;

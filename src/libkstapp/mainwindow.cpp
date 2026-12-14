@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "mainwindow.h"
+#include "dialog.h"
 #include "boxitem.h"
 #include <QActionGroup>
 #include <QPageLayout>
@@ -126,6 +127,8 @@ MainWindow::MainWindow() :
 
   _tabWidget = new TabWidget(this);
   _undoGroup = new QUndoGroup(this);
+  // Moving, resizing, undo and redo of view items: open edit dialogs look again.
+  connect(_undoGroup, &QUndoGroup::indexChanged, this, []() { Dialog::objectsChanged(); });
   _debugDialog = new DebugDialog(this);
 
   Debug::self()->setHandler(_debugDialog);
@@ -1064,26 +1067,22 @@ void MainWindow::createSharedAxisBox() {
 }
 
 void MainWindow::createVector() {
-  QString tmp;
-  DialogLauncher::self()->showVectorDialog(tmp);
+  DialogLauncher::self()->showVectorDialog();
 }
 
 
 void MainWindow::createMatrix() {
-  QString tmp;
-  DialogLauncher::self()->showMatrixDialog(tmp);
+  DialogLauncher::self()->showMatrixDialog();
 }
 
 
 void MainWindow::createScalar() {
-  QString scalarName;
-  DialogLauncher::self()->showScalarDialog(scalarName);
+  DialogLauncher::self()->showScalarDialog();
 }
 
 
 void MainWindow::createString() {
-  QString stringName;
-  DialogLauncher::self()->showStringDialog(stringName);
+  DialogLauncher::self()->showStringDialog();
 }
 
 

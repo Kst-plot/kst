@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails if the sources call a nested event loop that devel-docs/demodal_plan.md removed:
 # the static QMessageBox::warning/critical/question/information/about(...),
-# QFileDialog::get...(), QInputDialog::get...(), or processEvents().
+# QFileDialog::get...(), QInputDialog::get...(), processEvents(), or a dialog's
+# exec() (no arguments: QMenu::exec(pos) and QDrag::exec(actions) are allowed).
 # Use the non-blocking helpers in src/libkst/interactive.h instead.
 #
 # Known sites that are still allowed are listed in nested_event_loops.allow, one per line as
@@ -16,7 +17,7 @@ root=${1:-$(dirname "$here")}
 allow="$here/nested_event_loops.allow"
 cd "$root" || exit 2
 
-pattern='QMessageBox::(warning|critical|question|information|about|aboutQt)[[:space:]]*\(|QFileDialog::get[A-Za-z]*[[:space:]]*\(|QInputDialog::get[A-Za-z]*[[:space:]]*\(|processEvents[[:space:]]*\('
+pattern='QMessageBox::(warning|critical|question|information|about|aboutQt)[[:space:]]*\(|QFileDialog::get[A-Za-z]*[[:space:]]*\(|QInputDialog::get[A-Za-z]*[[:space:]]*\(|processEvents[[:space:]]*\(|(\.|->)exec[[:space:]]*\([[:space:]]*\)'
 
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   files=$(git ls-files -- 'src/*.cpp' 'src/*.h' 'src/*.c')
@@ -29,7 +30,7 @@ hits=$(echo "$files" | xargs grep -nE "$pattern" /dev/null |
   awk -F: '{ text = substr($0, length($1) + length($2) + 3);
              code = text; sub(/\/\/.*/, "", code);
              if (code ~ /^[[:space:]]*\*/ || code ~ /^[[:space:]]*\/\*/) next;
-             if (code ~ /QMessageBox::|QFileDialog::get|QInputDialog::get|processEvents/) print }')
+             if (code ~ /QMessageBox::|QFileDialog::get|QInputDialog::get|processEvents|exec[[:space:]]*\([[:space:]]*\)/) print }')
 
 status=0
 used=()

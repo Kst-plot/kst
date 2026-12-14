@@ -231,6 +231,9 @@ void LabelItem::setLabelColor(const QColor &color) {
 
 
 void LabelItem::edit() {
+  if (Dialog::raiseEditorFor(this)) {
+    return;
+  }
   LabelItemDialog *editDialog = new LabelItemDialog(this);
   editDialog->show();
 }
@@ -291,33 +294,40 @@ void CreateLabelCommand::createItem() {
 void CreateLabelCommand::createTextItem(QString *inText) {
   if (inText) {
     _item = new LabelItem(_view, *inText);
-  } else {
-    bool ok = false;
-    QString text;
-    LabelCreator dialog;
-    if (dialog.exec() == QDialog::Accepted) {
-      text = dialog.labelText();
-      ok = true;
-    }
-
-    if (!ok || text.isEmpty()) {
+    startPlacing();
+    return;
+  }
+  // Ask for the text without a nested event loop: the label is made once
+  // the dialog is accepted (devel-docs/demodal_plan.md, step f).
+  LabelCreator *dialog = new LabelCreator;
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &QDialog::accepted, this, [this, dialog]() {
+    const QString text = dialog->labelText();
+    if (text.isEmpty() || !_view) {
+      deleteLater();
       return;
     }
-
     _item = new LabelItem(_view, text);
     LabelItem *label = qobject_cast<LabelItem*>(_item);
 
-    label->setLabelScale(dialog.labelScale());
-    label->setLabelColor(dialog.labelColor());
-    label->setLabelFont(dialog.labelFont());
-    label->setFixLeft(dialog.fixLeft());
-    label->setLockPosToData(dialog.lockPosToData());
-    if (dialog.saveAsDefaults()) {
+    label->setLabelScale(dialog->labelScale());
+    label->setLabelColor(dialog->labelColor());
+    label->setLabelFont(dialog->labelFont());
+    label->setFixLeft(dialog->fixLeft());
+    label->setLockPosToData(dialog->lockPosToData());
+    if (dialog->saveAsDefaults()) {
       label->saveAsDialogDefaults();
-      dialogDefaults().setValue(label->staticDefaultsGroupName()+"/fixLeft",dialog.fixLeft());
-      dialogDefaults().setValue(label->staticDefaultsGroupName()+"/lockPosToData",dialog.lockPosToData());
+      dialogDefaults().setValue(label->staticDefaultsGroupName()+"/fixLeft",dialog->fixLeft());
+      dialogDefaults().setValue(label->staticDefaultsGroupName()+"/lockPosToData",dialog->lockPosToData());
     }
-  }
+    startPlacing();
+  });
+  connect(dialog, &QDialog::rejected, this, &QObject::deleteLater);
+  dialog->open();
+}
+
+
+void CreateLabelCommand::startPlacing() {
   _item->view()->scene()->addItem(_item);
 
   _view->setCursor(Qt::IBeamCursor);

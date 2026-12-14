@@ -30,6 +30,7 @@
 #include <QPen>
 #include <QBrush>
 #include <QDebug>
+#include <QXmlStreamWriter>
 #include <QtGlobal>
 
 namespace Kst {
@@ -136,12 +137,16 @@ ViewItemDialog::ViewItemDialog(ViewItem *item, QWidget *parent)
   connect(_saveAsDefault, SIGNAL(clicked()), this, SLOT(modified()));
 
   _saveAsDefault->show();
+
+  trackEdits(_item);
 }
 
 
 ViewItemDialog::~ViewItemDialog() {
-  disconnect(_item, SIGNAL(relativeSizeUpdated()), this, SLOT(setupDimensions()));
-  _item->clearEditDialogPtr();
+  if (_item) {
+    disconnect(_item, SIGNAL(relativeSizeUpdated()), this, SLOT(setupDimensions()));
+    _item->clearEditDialogPtr();
+  }
 }
 
 
@@ -161,6 +166,7 @@ void ViewItemDialog::slotEditMultiple() {
     resize(currentWidth - extensionWidth, height());
     _mode = Single;
     emit editSingleMode();
+    resetEditBase();
   } else {
     setMinimumWidth(currentWidth + extensionWidth);
     resize(currentWidth + extensionWidth, height());
@@ -197,6 +203,36 @@ QList<ViewItem*> ViewItemDialog::selectedMultipleEditObjects() {
 void ViewItemDialog::clearMultipleEditOptions() {
   _editMultipleWidget->clearObjects();
   _multiNameShortName.clear();
+}
+
+
+bool ViewItemDialog::tracksTarget() const {
+  return _mode == Single && _item;
+}
+
+
+bool ViewItemDialog::targetGone() const {
+  // Deleting a view item hides it (it stays for undo).
+  return !_item || !_item->isVisible() || !_item->view();
+}
+
+
+void ViewItemDialog::reloadFromTarget() {
+  setupFill();
+  setupStroke();
+  setupLayout();
+  setupDimensions();
+}
+
+
+QByteArray ViewItemDialog::targetState() const {
+  if (!_item) {
+    return QByteArray();
+  }
+  QByteArray xml;
+  QXmlStreamWriter writer(&xml);
+  _item->save(writer);
+  return xml;
 }
 
 

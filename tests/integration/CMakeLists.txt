@@ -44,6 +44,14 @@ kst_add_test(testnonblockingdialogs
   LABELS integration
   TIMEOUT 60)
 
+# Edit dialogs cope with their object being changed or deleted elsewhere; "New ..." buttons
+# open non-modal dialogs (devel-docs/demodal_plan.md, steps e and f)
+kst_add_test(testeditdialogs
+  SOURCES testeditdialogs.cpp
+  LIBS Kst6App
+  LABELS integration
+  TIMEOUT 60)
+
 # The IPC server over its socket: handshake, framing, objects, batches, session calls, the
 # execution gate, and the kst binary started --headless --ipc-socket (devel-docs/ipc_protocol.md)
 kst_add_test(testipcserver

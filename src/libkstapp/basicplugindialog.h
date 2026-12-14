@@ -54,6 +54,9 @@ class BasicPluginDialog : public DataDialog {
   private:
     BasicPluginTab *_basicPluginTab;
     QString _pluginName;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

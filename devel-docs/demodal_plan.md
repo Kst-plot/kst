@@ -290,3 +290,41 @@ Decided by the user 2026-12-14:
 The `exec()` sites listed under "Out of scope" above: the selector opens
 the dialog with `show()`/`open()` and is told when the object has been
 created (a signal), instead of waiting in a nested loop.
+
+### Progress (steps e and f)
+- **Step e, 2026-12-14:** done, generically in `Dialog` (`dialog.cpp`), so every
+  edit dialog (data objects, primitives, plugins, plots, labels, legends,
+  lines, arrows, circles, boxes) has it. A dialog keeps the "base": each input
+  widget's value when the user first touched the dialog, or at the last Apply
+  or check (touch = key, mouse or wheel input in its window; before that,
+  fields that fill in late, such as a data source's field list, don't count as
+  edits). When something may have changed (`UpdateServer::objectListsChanged`,
+  which dialogs and the IPC already request after edits; undo-stack changes;
+  the dialog's window being activated; and always just before Apply) and the
+  object's state differs (`Object::editCount()`, new, counts
+  `registerChange()`; a view item's saved XML), the dialog reloads itself from
+  the object (each dialog's existing configure code) and compares widget by
+  widget. Untouched fields keep the new values, edited ones are put back, and
+  those also changed elsewhere are named in a bar (*Reload* / *Keep my edits*).
+  A conflict found only at Apply stops that Apply and shows the bar; Apply
+  again keeps the user's values. A deleted object (no longer in the store;
+  for view items, hidden or gone) disables the dialog with a bar.
+  One dialog per object: `Dialog::editorFor()` / `raiseEditorFor()`; the
+  dialog launcher and the view items' `edit()` raise an open one.
+  Not covered: a script's change that bypasses `registerChange()` (rare) is
+  only noticed if the dialog's other checks find it; edit-multiple mode does
+  no checking.
+- **Step f, 2026-12-14:** done. `DialogLauncher::show{Vector,Matrix,Scalar,String}Dialog`
+  lost the `modal` flag and the in/out name; callers pass an `AppliedFn`
+  callback, called with the object after the dialog created or changed it
+  (selectors select the new object, the equation line edit inserts its name).
+  `DataSourceConfigureDialog` (from the vector, scalar, string, matrix, change
+  file, bad data source and data source dialogs, and the data wizard),
+  the scalar list selector and the data source file chooser use `open()` +
+  `accepted`; the label creator builds the label when its dialog is accepted.
+  The `nested_event_loops` check now also fails on a dialog's `exec()` (with no
+  arguments, so menus and drags pass); allowed: the application's own loop,
+  `BadDatasourceDialog` during a load (step g), and the Windows-only text box.
+  With no modal edit dialog left, the IPC gate's modal-dialog case no longer
+  arises (spec section 6.3); its nested-loop case remains.
+  Tests: `testeditdialogs` (integration).
