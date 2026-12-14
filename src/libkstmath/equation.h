@@ -51,6 +51,11 @@ class KSTMATH_EXPORT Equation : public DataObject {
 
     /** equations used to edit the vector */
     void setEquation(const QString &Equation);
+
+    /** Checks an equation as setEquation() would take it, without creating,
+     *  changing or logging anything (Equations::check).  Returns true if it
+     *  can be used; otherwise message says what is wrong. */
+    static bool check(ObjectStore *store, const QString &equation, QString *message = 0L);
     void setExistingXVector(VectorPtr xvector, bool do_interp);
 
     const QString& equation() const { return _equation; }
@@ -96,6 +101,7 @@ class KSTMATH_EXPORT Equation : public DataObject {
 
     QString readableEquation(const QString &equation) const;
     QByteArray parseableEquation() const;
+    static QString parseable(const QString &equation);
 
   private:
     QString _equation;

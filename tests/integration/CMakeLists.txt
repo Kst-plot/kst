@@ -52,6 +52,14 @@ kst_add_test(testeditdialogs
   LABELS integration
   TIMEOUT 60)
 
+# The Equation and Event Monitor dialogs refuse bad expressions and say what is wrong
+# (devel-docs/messages_plan.md)
+kst_add_test(testexpressiondialogs
+  SOURCES testexpressiondialogs.cpp
+  LIBS Kst6App
+  LABELS integration
+  TIMEOUT 60)
+
 # The IPC server over its socket: handshake, framing, objects, batches, session calls, the
 # execution gate, and the kst binary started --headless --ipc-socket (devel-docs/ipc_protocol.md)
 kst_add_test(testipcserver
