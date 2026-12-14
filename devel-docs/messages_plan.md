@@ -331,3 +331,29 @@ status bar is wanted first (e.g. for phase 3).
    new call is `MainWindow::notify`, for messages that are shown but come
    from outside kst's log (`session.notify`). So the order of steps does not
    affect any caller; phase 3 depends only on `notify` existing.
+
+## 7. Progress
+
+- **Steps 1–2 done (2026-12-14):** `Equations::check` (enodes) and
+  `Equation::check` (adds the atan2 spelling); `Node::checkNames` reports
+  unknown objects, functions, names and wrong argument counts without
+  logging. The Equation and Event Monitor dialogs use it through
+  `ExpressionCheck` (libkstapp): a red line under the field after a 400 ms
+  pause; OK/Apply enabled only while valid; an object list change
+  re-checks. Tests: `testeqparser` (testCheck), `testexpressiondialogs`.
+  Along the way:
+  - `Equation::isValid()` is false when objects are missing.
+  - An equation naming a missing object kept its text: it used to be
+    rewritten without the name (`[Gone]*2` → `*2`), in the dialog and in
+    the saved session.
+  - `PLUGIN()` removed from the equation field's completion list: the
+    parser has no such function, so it could never work.
+
+Follow-ups found (not fixed; separate decisions):
+- An indexed reference is rewritten as the whole vector:
+  `[V1[2]]+1` → `[V1]+1` (`DataNode::text` drops `_vectorIndex`), changing
+  what the equation computes once it is re-parsed or saved.
+- The constant `e` is 2.7128182846 in `ITable` (`enodes.cpp`); it should
+  be 2.7182818285.
+- `[=expr]` sub-expressions are not checked (they are parsed when first
+  evaluated).

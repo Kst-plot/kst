@@ -143,6 +143,7 @@ target_sources(Kst6App PRIVATE
     ellipseitem.h
     equationdialog.h
     eventmonitordialog.h
+    expressioncheck.h
     exportgraphicsdialog.h
     exportvectorsdialog.h
     filltab.h
@@ -272,6 +273,7 @@ target_sources(Kst6App PRIVATE
     ellipseitem.cpp
     equationdialog.cpp
     eventmonitordialog.cpp
+    expressioncheck.cpp
     exportgraphicsdialog.cpp
     exportvectorsdialog.cpp
     filltab.cpp
