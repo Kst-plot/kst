@@ -3,8 +3,10 @@
 Status (2026-12-10): **phases 0, 1, 2 and 1b are merged into master**
 (1b: plugins, spectrograms; `ipc_protocol.md` section 8.2, protocol `0.3`;
 hand-tested and merged 2026-12-10);
-phases 3–6 are not started. Order decided 2026-12-10: phase 1b, then the kst
-3.3.0 release (packaging settled first), then phase 3. Master is version 3.2.90 (development
+phase 3 (Live) started 2026-12-14; phases 4–6 are not started. Order
+decided 2026-12-10 (phase 1b, then the kst 3.3.0 release, then phase 3) and
+changed 2026-12-14: phase 3 first, then packaging and the kst 3.3.0 release,
+so 3.3.0 ships with live updates. Master is version 3.2.90 (development
 towards 3.3.0, the first release with the new IPC) and speaks protocol `0.3`.
 The protocol itself is specified in `devel-docs/ipc_protocol.md`. Decisions
 below were agreed in a design discussion on 2026-12-04 and refined since;
@@ -749,7 +751,7 @@ Principles:
 | **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots | done, merged 2026-12-10 |
 | **1b Plugins** | generic plugins (inputs/outputs/params via `describe`), spectrograms; protocol `0.3`. A separate sub-phase so phase 1 can be tested internally first | — | merged 2026-12-10; event monitor left for phase 3, generated matrices skipped |
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
-| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | |
+| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | started 2026-12-14; before the 3.3.0 release |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | |
 | **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully | |
 | **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
@@ -781,7 +783,9 @@ g and h whenever, and before any threading work.
 **Releases:** no kst release with the new IPC until phase 2 is done (phase 1
 removes the old interface, so the first release must cover what pykst did).
 After that, release every phase. **Order (decided 2026-12-10):** phase 1b
-(plugins) first, then **kst 3.3.0** with pykst 3, then phase 3 (Live). The
-PyPI / crates.io / deb packaging (deferred, see above) is settled before the
-3.3.0 release, not after it. The protocol stays at **0.x** ("may still
+(plugins) first, then **kst 3.3.0** with pykst 3, then phase 3 (Live).
+**Changed 2026-12-14:** phase 3 comes first, then packaging, then **kst
+3.3.0**, which therefore includes live updates. The PyPI / crates.io / deb
+packaging (deferred, see above) is settled before the 3.3.0 release, not
+after it. The protocol stays at **0.x** ("may still
 change") until it is declared final.
