@@ -799,27 +799,40 @@ building it, beyond the plan above:
 
   w = k.watch(temp, hot, session=True)              # a Watcher
   for ev in w:                                      # blocks; w.next(timeout=1.0); w.poll() -> list
-      if ev.kind == "triggered":                    # ev.object is hot, ev.samples
-          k.session.current_tab = "Power"
-          k.notify("Battery over temperature", level="alarm")
-      elif ev.kind == "changed":                    # ev.objects
+      if hot in ev.changed:                         # ev.changed: watched objects now different
+          if hot.matches > seen:                    # a counter that only grows: no match is missed
+              seen = hot.matches
+              k.session.current_tab = "Power"
+              k.notify("Battery over temperature", level="alarm")
+      if temp in ev.changed:
           new = reader.read()                       # reader = temp.reader(): numpy array of the
                                                     # frames since the last read; reader.missed
-      elif ev.kind == "session.loaded":
-          ...                                       # handles start over: re-create, re-watch
+      if ev.session_reset:                          # generation changed: handles start over
+          ...                                       # re-create the objects, watch again
+      if ev.session:                                # object list / names / tabs changed;
+          ev.created, ev.deleted                    # pykst works out the differences
   w.close()                                         # unwatch
 
   @k.on_change(temp)                                # callbacks, on a pykst dispatcher thread
   def got(ev): ...
-  @k.on("triggered", hot)
-  def alarm(ev): ...
-  @k.on("session.loaded")
+  @k.on("session.reset")
   def reloaded(ev): ...
   k.run_forever()                                   # until the connection closes or Ctrl-C
+
+  over = pykst.conditions.sustained(k, cond=lambda i: i > 15,   # "for a time" conditions:
+                                    data=i_rw, time=t, seconds=2.0)  # in pykst, over frame reads
+  for episode in over.update(): ...
   ```
 
-  kstrs (blocking, no reader thread): `watch(&[handles])`, `unwatch`,
-  `watch_session(bool)`, `next_event(timeout)`, `poll_events()`,
+  Model: **state, not events** (decided 2026-12-14, spec section 10): kst
+  tells a client which watched things differ since it was last told, never
+  how often they changed; history lives in data vectors (read by frame) or
+  counters that only grow. "Condition for a time" is a pykst helper, not a
+  kst feature; a precise one in kst would be a filter plugin (later).
+  Temporary objects become permanent when a permanent object uses them.
+
+  kstrs (blocking, no reader thread): `watch(&[handles], session)`, `unwatch`,
+  `next_change(timeout)`, `poll_changes()`,
   `read_frames(handle, from_frame)`, `notify(message, level)`,
   `CreateOptions { temporary, replace }` on its create calls, and
   `connect_file(path)`.
