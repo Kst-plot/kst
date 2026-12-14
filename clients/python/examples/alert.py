@@ -32,9 +32,14 @@ stop = threading.Event()
 
 
 def temperature(t: float) -> float:
-    # Warm, then a 3 s excursion over 45 degrees at about a third of the run.
+    # 33 to 39 degrees; at about a third of the run, 2 s warm (over 40), then 3 s hot (over 45).
     hot = seconds / 3
-    return 35 + 6 * math.sin(t / 3) + (12 if hot <= t < hot + 3 else 0)
+    base = 36 + 3 * math.sin(t / 3)
+    if hot - 2 <= t < hot:
+        return base + 6
+    if hot <= t < hot + 3:
+        return base + 14
+    return base
 
 
 def battery() -> None:
