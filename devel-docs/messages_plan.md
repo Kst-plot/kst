@@ -1,8 +1,7 @@
 # Plan: How kst Shows Its Own Errors, Warnings and Notices
 
-Status: **design agreed in outline, 2026-12-14** (§4 principle, §4.1,
-§4.3, §4.6 decided with the user). Remaining smaller decisions are in §6.
-Nothing implemented yet.
+Status: **design agreed, 2026-12-14** (decisions in §6). Nothing
+implemented yet.
 
 Follow-up recorded in `ipc_plan.md` (phase 3, decided 2026-12-14). Phase 3's
 `session.notify` (`ipc_protocol.md` §10.5) puts *client* messages in a
@@ -159,9 +158,9 @@ For each input a user *types* and kst can check without creating anything:
 - **Equation dialog:** the expression is checked as the user types (after a
   short pause, ~300 ms). A line under the field says what is wrong, in red:
   *"Unknown object [NoSuchVector]"*, *"Unknown function foo"*,
-  *"Syntax error: two operands are required"*. While it is wrong, **OK and
-  Apply are disabled** (as they are today with no X vector). An empty
-  expression is also refused.
+  *"Syntax error: two operands are required"*. **OK and Apply are enabled
+  only while the expression is valid** (decided 2026-12-14), as they are
+  today only with an X vector. An empty expression is also refused.
 - **Event monitor dialog:** the same check for its expression.
 - Inputs chosen from lists (vectors, scalars, matrices) cannot be wrong
   in this way and need nothing new. Numeric fields already use validators.
@@ -216,7 +215,7 @@ it). It shows the latest event:
 | level | look | stays |
 |---|---|---|
 | Error | red background | 20 s |
-| Warning | orange background | 10 s |
+| Warning | orange background | 20 s |
 | Notice, Trace | not shown (log only) | — |
 
 - Text: the message itself when there is one; a summary for a burst (4.4)
@@ -317,16 +316,18 @@ pass after each; Qt 6.4.2 API only; no modal dialogs.
 Steps 1–2 fix the case that prompted this; 3–5 can go before them if the
 status bar is wanted first (e.g. for phase 3).
 
-## 6. Smaller decisions left
+## 6. Decisions (2026-12-14)
 
-1. **Durations:** warning 10 s, error 20 s. Other numbers?
-2. **Equation dialog when the expression is wrong:** disable OK/Apply
-   (recommended), or allow it with the message shown?
-3. **Check as you type** (recommended), or only when OK/Apply is pressed?
-4. **Session-load summary** instead of individual messages? Recommended:
-   yes.
-5. **Category F to Trace?** Recommended: yes.
-6. **Order:** dialog checks first (steps 1–2, the original complaint), or
-   the status bar first (3–5, which phase 3 can then use)? Recommended:
-   status bar first if phase 3 is close to needing it, otherwise dialogs
-   first.
+1. **Durations:** 20 s for warnings and errors alike.
+2. **Bad expression:** OK and Apply disabled.
+3. **Checked as you type;** OK and Apply are enabled only while valid.
+4. **Session-load summary** instead of individual messages: yes.
+5. **Category F to Trace:** yes.
+6. **Order / API:** the logging API does not change. Code keeps calling
+   `Debug::self()->log(msg, level)` (and `Debug::error/warning/...`); only
+   what happens to a logged message changes (it goes to the message area
+   instead of `setStatusMessage`). `MainWindow::setStatusMessage` stays for
+   the plain temporary text (mouse position, "copied to clipboard"). The one
+   new call is `MainWindow::notify`, for messages that are shown but come
+   from outside kst's log (`session.notify`). So the order of steps does not
+   affect any caller; phase 3 depends only on `notify` existing.
