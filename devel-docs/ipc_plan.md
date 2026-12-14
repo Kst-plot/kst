@@ -832,6 +832,13 @@ building it, beyond the plan above:
   uses them. Notifications go to the status bar: orange for warnings, red
   for errors.
 
+  Follow-up, not part of phase 3 (decided 2026-12-14): rework how kst
+  shows its own errors, warnings and notices (status bar, log icon, Debug
+  Dialog). Equation errors, for one, never show in the status bar; most
+  warnings fire in bursts while a session loads. Phase 3's coloured
+  notification area in the status bar (for `session.notify`) is the
+  starting point.
+
   kstrs (blocking, no reader thread): `watch(data, ui)`,
   `next_notification(timeout)`, `poll_notifications()`,
   `read_frames(handle, from_frame)`, `notify(message, level)`,

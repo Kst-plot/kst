@@ -1352,9 +1352,13 @@ as dialogs or bars over the plots:
 
 - Shown for `timeout_ms` (default 10 000; `0` = until the next
   notification replaces it).
-- *(draft)* Shown in its own part of the status bar, not as the status bar's
+- Shown in its own part of the status bar, not as the status bar's
   ordinary message: that one is rewritten constantly (the mouse position
   over a plot), and would wipe a notification at once.
+- Phase 3 shows only what clients send. How kst shows its *own* errors and
+  warnings (equation errors, for one, never reach the status bar today) is
+  a separate project (`ipc_plan.md`, follow-ups), which may reuse this
+  part of the status bar.
 - Logged ones can be read again in Help → Debug Dialog → Log, and light the
   status bar's log icon like any logged warning or error.
 - The client gets `{}` at once; there is no notification back when it is
