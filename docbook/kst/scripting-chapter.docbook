@@ -141,6 +141,46 @@ per tab, named after the tab.
 </para>
 </sect1>
 
+<sect1 id="scripting-live">
+<title>Watching live data</title>
+
+<para>
+A script can keep watching data while &kst; plots it, to raise an alarm or
+keep a summary up to date. &kst; does not send values to it; the script
+reads what it needs whenever it likes. To save it from checking blindly,
+&kst; tells a script that asks when looking again is worthwhile: after an
+update in which something changed, or when the view changed (zoom, layout,
+tabs). This example warns in &kst;'s status bar while a battery is too hot:
+</para>
+
+<programlisting>
+temp = k.data_vector(data_source=ds, field="TEMP_BATT", count_from_end=True,
+                     num_frames=50, temporary=True)
+with k.watch(data=True) as w:
+    for ev in w:
+        if temp.max > 45:
+            k.notify("Battery over temperature", level="error")
+</programlisting>
+
+<para>
+Messages a script sends with <function>notify</function> appear in the
+status bar: warnings in orange, errors in red; both are also written to
+&kst;'s log. Objects created with <literal>temporary=True</literal> belong to
+the script: &kst; deletes them when the script ends, and does not save them,
+unless something you made in &kst; uses them, in which case they stay.
+</para>
+
+<para>
+A script can also read only the samples that arrived since it last looked,
+so that it misses nothing however rarely it checks; the
+<application>pykst</application> manual shows how, including how to watch
+for a condition that holds for some time. &kst; itself can watch a
+condition sample by sample with an event monitor
+(<menuchoice><guimenu>Create</guimenu><guimenuitem>Event Monitor</guimenuitem></menuchoice>),
+which counts and logs the samples that match.
+</para>
+</sect1>
+
 <sect1 id="scripting-sessions">
 <title>Sessions and the command line</title>
 
@@ -148,7 +188,8 @@ per tab, named after the tab.
 Each running &kst; is a <emphasis>session</emphasis>, which scripts find
 through a socket in <filename>$XDG_RUNTIME_DIR/kst</filename> (or
 <filename>/tmp/kst-<replaceable>uid</replaceable></filename>). When several
-are running, scripts choose one by its name. Programs that &kst; itself
+are running, scripts choose one by its name, or by the <literal>.kst</literal>
+file it has open. Programs that &kst; itself
 runs find their session through the <envar>KST_SESSION</envar> environment
 variable. These command line options control scripting:
 </para>

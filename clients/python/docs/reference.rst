@@ -28,6 +28,20 @@ Use :func:`connect` or :func:`start` to get one.
 .. autoclass:: Tab
    :no-members:
 
+Live updates
+------------
+
+.. autoclass:: Watcher
+   :members: next, poll, close
+.. autoclass:: Event
+.. autoclass:: FrameReader
+   :members: read
+
+.. autofunction:: pykst.conditions.sustained
+.. autoclass:: pykst.conditions.Sustained
+   :members: update
+.. autoclass:: pykst.conditions.Episode
+
 Objects
 -------
 
@@ -76,6 +90,7 @@ Data objects
 .. autoclass:: Histogram
 .. autoclass:: Spectrum
 .. autoclass:: Spectrogram
+.. autoclass:: EventMonitor
 
 Plugins
 ~~~~~~~

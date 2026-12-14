@@ -12,11 +12,13 @@ Connecting
    k = kst.connect()                 # the only kst running
    k = kst.connect("flight")         # the kst named "flight"
    k = kst.connect(start=True)       # the running kst, or start one
+   k = kst.connect(file="run42.kst")  # the kst that has run42.kst open
 
 :func:`pykst.connect` picks the session:
 
 1. ``name``, if given: the session with that name (``kst --session-name
    flight``, or the name given to :func:`pykst.start`), or a socket path;
+   Or ``file``: the session that has that .kst file open;
 2. else ``$KST_SESSION``, which kst sets for programs it runs;
 3. else the only session running. With several, it raises
    :class:`pykst.NotRunning` listing them, unless ``most_recent=True``,
