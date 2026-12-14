@@ -1466,12 +1466,12 @@ private Q_SLOTS:
     QVERIFY(label);
     QVERIFY(c->call("session.notify", obj({{"message", "Battery over temperature"}, {"level", "error"},
                                            {"timeout_ms", 0}})).contains("result"));
-    QCOMPARE(label->text(), QStringLiteral("Battery over temperature"));
+    QCOMPARE(label->message(), QStringLiteral("Battery over temperature"));
     QCOMPARE(label->level(), NotificationLabel::Error);
     QVERIFY(!label->isHidden());
     // The mouse readout does not wipe it.
     window()->setStatusMessage("x: 1 y: 2");
-    QCOMPARE(label->text(), QStringLiteral("Battery over temperature"));
+    QCOMPARE(label->message(), QStringLiteral("Battery over temperature"));
     QVERIFY(c->call("session.notify", obj({{"message", "fyi"}, {"timeout_ms", 50}})).contains("result"));
     QCOMPARE(label->level(), NotificationLabel::Info);
     QTRY_VERIFY(label->isHidden());

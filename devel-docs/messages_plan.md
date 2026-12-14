@@ -361,6 +361,30 @@ be merged and build on its `NotificationLabel` (4.3).
   - `PLUGIN()` removed from the equation field's completion list: the
     parser has no such function, so it could never work.
 
+- **Steps 3–5 done (2026-12-14), on phase 3's `NotificationLabel`:**
+  - `Debug::LogMessage::announce`: false when the message was shown
+    already (`MainWindow::notify`, replacing `_notifiedError`) or logged
+    while announcements are held (`Debug::holdAnnouncements` /
+    `releaseAnnouncements`, which count the warnings and errors).
+  - `DebugDialog::messageLogged` for every message; `MainWindow` sends
+    announced warnings and errors to `NotificationLabel::announce` (20 s,
+    bursts counted "(and N more)", repeats "(×N)", a warning never
+    replaces an error on show; the message is elided, never the counts or
+    the "— click for the log" hint). Scripts' `notify` still replaces.
+  - Opening a session (`openSession`) and the command-line start hold
+    announcements and show one summary: "Session loaded with 1 error and
+    3 warnings." ("Session not loaded with …" when it failed).
+  - Click on a warning or error, or on the log icon: the Debug Dialog on
+    its Log tab, scrolled to the end (`DebugDialog::showLog`); a click on
+    an info message only dismisses it.
+  - Log icon (`DebugNotifier`): always visible (`text-x-log`), an orange or
+    red mark while there are unread warnings or errors, blinks on an
+    error, tooltip with the counts; opening the Debug Dialog or clearing
+    the log marks it read. The old images never loaded, and the icon was
+    deleted after one click.
+  - Tests: `teststatusmessages`; handbook: Troubleshooting → The Debug
+    Dialog.
+
 Follow-ups found (not fixed; separate decisions):
 - ~~An indexed reference is rewritten as the whole vector~~ (fixed
   2026-12-14: `[V1[2]]+1` used to become `[V1]+1` once re-parsed or saved).

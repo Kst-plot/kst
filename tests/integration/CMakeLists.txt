@@ -60,6 +60,14 @@ kst_add_test(testexpressiondialogs
   LABELS integration
   TIMEOUT 60)
 
+# kst's own warnings and errors in the status bar: kept, grouped, summarised; the log icon
+# (devel-docs/messages_plan.md)
+kst_add_test(teststatusmessages
+  SOURCES teststatusmessages.cpp
+  LIBS Kst6App
+  LABELS integration
+  TIMEOUT 60)
+
 # The IPC server over its socket: handshake, framing, objects, batches, session calls, the
 # execution gate, and the kst binary started --headless --ipc-socket (devel-docs/ipc_protocol.md)
 kst_add_test(testipcserver

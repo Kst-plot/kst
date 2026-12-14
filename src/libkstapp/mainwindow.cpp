@@ -586,7 +586,11 @@ bool MainWindow::initFromCommandLine() {
 
   CommandLineParser P(_doc, this);
 
+  // Loading a session or many data files can log a burst of warnings: one
+  // summary instead.
+  Debug::self()->holdAnnouncements();
   bool ok = _doc->initFromCommandLine(&P);
+  announceHeld(tr("Started"));
   if (!P.pngFile().isEmpty()) {
     int w = 1280;
     int h = 1024;
@@ -637,7 +641,10 @@ bool MainWindow::openSession(const QString &file, QString *error) {
 
   QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
   newDoc(true); // Does all the init stuff, but does not ask for override as it's supposed to be done elsewhere
+  // Loading a session can log a burst of warnings: one summary instead.
+  Debug::self()->holdAnnouncements();
   bool ok = _doc->open(file);
+  announceHeld(ok ? tr("Session loaded") : tr("Session not loaded"));
   updateProgress(100, "");
   QApplication::restoreOverrideCursor();
 
@@ -674,12 +681,32 @@ void MainWindow::notify(const QString &message, int level, int timeoutMs) {
   if (_notification) {
     _notification->notify(message, NotificationLabel::Level(qBound(0, level, 2)), timeoutMs);
   }
+  // Logged, but shown already: not announced again.
   if (level == 1) {
-    Debug::self()->log(message, Debug::Warning);
+    Debug::self()->log(message, Debug::Warning, false);
   } else if (level >= 2) {
-    _notifiedError = message;   // the log reports it later: not twice
-    Debug::self()->log(message, Debug::Error);
+    Debug::self()->log(message, Debug::Error, false);
   }
+}
+
+
+void MainWindow::announceHeld(const QString &what) {
+  int errors = 0;
+  int warnings = 0;
+  Debug::self()->releaseAnnouncements(&errors, &warnings);
+  if (!_notification || (errors == 0 && warnings == 0)) {
+    return;
+  }
+  QString counts;
+  if (errors > 0 && warnings > 0) {
+    counts = tr("%n error(s) and ", "", errors) + tr("%n warning(s)", "", warnings);
+  } else if (errors > 0) {
+    counts = tr("%n error(s)", "", errors);
+  } else {
+    counts = tr("%n warning(s)", "", warnings);
+  }
+  _notification->announce(tr("%1 with %2.").arg(what, counts),
+                          errors > 0 ? NotificationLabel::Error : NotificationLabel::Warning);
 }
 
 
@@ -1949,20 +1976,20 @@ void MainWindow::createStatusBar() {
   statusBar()->addPermanentWidget(_progressBar);
   MemoryWidget *mw = new MemoryWidget(statusBar());
   statusBar()->addPermanentWidget(mw);
-  DebugNotifier *dn = new DebugNotifier(statusBar());
-  connect(dn, SIGNAL(showDebugLog()), this, SLOT(showDebugDialog()));
-  connect(_debugDialog, SIGNAL(notifyOfError()), dn, SLOT(reanimate()));
-  connect(_debugDialog, SIGNAL(notifyAllClear()), dn, SLOT(close()));
-  // Errors that come up by themselves (e.g. during an update) are logged
-  // rather than shown in a dialog: show them in the status bar as well.
-  connect(_debugDialog, &DebugDialog::errorLogged, this, [this](const QString &msg) {
-    if (!_notifiedError.isEmpty() && msg == _notifiedError) {
-      _notifiedError.clear();
-      return;   // a script's notification, shown already
+  _logIcon = new DebugNotifier(statusBar());
+  connect(_logIcon, &DebugNotifier::showDebugLog, this, &MainWindow::showDebugLog);
+  connect(_notification, &NotificationLabel::openLog, this, &MainWindow::showDebugLog);
+  connect(_debugDialog, &DebugDialog::notifyAllClear, _logIcon, &DebugNotifier::markRead);
+  // Warnings and errors are logged rather than shown in dialogs; the status
+  // bar draws attention to them (devel-docs/messages_plan.md).
+  connect(_debugDialog, &DebugDialog::messageLogged, this, [this](const Debug::LogMessage &message) {
+    _logIcon->logged(message);
+    if (message.announce && (message.level == Debug::Error || message.level == Debug::Warning)) {
+      _notification->announce(message.msg, message.level == Debug::Error ? NotificationLabel::Error
+                                                                         : NotificationLabel::Warning);
     }
-    setStatusMessage(tr("Error: %1").arg(msg.simplified()), 10000);
   });
-  statusBar()->addPermanentWidget(dn);
+  statusBar()->addPermanentWidget(_logIcon);
 
   bool statusBarVisible = _settings.value("showstatusbar", true).toBool();
   statusBar()->setVisible( statusBarVisible );
@@ -2526,6 +2553,15 @@ void MainWindow::showDebugDialog() {
     _debugDialog->activateWindow();
   }
   _debugDialog->show();
+  if (_logIcon) {
+    _logIcon->markRead();
+  }
+}
+
+
+void MainWindow::showDebugLog() {
+  showDebugDialog();
+  _debugDialog->showLog();
 }
 
 

@@ -16,6 +16,7 @@
 #include <QDialog>
 
 #include "ui_debugdialog.h"
+#include "debug.h"
 
 #include "kstcore_export.h"
 #include "objectstore.h"
@@ -33,9 +34,12 @@ class DebugDialog : public QDialog, Ui::DebugDialog
 
     void setObjectStore(ObjectStore* store) { _store = store; }
 
+    // Shows the dialog on its Log tab, scrolled to the newest entry.
+    void showLog();
+
   Q_SIGNALS:
-    void notifyOfError();
-    void errorLogged(const QString &msg);
+    // Every message logged, in the GUI thread (devel-docs/messages_plan.md).
+    void messageLogged(const Kst::Debug::LogMessage &message);
     void notifyAllClear();
 
   public Q_SLOTS:

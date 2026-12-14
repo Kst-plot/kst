@@ -49,6 +49,7 @@ class TabWidget;
 class View;
 class ViewVectorDialog;
 class NotificationLabel;
+class DebugNotifier;
 
 
 class MainWindow : public QMainWindow
@@ -86,6 +87,7 @@ class MainWindow : public QMainWindow
     // level 0 info, 1 warning (orange, logged), 2 error (red, logged).
     void notify(const QString &message, int level, int timeoutMs);
     NotificationLabel *notificationLabel() const { return _notification; }
+    DebugNotifier *logIcon() const { return _logIcon; }
     bool sessionNameSet() const { return _sessionNameSet; }
     void setSessionName(const QString &name);
 
@@ -102,6 +104,8 @@ public Q_SLOTS:
     void toggleStatusBar();
     void showDataManager();
     void showDebugDialog();
+    // The Debug Dialog on its Log tab (from the status bar).
+    void showDebugLog();
     void showExportGraphicsDialog();
     void showExportVectorsDialog();
     void showLogDialog();
@@ -273,7 +277,11 @@ public Q_SLOTS:
     bool _openingFile;
     qint64 _sessionGeneration = 0;
     NotificationLabel *_notification = nullptr;
-    QString _notifiedError;
+    DebugNotifier *_logIcon = nullptr;
+
+    // Shows one summary for the warnings and errors logged while announcements
+    // were held (a session loading).
+    void announceHeld(const QString &what);
 
     QMenu *_fileMenu;
     QMenu *_editMenu;
