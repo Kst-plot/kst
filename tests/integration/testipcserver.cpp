@@ -1282,6 +1282,81 @@ private Q_SLOTS:
     QVERIFY(quiet->events().isEmpty());
   }
 
+  void readByFrame() {
+    auto c = connectClient();
+    const QString ds = result(c->call("object.create", obj({{"type", "data_source"},
+                                                            {"props", obj({{"file", _data}})}}))).value("handle").toString();
+    const QString v = result(c->call("object.create", obj({{"type", "data_vector"},
+                                      {"props", obj({{"data_source", ds}, {"field", "Column 2"}})}}))).value("handle").toString();
+    c->call("session.wait_for_data");
+    QJsonObject p = result(c->call("object.get", obj({{"handle", v}, {"props", QJsonArray{"frame_start", "frame_end"}}})))
+                      .value("props").toObject();
+    QCOMPARE(p.value("frame_start").toInt(), 0);
+    QCOMPARE(p.value("frame_end").toInt(), 100);
+
+    auto read = [&](const QJsonObject &args) {
+      const QJsonObject r = c->call("object.call", obj({{"handle", v}, {"method", "read"}, {"args", args}}));
+      return std::make_pair(result(r).value("value").toObject(), c->lastBlobs);
+    };
+    auto [r, blobs] = read(obj({{"from_frame", 95}}));
+    QCOMPARE(r.value("from_frame").toInt(), 95);
+    QCOMPARE(r.value("to_frame").toInt(), 100);
+    QCOMPARE(blobDoubles(r.value("values"), blobs), (QVector<double>{96 * 96, 97 * 97, 98 * 98, 99 * 99, 100 * 100}));
+    std::tie(r, blobs) = read(obj({{"from_frame", 100}}));
+    QCOMPARE(blobDoubles(r.value("values"), blobs).size(), 0);
+    std::tie(r, blobs) = read(obj({{"from_frame", 10}, {"to_frame", 12}}));
+    QCOMPARE(blobDoubles(r.value("values"), blobs), (QVector<double>{11 * 11, 12 * 12}));
+
+    // A sliding window: data before it is gone, and from_frame says so.
+    c->call("object.set", obj({{"handle", v}, {"props", obj({{"count_from_end", true}, {"num_frames", 10}})}}));
+    c->call("session.wait_for_data");
+    std::tie(r, blobs) = read(obj({{"from_frame", 50}}));
+    QCOMPARE(r.value("from_frame").toInt(), 90);
+    QCOMPARE(blobDoubles(r.value("values"), blobs).size(), 10);
+    std::tie(r, blobs) = read(QJsonObject());
+    QCOMPARE(r.value("from_frame").toInt(), 90);
+
+    // Skipping: one sample per 'skip' frames.
+    c->call("object.set", obj({{"handle", v}, {"props", obj({{"count_from_end", false}, {"num_frames", -1},
+                                                              {"skip", 10}})}}));
+    c->call("session.wait_for_data");
+    std::tie(r, blobs) = read(obj({{"from_frame", 50}}));
+    QCOMPARE(blobDoubles(r.value("values"), blobs).size(), 5);
+  }
+
+  void plotRangeAsShown() {
+    // Section 10.3: x_range / y_range read what the plot shows, also when kst autoscales.
+    auto c = connectClient();
+    const QString ds = result(c->call("object.create", obj({{"type", "data_source"},
+                                                            {"props", obj({{"file", _data}})}}))).value("handle").toString();
+    auto vec = [&](const char *field) {
+      return result(c->call("object.create", obj({{"type", "data_vector"},
+                                                  {"props", obj({{"data_source", ds}, {"field", field}})}})))
+               .value("handle").toString();
+    };
+    const QString x = vec("Column 1"), y = vec("Column 2");
+    const QString curve = result(c->call("object.create", obj({{"type", "curve"}, {"props", obj({{"x", x}, {"y", y}})}})))
+                            .value("handle").toString();
+    const QString plot = result(c->call("object.create", obj({{"type", "plot"}, {"props", obj({{"x_zoom_mode", "auto"},
+                                                                                               {"y_zoom_mode", "auto"}})}})))
+                           .value("handle").toString();
+    c->call("object.call", obj({{"handle", plot}, {"method", "add"}, {"args", obj({{"object", curve}})}}));
+    c->call("session.wait_for_data");
+    auto range = [&](const char *prop) {
+      const QJsonArray a = result(c->call("object.get", obj({{"handle", plot}, {"props", QJsonArray{prop}}})))
+                             .value("props").toObject().value(prop).toArray();
+      return std::make_pair(a.at(0).toDouble(), a.at(1).toDouble());
+    };
+    QCOMPARE(range("x_range"), std::make_pair(1.0, 100.0));
+    QCOMPARE(range("y_range"), std::make_pair(1.0, 10000.0));
+    // The data changes; the plot follows, and so does what a client reads.
+    c->call("object.set", obj({{"handle", x}, {"props", obj({{"count_from_end", true}, {"num_frames", 10}})}}));
+    c->call("object.set", obj({{"handle", y}, {"props", obj({{"count_from_end", true}, {"num_frames", 10}})}}));
+    c->call("session.wait_for_data");
+    QCOMPARE(range("x_range"), std::make_pair(91.0, 100.0));
+    QCOMPARE(range("y_range"), std::make_pair(91.0 * 91.0, 10000.0));
+  }
+
   // ---- Execution model
 
   void severalClients() {

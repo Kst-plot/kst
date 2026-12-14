@@ -54,6 +54,7 @@
 #include <QRegularExpression>
 
 #include <climits>
+#include <cmath>
 #include <QTransform>
 
 namespace Kst {
@@ -555,6 +556,56 @@ void addVectors(Registry &r) {
     }, false, QStringLiteral("With skip, average the skipped frames instead of dropping them."));
   dv.props << ro(QStringLiteral("samples_per_frame"), t(K::Int),
                  [](const Target &target) { return as<DataVector>(target)->samplesPerFrame(); });
+  dv.props << ro(QStringLiteral("frame_start"), t(K::Int),
+                 [](const Target &target) { return double(qint64(as<DataVector>(target)->startFrame())); },
+                 QStringLiteral("First frame of the data source the vector holds now (after the last update)."));
+  dv.props << ro(QStringLiteral("frame_end"), t(K::Int),
+                 [](const Target &target) {
+                   DataVectorPtr v = as<DataVector>(target);
+                   return double(qint64(v->startFrame()) + qint64(v->numFrames()));
+                 },
+                 QStringLiteral("One past the last frame the vector holds now."));
+
+  MethodInfo read;
+  read.name = QStringLiteral("read");
+  read.doc = QStringLiteral("The vector's samples for frames from_frame <= f < to_frame: what a client has not "
+                            "read yet, if it passes the to_frame it got last time as from_frame. Returns "
+                            "{from_frame, to_frame, values}; from_frame is moved up to frame_start if that "
+                            "data is no longer in the vector.");
+  read.writes = false;
+  ArgInfo fromFrame;
+  fromFrame.name = QStringLiteral("from_frame");
+  fromFrame.type = t(K::Int);
+  fromFrame.doc = QStringLiteral("First frame wanted (default: frame_start).");
+  read.args << fromFrame;
+  ArgInfo toFrame;
+  toFrame.name = QStringLiteral("to_frame");
+  toFrame.type = t(K::Int);
+  toFrame.doc = QStringLiteral("One past the last frame wanted (default: frame_end).");
+  read.args << toFrame;
+  read.returns = t(K::Object);
+  read.call = [](Context &ctx, const Target &target, const QHash<QString, Value> &args) -> QJsonValue {
+    DataVectorPtr v = as<DataVector>(target);
+    v->readLock();
+    const qint64 f0 = qint64(v->startFrame());
+    const qint64 nf = qint64(v->numFrames());
+    const qint64 n = v->length();
+    qint64 from = args.contains(QStringLiteral("from_frame")) ? args.value(QStringLiteral("from_frame")).i : f0;
+    qint64 to = args.contains(QStringLiteral("to_frame")) ? args.value(QStringLiteral("to_frame")).i : f0 + nf;
+    from = qBound(f0, from, f0 + nf);
+    to = qBound(from, to, f0 + nf);
+    // Samples per frame held: samples_per_frame, or 1/skip when skipping.
+    auto sample = [&](qint64 f) { return nf > 0 ? qBound<qint64>(0, qint64(std::llround(double(f - f0) * n / nf)), n) : 0; };
+    const qint64 i0 = sample(from), i1 = sample(to);
+    const QByteArray bytes = encodeDoubles(v->value() + i0, int(i1 - i0));
+    v->unlock();
+    QJsonObject r;
+    r.insert(QStringLiteral("from_frame"), double(from));
+    r.insert(QStringLiteral("to_frame"), double(to));
+    r.insert(QStringLiteral("values"), Objects::attach(ctx, bytes, QStringLiteral("f8"), {i1 - i0}));
+    return r;
+  };
+  dv.methods << read;
   dv.create = [=](Context &ctx, const QHash<QString, Value> &props) {
     DataVectorPtr dvp = ctx.store->createObject<DataVector>();
     dvp->writeLock();
@@ -1505,7 +1556,8 @@ void addViewItems(Registry &r) {
       }
       const QRectF r = p->projectionRect();
       p->zoomXRange(QRectF(QPointF(lo, r.top()), QPointF(hi, r.bottom())));
-    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the x axis fixed."));
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("The range shown, also while kst autoscales. Setting it makes the x axis fixed."));
   plot.props << rw(QStringLiteral("y_range"), t(K::Range),
     [=](const Target &target) {
       const QRectF r = plotOf(target)->projectionRect();
@@ -1520,7 +1572,8 @@ void addViewItems(Registry &r) {
       }
       const QRectF r = p->projectionRect();
       p->zoomYRange(QRectF(QPointF(r.left(), lo), QPointF(r.right(), hi)));
-    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Setting it makes the y axis fixed."));
+    }, QJsonValue(QJsonValue::Undefined),
+    QStringLiteral("The range shown, also while kst autoscales. Setting it makes the y axis fixed."));
   auto zoomMode = [=](bool x) {
     return rw(x ? QStringLiteral("x_zoom_mode") : QStringLiteral("y_zoom_mode"), TypeDesc::enumOf(zoomModes),
       [=](const Target &target) {
