@@ -27,7 +27,7 @@ class QMouseEvent;
 
 namespace Kst {
 
-// The log icon in the status bar (devel-docs/messages_plan.md, 4.6).  Always
+// The log icon in the status bar (devel-docs/messages_plan.md, §6).  Always
 // there; while warnings or errors have come since the user last looked at
 // the log it carries an orange (warnings) or red (an error) mark, and it
 // blinks a few times when an error comes.  A click opens the log.

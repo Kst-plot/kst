@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // A basic plugin whose algorithm fails logs the failure, with its reason, when it starts or
-// changes, not on every update (devel-docs/messages_plan.md, 4.2): it used to log an error on
+// changes, not on every update (devel-docs/messages_plan.md, §3): it used to log an error on
 // every update, several times a second with streaming data, without the reason.
 
 #include <QtTest>

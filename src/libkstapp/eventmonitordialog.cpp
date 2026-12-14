@@ -34,7 +34,7 @@ EventMonitorTab::EventMonitorTab(QWidget *parent)
   setTabTitle(tr("Event Monitor"));
 
   // Bad expressions are refused here, with a message saying what is wrong
-  // (devel-docs/messages_plan.md, 4.1).
+  // (devel-docs/messages_plan.md, §2).
   _eventCheck = new ExpressionCheck(_equation, _equationMessage,
                                     [this](const QString &text, QString *message) {
     return !_store || Equations::check(_store, text, message);

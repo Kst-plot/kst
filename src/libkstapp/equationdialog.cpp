@@ -40,7 +40,7 @@ EquationTab::EquationTab(QWidget *parent)
   setupUi(this);
 
   // Bad expressions are refused here, with a message saying what is wrong,
-  // rather than accepted and logged (devel-docs/messages_plan.md, 4.1).
+  // rather than accepted and logged (devel-docs/messages_plan.md, §2).
   _equationCheck = new ExpressionCheck(_equation, _equationMessage,
                                        [this](const QString &text, QString *message) {
     return !_store || Equation::check(_store, text, message);

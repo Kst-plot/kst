@@ -114,7 +114,7 @@ class KSTMATH_EXPORT BasicPlugin : public DataObject {
 
     QString _pluginName;
     // The failure last logged; a failure that repeats on every update is
-    // logged once (devel-docs/messages_plan.md, 4.2).
+    // logged once (devel-docs/messages_plan.md, §3).
     QString _loggedFailure;
 };
 

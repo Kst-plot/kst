@@ -2,7 +2,7 @@
 //
 // The Equation and Event Monitor dialogs refuse an expression that cannot work, and say under the
 // field what is wrong, instead of accepting it and logging an error nobody sees
-// (devel-docs/messages_plan.md, 4.1).
+// (devel-docs/messages_plan.md, §2).
 
 #include <QDialogButtonBox>
 #include <QLabel>
