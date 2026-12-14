@@ -227,21 +227,31 @@ it). It shows the latest event:
   warning does not replace an error still on show (it is counted).
 - When it times out the area is empty.
 
-One API for kst's messages and phase 3's `session.notify`:
+One widget and one API for kst's messages and phase 3's `session.notify`.
+**Phase 3 built them** (branch `claude/ipc-phase3-c5b37e`, not yet merged
+as of 2026-12-14):
 
-```cpp
-void MainWindow::notify(const QString &message, Debug::LogLevel level,
-                        int timeoutMs = -1);   // -1: the level's default
-```
+- `src/libkstapp/notificationlabel.h/.cpp`: the coloured label in the
+  status bar, separate from the mouse-position readout; info plain,
+  warning orange, error red; one message at a time; a click dismisses it;
+  timeout default 10 s, 0 = until replaced.
+- `MainWindow::notify(message, level, timeoutMs)` and
+  `MainWindow::notificationLabel()`, created in `createStatusBar`;
+  warnings and errors are also logged, and `_notifiedError` keeps an error
+  from being shown twice.
+- `session.notify` (`ipcserver.cpp`) calls `MainWindow::notify`.
 
-`DebugDialog::event` sends Errors and Warnings to it instead of
-`setStatusMessage`. `session.notify` (info/warning/error, `timeout_ms`)
-calls it too; info shows plain.
+**Steps 3–5 wait until phase 3 is on master** (the user, 2026-12-14). Then
+this branch is rebased onto it and steps 3–5 **extend `NotificationLabel`
+and `MainWindow::notify`** (no second widget or API):
 
-**Phase 3:** not merged, and its widget not yet written (spec only,
-`ipc_protocol.md` §10.5). Recommended: this project provides `notify` and
-the widget; `session.notify` calls it. Whichever lands first builds it;
-there is only one.
+- `DebugDialog::event` sends logged Errors and Warnings to `notify`
+  instead of `setStatusMessage` (without logging them a second time).
+- Timeout 20 s for kst's own messages (§6); the client's `timeout_ms`
+  stays as it is for `session.notify`.
+- Changes to the label: clicking opens the Debug Dialog's Log tab (today
+  it dismisses); coalescing and the "and N more" count (4.4); a warning
+  does not replace an error still on show.
 
 ### 4.4 Bursts and session loads
 
@@ -313,8 +323,8 @@ pass after each; Qt 6.4.2 API only; no modal dialogs.
 6. **Log on change** for basic plugins (with the reason), then ASCII/SSDB.
 7. **Category F to Trace.**
 
-Steps 1–2 fix the case that prompted this; 3–5 can go before them if the
-status bar is wanted first (e.g. for phase 3).
+Steps 1–2 fix the case that prompted this. Steps 3–5 wait for phase 3 to
+be merged and build on its `NotificationLabel` (4.3).
 
 ## 6. Decisions (2026-12-14)
 
