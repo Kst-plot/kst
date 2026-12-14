@@ -734,7 +734,7 @@ static struct {
   const char *name;
   double value;
 } ITable[] = {
-  {"e", 2.7128182846},
+  {"e", M_E},
   {"pi", 3.1415926536},
   {0, 0.0}
 };
@@ -976,7 +976,12 @@ QString DataNode::text() const {
   } else if (_vector) {
     QString Name = _vector->Name();
     Name.remove("\\[").remove("\\]");
-    return QString('[') + Name.remove('[').remove(']') + QString(']');
+    Name.remove('[').remove(']');
+    // Keep an index ([V1[2]] is one sample, not the whole vector).
+    if (!_vectorIndex.isEmpty()) {
+      Name += '[' + _vectorIndex + ']';
+    }
+    return QString('[') + Name + QString(']');
   } else if (_scalar) {
     QString Name = _scalar->Name();
     Name.remove("\\[").remove("\\]");

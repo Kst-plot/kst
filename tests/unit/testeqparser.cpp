@@ -219,7 +219,7 @@ void TestEqParser::testEqParser() {
   QVERIFY(validateEquation("---x", 1.0, -1.0));
 
   // Constants
-  QVERIFY(validateEquation("e", 0.0, 2.7128182846));
+  QVERIFY(validateEquation("e", 0.0, M_E));
   QVERIFY(validateEquation("pi", 0.0, 3.1415926536));
 
   // Functions
@@ -437,6 +437,13 @@ void TestEqParser::testEqParser() {
 
 
   QVERIFY(validateEquation("[V3] - [V2]", 0.0, 1.0));
+
+  // Writing an indexed reference back out keeps the index: it used to become the whole vector,
+  // so a reparsed or saved equation computed something else.
+  QVERIFY(validateText("[gvector3[9]]", "[gvector3 (V3)[9]]"));
+  QVERIFY(validateText("[V3[5+4]]*2", "[gvector3 (V3)[5+4]]*2"));
+  QVERIFY(validateText("[gvector3[]]", "[gvector3 (V3)]"));
+  QVERIFY(validateEquation("[gvector3 (V3)[5+4]]*2", 0.0, 4.0));
   QVERIFY(validateEquation("[V3[9]]", 0.0, 2.0));
   QVERIFY(validateEquation("[V3[5+4]]", 0.0, 2.0));
   QVERIFY(validateEquation("[V3[]]", 0.0, 1.0));
@@ -721,6 +728,9 @@ void TestEqParser::testCheck() {
   QVERIFY(!eq->isValid());
   // ...and keeps the missing name in its text (it used to become "+1")
   QCOMPARE(eq->equation(), QString("[NoSuchVector]+1"));
+  // An indexed reference survives setEquation's rewrite (it used to become the whole vector)
+  eq->setEquation(QString("[%1[2]]+1").arg(vn));
+  QCOMPARE(eq->equation(), QString("[%1[2]]+1").arg(vn));
   eq->setEquation(QString("[%1]+1").arg(vn));
   QVERIFY(eq->isValid());
 }

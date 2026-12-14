@@ -352,10 +352,8 @@ status bar is wanted first (e.g. for phase 3).
     parser has no such function, so it could never work.
 
 Follow-ups found (not fixed; separate decisions):
-- An indexed reference is rewritten as the whole vector:
-  `[V1[2]]+1` → `[V1]+1` (`DataNode::text` drops `_vectorIndex`), changing
-  what the equation computes once it is re-parsed or saved.
-- The constant `e` is 2.7128182846 in `ITable` (`enodes.cpp`); it should
-  be 2.7182818285.
+- ~~An indexed reference is rewritten as the whole vector~~ (fixed
+  2026-12-14: `[V1[2]]+1` used to become `[V1]+1` once re-parsed or saved).
+- ~~The constant `e` was 2.7128182846~~ (fixed 2026-12-14: now `M_E`).
 - `[=expr]` sub-expressions are not checked (they are parsed when first
   evaluated).
