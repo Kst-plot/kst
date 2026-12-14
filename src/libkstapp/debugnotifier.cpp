@@ -78,7 +78,7 @@ void DebugNotifier::blink() {
 void DebugNotifier::updateIcon(bool mark) {
   if (_errors == 0 && _warnings == 0) {
     setPixmap(_plain);
-    setToolTip(tr("Log: click to open it."));
+    setToolTip(tr("Open log"));
     return;
   }
 
@@ -102,7 +102,7 @@ void DebugNotifier::updateIcon(bool mark) {
   } else {
     since = tr("%n warning(s)", "", _warnings);
   }
-  setToolTip(tr("%1 since you last looked at the log: click to open it.").arg(since));
+  setToolTip(tr("Open log (%1 unread)").arg(since));
 }
 
 

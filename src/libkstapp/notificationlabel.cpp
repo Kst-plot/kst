@@ -92,16 +92,14 @@ void NotificationLabel::updateText() {
   if (_more > 0) {
     counts += tr(" (and %n more)", "", _more);
   }
-  const QString hint = _level >= Warning ? tr(" — click for the log") : QString();
-
-  // Elide the message, never the counts or the hint.
+  // Elide the message, never the counts.
   const QWidget *bar = parentWidget();
   const int maxWidth = bar ? qMax(200, bar->width() * 3 / 5) : 600;
   const QFontMetrics fm(font());
-  const int room = qMax(50, maxWidth - fm.horizontalAdvance(counts + hint));
-  setText(fm.elidedText(_message, Qt::ElideRight, room) + counts + hint);
-  setToolTip(_message + counts + '\n' +
-             (_level >= Warning ? tr("Click to open the log.") : tr("Click to dismiss.")));
+  const int room = qMax(50, maxWidth - fm.horizontalAdvance(counts));
+  setText(fm.elidedText(_message, Qt::ElideRight, room) + counts);
+  setToolTip(_message + counts + '\n' + (_level >= Warning ? tr("Open log") : tr("Click to dismiss")));
+  setCursor(_level >= Warning ? Qt::PointingHandCursor : Qt::ArrowCursor);
 }
 
 

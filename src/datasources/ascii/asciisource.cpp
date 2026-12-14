@@ -370,12 +370,12 @@ int AsciiSource::readField(double *v, const QString& field, double s, double n)
 
   }
 
-  QString msg("%1.\nTry without threads or use a different file buffer limit when using threads for reading.");
+  QString msg("%1. Try without threads, or with a different file buffer limit.");
   if (read == abs((qint64)n)) { // when reading only 1 sample, n could be -1 instead of 1 to signal 1 sample, not 1 frame.
     return read;
   } else if (read > 0) {
     if (!_haveWarned)
-      Debug::error(QString("Error while reading ASCII file %1: ").arg(_filename) + msg.arg("The file was read only partially"));
+      Debug::error(msg.arg(QString("%1 was read only partially").arg(_filename)));
     _haveWarned = true;
     return read;
   } else if (read == 0) {
@@ -386,7 +386,7 @@ int AsciiSource::readField(double *v, const QString& field, double s, double n)
     _haveWarned = true;
   } else if (read == -3) {
     if (!_haveWarned)
-      Debug::error(QString("Error while reading ASCII file %1: the file could not be opened for reading").arg(_filename));
+      Debug::error(QString("%1 could not be opened for reading.").arg(_filename));
     _haveWarned = true;
   }
 

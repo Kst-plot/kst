@@ -28,7 +28,7 @@ Unfortunately, things can sometimes go wrong with &kst;.  This section lists som
   </para>
 
   <para>
-    You do not have to keep the log open to notice problems.  When &kst; logs a warning or an error, the status bar shows it for a while: warnings on an orange background, errors on a red one.  When several come at once, the worst is shown with a count of the others; after a session loads, one summary of its warnings and errors is shown instead.  The log icon at the right of the status bar is marked orange (warnings) or red (errors) until you look at the log.  Clicking the message or the icon opens the Log tab.
+    You do not have to keep the log open to notice problems.  When &kst; logs a warning or an error, the status bar shows it for a while: warnings on an orange background, errors on a red one.  When several come at once, the worst is shown with a count of the others; after a session loads, one summary of its warnings and errors is shown instead.  The log icon next to the message is marked orange (warnings) or red (errors) until you look at the log.  Clicking the message or the icon opens the Log tab.
   </para>
 </sect1>
 

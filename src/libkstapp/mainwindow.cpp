@@ -1974,8 +1974,6 @@ void MainWindow::createStatusBar() {
   _progressBar->setFixedWidth(200);
   _progressBar->hide();
   statusBar()->addPermanentWidget(_progressBar);
-  MemoryWidget *mw = new MemoryWidget(statusBar());
-  statusBar()->addPermanentWidget(mw);
   _logIcon = new DebugNotifier(statusBar());
   connect(_logIcon, &DebugNotifier::showDebugLog, this, &MainWindow::showDebugLog);
   connect(_notification, &NotificationLabel::openLog, this, &MainWindow::showDebugLog);
@@ -1990,6 +1988,8 @@ void MainWindow::createStatusBar() {
     }
   });
   statusBar()->addPermanentWidget(_logIcon);
+  MemoryWidget *mw = new MemoryWidget(statusBar());
+  statusBar()->addPermanentWidget(mw);
 
   bool statusBarVisible = _settings.value("showstatusbar", true).toBool();
   statusBar()->setVisible( statusBarVisible );
@@ -2560,6 +2560,7 @@ void MainWindow::showDebugDialog() {
 
 
 void MainWindow::showDebugLog() {
+  _notification->dismiss();
   showDebugDialog();
   _debugDialog->showLog();
 }

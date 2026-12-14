@@ -220,7 +220,7 @@ it). It shows the latest event:
 
 - Text: the message itself when there is one; a summary for a burst (4.4)
   or a session load; always ending so the user knows where to look, e.g.
-  *"Equation E3 has unknown object [V9] — click for the log"*.
+  *"Equation E3 has unknown object [V9]"*.
 - Click: opens the Debug Dialog on its Log tab, scrolled to the end.
   Hover: the full text (the label elides).
 - A newer message replaces an older one of the same or higher level; a
@@ -261,7 +261,7 @@ and `MainWindow::notify`** (no second widget or API):
   last one. Identical texts count once ("×12").
 - **Session load:** while `Document::open` runs, messages go to the log
   only; at the end, if there were any, one summary:
-  *"Session loaded with 2 errors and 31 warnings — click for the log"*.
+  *"Session loaded with 2 errors and 31 warnings."*.
   The command-line start (`commandlineparser`) uses the same bracket.
 
 ### 4.5 Internal messages to Trace
@@ -369,17 +369,21 @@ be merged and build on its `NotificationLabel` (4.3).
   - `DebugDialog::messageLogged` for every message; `MainWindow` sends
     announced warnings and errors to `NotificationLabel::announce` (20 s,
     bursts counted "(and N more)", repeats "(×N)", a warning never
-    replaces an error on show; the message is elided, never the counts or
-    the "— click for the log" hint). Scripts' `notify` still replaces.
+    replaces an error on show; the message is elided, never the counts;
+    a pointing-hand cursor and the tooltip "Open log" say it is
+    clickable). Scripts' `notify` still replaces.
   - Opening a session (`openSession`) and the command-line start hold
     announcements and show one summary: "Session loaded with 1 error and
     3 warnings." ("Session not loaded with …" when it failed).
   - Click on a warning or error, or on the log icon: the Debug Dialog on
-    its Log tab, scrolled to the end (`DebugDialog::showLog`); a click on
-    an info message only dismisses it.
-  - Log icon (`DebugNotifier`): always visible (`text-x-log`), an orange or
+    its Log tab, scrolled to the end (`DebugDialog::showLog`), and the
+    message is cleared; a click on an info message only dismisses it.
+  - Log icon (`DebugNotifier`): always visible, between the message and
+    the memory readout; `svg_icons/text-x-log.svgz` is `new-log-event`
+    without its plus, matching the other icons (the old PNG was pale grey).
+    An orange or
     red mark while there are unread warnings or errors, blinks on an
-    error, tooltip with the counts; opening the Debug Dialog or clearing
+    error, tooltip "Open log" (with the unread counts); opening the Debug Dialog or clearing
     the log marks it read. The old images never loaded, and the icon was
     deleted after one click.
   - Tests: `teststatusmessages`; handbook: Troubleshooting → The Debug

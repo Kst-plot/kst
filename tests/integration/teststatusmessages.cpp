@@ -5,7 +5,9 @@
 // wipe; bursts become one message with a count; a session load shows one summary; the log icon
 // carries a mark while there are unread warnings or errors; a click on either opens the log.
 
+#include <QLayout>
 #include <QSettings>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -61,7 +63,9 @@ private Q_SLOTS:
     QVERIFY(!label()->isHidden());
     QCOMPARE(label()->level(), NotificationLabel::Error);
     QCOMPARE(label()->message(), QString("Equation E1 has unknown object [V9]."));
-    QVERIFY(label()->text().contains("click for the log"));
+    QCOMPARE(label()->text(), QString("Equation E1 has unknown object [V9]."));
+    QVERIFY(label()->toolTip().endsWith("Open log"));
+    QCOMPARE(label()->cursor().shape(), Qt::PointingHandCursor);
     // The mouse readout over a plot does not wipe it (it used to, at once).
     window()->setStatusMessage("(1.5, 2.5)");
     QCOMPARE(label()->message(), QString("Equation E1 has unknown object [V9]."));
@@ -196,11 +200,28 @@ private Q_SLOTS:
     Debug::self()->log("a warning", Debug::Warning);
     deliver();
     QCOMPARE(icon()->unreadWarnings(), 1);
+    QVERIFY(!label()->isHidden());
     QTest::mouseClick(icon(), Qt::LeftButton);
+    QVERIFY(label()->isHidden());   // the message is cleared too
     DebugDialog *d = window()->findChild<DebugDialog *>();
     QVERIFY(d && d->isVisible());
     QCOMPARE(icon()->unreadWarnings(), 0);
     QVERIFY(icon()->isVisible());   // not deleted, as it used to be
+  }
+
+  void logIconBeforeMemory() {
+    // The log icon sits next to the message it explains, not after the memory readout.
+    QStatusBar *bar = window()->statusBar();
+    QWidget *memory = nullptr;
+    for (QWidget *w : bar->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+      if (w->inherits("Kst::MemoryWidget")) {
+        memory = w;
+      }
+    }
+    QVERIFY(memory);
+    window()->show();
+    bar->layout()->activate();
+    QVERIFY(icon()->x() < memory->x());
   }
 
   void infoClickOnlyDismisses() {
