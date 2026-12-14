@@ -168,13 +168,23 @@ const QString Equation::reparsedEquation() const {
 /** function names can't have numerals in them, but
  * the best name for atan2 is ... atan2. So...
  *  special case it is :-( */
-QByteArray Equation::parseableEquation() const {
-  QString eq = _equation;
+QString Equation::parseable(const QString &equation) {
+  QString eq = equation;
 
   eq.replace("atan2(", "atanx(", Qt::CaseInsensitive);
   eq.replace("atan2d(", "atanxd(", Qt::CaseInsensitive);
 
-  return eq.toLatin1();
+  return eq;
+}
+
+
+QByteArray Equation::parseableEquation() const {
+  return parseable(_equation).toLatin1();
+}
+
+
+bool Equation::check(ObjectStore *store, const QString &equation, QString *message) {
+  return Equations::check(store, parseable(equation), message);
 }
 QString Equation::readableEquation(const QString &equation) const {
   QString eq = equation;
@@ -229,6 +239,7 @@ void Equation::setEquation(const QString& in_fn) {
   ScalarsUsed.clear();
 
   _ns = 2; // reset the updating
+  bool objectsFound = true;
   delete _pe;
   _pe = 0L;
   if (!_equation.isEmpty()) {
@@ -249,6 +260,7 @@ void Equation::setEquation(const QString& in_fn) {
       if (_pe->collectObjects(VectorsUsed, ScalarsUsed, sm)) {
         _pe->update(&ctx);
       } else {
+        objectsFound = false;
         //we have bad objects...
         Debug::self()->log(tr("Equation [%1] references non-existent objects.").arg(_equation), Debug::Error);
         delete (Equations::Node*)ParsedEquation;
@@ -267,9 +279,9 @@ void Equation::setEquation(const QString& in_fn) {
       Equations::mutex().unlock();
     }
   }
-  _isValid = _pe != 0L;
+  _isValid = _pe != 0L && objectsFound;
 
-  if (_isValid) {
+  if (_pe) {
     _equation = reparsedEquation(); // update the string
   }
 }

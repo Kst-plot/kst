@@ -38,6 +38,7 @@
 #include "math_kst.h"
 #include "objectstore.h"
 #include "doublecompare.h"
+#include "eparse-eh.h"
 
 KSTMATH_EXPORT int yyparse(Kst::ObjectStore *store);
 KSTMATH_EXPORT extern void *ParsedEquation;
@@ -100,6 +101,44 @@ double Equations::interpret(ObjectStore *store, const char *txt, bool *ok, int l
 }
 
 
+bool Equations::check(ObjectStore *store, const QString &txt, QString *message) {
+  QStringList problems;
+  if (txt.trimmed().isEmpty()) {
+    problems << QObject::tr("Enter an expression.");
+  } else {
+    const QByteArray bytes = txt.toLatin1();
+    mutex().lock();
+    YY_BUFFER_STATE b = yy_scan_bytes(bytes.constData(), bytes.length());
+    ParsedEquation = 0L;
+    int rc = yyparse(store);
+    yy_delete_buffer(b);
+    Equations::Node *eq = static_cast<Equations::Node*>(ParsedEquation);
+    ParsedEquation = 0L;
+    if (rc == 0 && eq) {
+      eq->checkNames(problems);
+    } else {
+      // The parser's generic "syntax error" adds nothing when it also said
+      // what was wrong.
+      foreach (const QString &e, errorStack) {
+        if (e != QLatin1String("syntax error") && !problems.contains(e)) {
+          problems << e;
+        }
+      }
+      if (problems.isEmpty()) {
+        problems << QObject::tr("Syntax error.");
+      }
+    }
+    mutex().unlock();
+    delete eq;
+  }
+  problems.removeDuplicates();
+  if (message) {
+    *message = problems.join(' ');
+  }
+  return problems.isEmpty();
+}
+
+
 Node::Node() {
   _parentheses = false;
 }
@@ -116,6 +155,11 @@ bool Node::collectObjects(Kst::VectorMap&, Kst::ScalarMap&, Kst::StringMap&) {
 
 bool Node::takeVectors(const Kst::VectorMap&) {
   return true;
+}
+
+
+void Node::checkNames(QStringList &problems) const {
+  Q_UNUSED(problems)
 }
 
 
@@ -156,6 +200,12 @@ bool BinaryNode::takeVectors(const Kst::VectorMap& c) {
   bool rc = _left->takeVectors(c);
   rc = _right->takeVectors(c) && rc;
   return rc;
+}
+
+
+void BinaryNode::checkNames(QStringList &problems) const {
+  _left->checkNames(problems);
+  _right->checkNames(problems);
 }
 
 
@@ -568,6 +618,21 @@ bool Function::takeVectors(const Kst::VectorMap& c) {
 }
 
 
+void Function::checkNames(QStringList &problems) const {
+  // atan2 is parsed as atanx (Equation::parseableEquation): name it as typed.
+  QString name = QString::fromLatin1(_name);
+  if (name.compare("atanx", Qt::CaseInsensitive) == 0) {
+    name = "atan2";
+  }
+  if (!_f) {
+    problems << QObject::tr("Unknown function %1().").arg(name);
+  } else if (_args->_args.count() != _argCount) {
+    problems << QObject::tr("%1() takes %n argument(s).", "", _argCount).arg(name);
+  }
+  _args->checkNames(problems);
+}
+
+
 QString Function::text() const {
   return QString::fromLatin1(_name) + '(' + _args->text() + ')';
 }
@@ -624,6 +689,13 @@ bool ArgumentList::takeVectors(const Kst::VectorMap& c) {
     rc = i->takeVectors(c) && rc;
   }
   return rc;
+}
+
+
+void ArgumentList::checkNames(QStringList &problems) const {
+  foreach (Node *i, _args) {
+    i->checkNames(problems);
+  }
 }
 
 
@@ -687,6 +759,13 @@ Identifier::~Identifier() {
 
 const char *Identifier::name() const {
   return _name;
+}
+
+
+void Identifier::checkNames(QStringList &problems) const {
+  if (!_const && !(_name[0] == 'x' && _name[1] == 0)) {
+    problems << QObject::tr("Unknown name %1: put vectors and scalars in [brackets].").arg(QString::fromLatin1(_name));
+  }
 }
 
 
@@ -853,6 +932,25 @@ bool DataNode::takeVectors(const Kst::VectorMap& c) {
 }
 
 
+void DataNode::checkNames(QStringList &problems) const {
+  if (_isEquation || _vector || _scalar) {
+    // [=...] is parsed when first evaluated; it is not checked here.
+    return;
+  }
+  QString name = _tagName;
+  static const QRegularExpression indexed("(.*)\\[(.*)\\]");
+  QRegularExpressionMatch match = indexed.match(_tagName);
+  if (match.hasMatch()) {
+    name = match.captured(1);
+  }
+  if (_store && _store->retrieveObject(name)) {
+    problems << QObject::tr("[%1] is not a vector or a scalar.").arg(name);
+  } else {
+    problems << QObject::tr("Unknown object [%1].").arg(name);
+  }
+}
+
+
 Kst::Object::UpdateType DataNode::update(Context *ctx) {
   Q_UNUSED(ctx)
   if (_isEquation) {
@@ -884,7 +982,9 @@ QString DataNode::text() const {
     Name.remove("\\[").remove("\\]");
     return QString('[') + Name.remove('[').remove(']') + QString(']');
   } else {
-    return QString();
+    // An object that does not exist: keep the name as written, so that the
+    // expression is not rewritten without it ("[Gone]*2" became "*2").
+    return QString('[') + _tagName + ']';
   }
 }
 
@@ -941,6 +1041,11 @@ bool Negation::collectObjects(Kst::VectorMap& v, Kst::ScalarMap& s, Kst::StringM
 }
 
 
+void Negation::checkNames(QStringList &problems) const {
+  _n->checkNames(problems);
+}
+
+
 
 bool Negation::isConst() {
   return _n->isConst();
@@ -966,6 +1071,11 @@ LogicalNot::LogicalNot(Node *node)
 LogicalNot::~LogicalNot() {
   delete _n;
   _n = 0L;
+}
+
+
+void LogicalNot::checkNames(QStringList &problems) const {
+  _n->checkNames(problems);
 }
 
 

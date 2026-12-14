@@ -25,6 +25,7 @@ class TestEqParser : public QObject
     void cleanupTestCase();
 
     void testEqParser();
+    void testCheck();
 };
 
 #endif

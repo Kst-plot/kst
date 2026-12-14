@@ -43,6 +43,9 @@ Kst::VectorPtr xVector;
 
 
 #include <datacollection.h>
+#include <debug.h>
+#include <equation.h>
+#include <scalar.h>
 
 static Kst::ObjectStore _store;
 double _NOPOINT = NAN;
@@ -641,6 +644,85 @@ void TestEqParser::testEqParser() {
   QVERIFY(validateParserFailures("2,")); // Doesn't give a specific error - how to catch this?
   QVERIFY(validateParserFailures("2*sin(x"));
   QVERIFY(validateParserFailures("2*sin(x)()"));
+}
+
+// Equations::check / Equation::check: what the equation dialog uses to
+// refuse an expression before it is applied (devel-docs/messages_plan.md).
+void TestEqParser::testCheck() {
+  Kst::ObjectStore store;
+  Kst::GeneratedVectorPtr v = store.createObject<Kst::GeneratedVector>();
+  v->changeRange(0, 1.0, 10);
+  v->setDescriptiveName("checkvector");
+  Kst::ScalarPtr sc = store.createObject<Kst::Scalar>();
+  sc->setValue(2.0);
+  sc->setOrphan(true);
+  sc->setDescriptiveName("checkscalar");
+  const QString vn = v->Name();
+  const QString sn = sc->Name();
+
+  const int logBefore = Kst::Debug::self()->logLength();
+  const int objectsBefore = store.getObjects<Kst::Object>().count();
+  QString message;
+
+  // Usable
+  QVERIFY(Equations::check(&store, "1+2", &message));
+  QVERIFY(message.isEmpty());
+  QVERIFY(Equations::check(&store, "x^2 + sin(x)*pi - e", &message));
+  QVERIFY(Equations::check(&store, QString("[%1]*[%2]").arg(vn, sn), &message));
+  QVERIFY(Equations::check(&store, QString("[%1] + [%2]").arg(v->shortName(), sc->shortName()), &message));
+  QVERIFY(Equations::check(&store, QString("-[%1] + ![%2]").arg(vn, sn), &message));
+  QVERIFY(Kst::Equation::check(&store, "atan2(x, 1)", &message));
+  QVERIFY2(message.isEmpty(), qPrintable(message));
+
+  // Empty
+  QVERIFY(!Equations::check(&store, "", &message));
+  QVERIFY(!message.isEmpty());
+  QVERIFY(!Equations::check(&store, "   ", &message));
+
+  // Syntax: the parser's specific message, without the generic one
+  QVERIFY(!Equations::check(&store, "1+*", &message));
+  QCOMPARE(message, QString("Two operands are required."));
+  QVERIFY(!Equations::check(&store, "2*sin(x", &message));
+  QVERIFY(message.contains("parenthesis"));
+
+  // Missing objects, also nested and negated
+  QVERIFY(!Equations::check(&store, "[NoSuchVector]+1", &message));
+  QCOMPARE(message, QString("Unknown object [NoSuchVector]."));
+  QVERIFY(!Equations::check(&store, "sin(-[NoSuch])", &message));
+  QVERIFY(message.contains("[NoSuch]"));
+  QVERIFY(!Equations::check(&store, "![NoSuch]", &message));
+  QVERIFY(message.contains("[NoSuch]"));
+  QVERIFY(!Equations::check(&store, "[NoSuch[2]]", &message));
+  QVERIFY(message.contains("[NoSuch]"));
+
+  // Unknown functions and names: these used to pass and evaluate to NaN
+  QVERIFY(!Equations::check(&store, "foo(x)", &message));
+  QCOMPARE(message, QString("Unknown function foo()."));
+  QVERIFY(!Equations::check(&store, "y+1", &message));
+  QVERIFY(message.startsWith("Unknown name y"));
+
+  // Argument count
+  QVERIFY(!Kst::Equation::check(&store, "atan2(x)", &message));
+  QVERIFY(message.contains("atan2()"));
+  QVERIFY(!Equations::check(&store, "sin(x, 2)", &message));
+  QVERIFY(message.contains("sin()"));
+
+  // Several problems are all reported
+  QVERIFY(!Equations::check(&store, "foo([NoSuch])", &message));
+  QVERIFY(message.contains("foo()") && message.contains("[NoSuch]"));
+
+  // Nothing is logged and nothing is created
+  QCOMPARE(Kst::Debug::self()->logLength(), logBefore);
+  QCOMPARE(store.getObjects<Kst::Object>().count(), objectsBefore);
+
+  // setEquation agrees on missing objects (isValid used to stay true)
+  Kst::EquationPtr eq = store.createObject<Kst::Equation>();
+  eq->setEquation("[NoSuchVector]+1");
+  QVERIFY(!eq->isValid());
+  // ...and keeps the missing name in its text (it used to become "+1")
+  QCOMPARE(eq->equation(), QString("[NoSuchVector]+1"));
+  eq->setEquation(QString("[%1]+1").arg(vn));
+  QVERIFY(eq->isValid());
 }
 
 QTEST_MAIN(TestEqParser)
