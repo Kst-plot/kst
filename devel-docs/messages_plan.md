@@ -1,8 +1,8 @@
 # Plan: How kst Shows Its Own Errors, Warnings and Notices
 
-Status: **design for review, 2026-12-14.** Nothing implemented yet. The
-decisions to make are collected in "Decisions for you" at the end; the
-design states what I recommend for each.
+Status: **design agreed in outline, 2026-12-14** (§4 principle, §4.1,
+§4.3, §4.6 decided with the user). Remaining smaller decisions are in §6.
+Nothing implemented yet.
 
 Follow-up recorded in `ipc_plan.md` (phase 3, decided 2026-12-14). Phase 3's
 `session.notify` (`ipc_protocol.md` §10.5) puts *client* messages in a
@@ -77,7 +77,10 @@ cannot show it while it lasts.
   deletes `ParsedEquation`, which is already null), so `isValid()` returns
   **true** for `[NoSuchVector]+1` (probe, §2.6). It also logs a third,
   internal-sounding warning ("failed to find its vectors when reparsing").
-  Separate bug; listed as a follow-up, as is `foo(x)` passing silently.
+  Fixed by the expression check (§4.1).
+- `foo(x)`: an unknown function name gets a null function pointer in
+  `Equations::Function` and quietly evaluates to NaN; `collectObjects` does
+  not report it. Also fixed by the expression check.
 - Messages say "Error creating box object from Kst file." with no file, line
   or object name, so a burst of them is not actionable.
 - The level is the only structure a message has: no source object, no
@@ -132,185 +135,198 @@ User-actionable: A, B, C, D (and E's "Scripting is off"). Internal: F.
 Bursts: C always; B when a session names a missing file (one per vector);
 A for plugins and B for ASCII/SSDB repeat at the update rate.
 
-## 4. Proposed design
+## 4. Design
 
-### 4.1 One message area, shared with `session.notify`
+### Principle: errors are events; the status bar says "look at the log"
 
-A **message area** (`StatusNotice`, a `QLabel` in the status bar, added with
-`addWidget` so it sits left of the progress bar, memory widget and log icon)
-shows one message at a time with a background by level:
+Decided 2026-12-14. kst does not get a general error *state* for objects:
+that would be a rework of the whole system for little gain. Instead:
 
-| level | look |
-|---|---|
-| info | plain |
-| warning | orange background |
-| error | red background |
+- **Mistakes the user can make in a dialog are caught in the dialog**,
+  before they are applied, with a clear message about what is wrong. That
+  is where the user is looking, and it removes the most confusing case
+  today (a bad equation is accepted and silently fails).
+- **Everything else is an event**: logged once, shown in the status bar as
+  "something bad happened — check the log", with a summary where one makes
+  sense.
+- **The log icon is always there** and is tinted while there is something
+  unread.
 
-It is **not** the status bar's temporary message, so the mouse-position
-readout no longer competes with it: the position keeps using
-`showMessage` and stays visible to the left; the message area is its own
-widget. (Fixes 2.1.)
+### 4.1 Dialogs refuse what they can check
 
-One API, used by kst's own messages and by phase 3's `session.notify`:
+For each input a user *types* and kst can check without creating anything:
+
+- **Equation dialog:** the expression is checked as the user types (after a
+  short pause, ~300 ms). A line under the field says what is wrong, in red:
+  *"Unknown object [NoSuchVector]"*, *"Unknown function foo"*,
+  *"Syntax error: two operands are required"*. While it is wrong, **OK and
+  Apply are disabled** (as they are today with no X vector). An empty
+  expression is also refused.
+- **Event monitor dialog:** the same check for its expression.
+- Inputs chosen from lists (vectors, scalars, matrices) cannot be wrong
+  in this way and need nothing new. Numeric fields already use validators.
+
+The check is a new side-effect-free call in libkstmath, e.g.
+
+```cpp
+// Parses text against store without creating or changing anything.
+// Returns true if usable; otherwise message says what is wrong.
+static bool Equation::check(const QString &text, ObjectStore *store,
+                            QString *message);
+```
+
+It runs the existing parser (under `Equations::mutex()`, on the GUI
+thread), then `collectObjects`; `Function::collectObjects` gains a failure
+when its name is unknown, so `foo(x)` is caught, and
+`Equation::setEquation` uses the same result, so it no longer reports
+`isValid()` true for missing objects (2.5). Parse messages are reworded
+for people ("two operands are required" rather than a bare "syntax error"
+where the parser knows more).
+
+Equations created other ways (session load, command line, scripts) are
+not checked by a dialog; their errors are events (4.2). Scripts already get
+an error reply where the IPC layer validates.
+
+### 4.2 Events are logged once, not on every update
+
+Some errors only appear when an object computes (a plugin whose algorithm
+fails on the data it gets, a PSD that cannot allocate, a data file that
+stops being readable). These are events:
+
+- Logged **when the problem starts or its text changes**, not on every
+  update. The object keeps the text of its last logged problem (a private
+  `QString`, no UI of its own); while it repeats it is not logged again;
+  when the object works again the remembered text is cleared (and a Notice
+  "X works again" is logged).
+- Applies first to `BasicPlugin::internalUpdate` (today: an Error on every
+  update, without the reason), whose message gains the plugin's
+  `errorMessage()` and object name; then to the ASCII and SSDB read errors,
+  which can also repeat.
+
+No persistent problem state, indicator or Data Manager marks (dropped from
+the first draft; see 4.9).
+
+### 4.3 The status-bar message area
+
+One **message area** (a `QLabel` added with `statusBar()->addWidget`, so it
+sits left of the progress bar, memory widget and log icon; **not** the
+status bar's temporary message, so the mouse-position readout cannot wipe
+it). It shows the latest event:
+
+| level | look | stays |
+|---|---|---|
+| Error | red background | 20 s |
+| Warning | orange background | 10 s |
+| Notice, Trace | not shown (log only) | — |
+
+- Text: the message itself when there is one; a summary for a burst (4.4)
+  or a session load; always ending so the user knows where to look, e.g.
+  *"Equation E3 has unknown object [V9] — click for the log"*.
+- Click: opens the Debug Dialog on its Log tab, scrolled to the end.
+  Hover: the full text (the label elides).
+- A newer message replaces an older one of the same or higher level; a
+  warning does not replace an error still on show (it is counted).
+- When it times out the area is empty.
+
+One API for kst's messages and phase 3's `session.notify`:
 
 ```cpp
 void MainWindow::notify(const QString &message, Debug::LogLevel level,
-                        int timeoutMs = 10000);
+                        int timeoutMs = -1);   // -1: the level's default
 ```
 
-Clicking the message area opens the Debug Dialog on its Log tab.
-Hovering shows the full text (the label elides long messages).
+`DebugDialog::event` sends Errors and Warnings to it instead of
+`setStatusMessage`. `session.notify` (info/warning/error, `timeout_ms`)
+calls it too; info shows plain.
 
-**Coordination with phase 3:** phase 3 is not merged and has not written
-its notification widget yet (only the spec, §10.5). Recommendation: this
-project lands first and provides `MainWindow::notify`; phase 3's
-`session.notify` then becomes a one-line call. If phase 3 lands first, this
-project takes its widget over instead. Either way there is one widget. I
-will leave a note for the phase 3 session once you have decided.
+**Phase 3:** not merged, and its widget not yet written (spec only,
+`ipc_protocol.md` §10.5). Recommended: this project provides `notify` and
+the widget; `session.notify` calls it. Whichever lands first builds it;
+there is only one.
 
-### 4.2 Which levels reach it
+### 4.4 Bursts and session loads
 
-| level | status bar | log | log icon |
-|---|---|---|---|
-| Error | yes, red | yes | lit, red |
-| Warning | yes, orange | yes | lit, orange |
-| Notice | no | yes | no |
-| Trace | no | yes | no |
+- **Coalescing:** messages arriving within 1 s of the one on show are
+  counted, not shown one by one: the area shows the worst so far plus
+  *"and 23 more"*; colour by the worst level; the timeout restarts at the
+  last one. Identical texts count once ("×12").
+- **Session load:** while `Document::open` runs, messages go to the log
+  only; at the end, if there were any, one summary:
+  *"Session loaded with 2 errors and 31 warnings — click for the log"*.
+  The command-line start (`commandlineparser`) uses the same bracket.
 
-…but category F (internal) messages are demoted to **Trace** (still in the
-log, with the Debug Dialog's Trace filter, not in the status bar). They mean
-a kst bug, and a user can do nothing about an orange "Output vector for data
-object X is invalid."
+### 4.5 Internal messages to Trace
 
-### 4.3 How long a message stays
-
-- **Warning:** 10 s.
-- **Error:** 20 s, or until clicked.
-- A newer message replaces an older one of the **same or higher** level;
-  a warning never replaces an error that is still showing (it is counted
-  instead, see 4.4).
-- When a message times out the area goes empty (it does not fall back to
-  an older message: the log has them all).
-- `session.notify` keeps its own `timeout_ms` (default 10 s, 0 = until
-  replaced).
-
-### 4.4 Bursts
-
-Two mechanisms:
-
-1. **Coalescing (always on).** Messages that arrive within 1 s of the one
-   on show do not replace it; they are counted. The area shows the worst
-   one so far plus the count, e.g.
-   *"Data file for vector X was not opened. (and 23 more — click for the
-   log)"*. The colour is the worst level in the burst. The timeout restarts
-   from the last message of the burst. Identical messages are counted
-   ("×12") rather than listed.
-2. **Session load summary.** While `Document::open` runs, messages go to
-   the log only; at the end one summary is shown:
-   *"Session loaded with 2 errors and 31 warnings — click for the log."*
-   (orange or red by the worst). Nothing is shown when there were none.
-   The same bracket can be used by the command-line start and by the data
-   wizard creating many objects.
-
-### 4.5 Objects that are broken: a persistent problem state
-
-For category A (and B where it is tied to an object), a message that
-flashes once is the wrong tool: the problem lasts until the user fixes it.
-
-- `Kst::Object` gets a **problem** string: `setProblem(QString)`,
-  `clearProblem()`, `problem()`. Empty = fine.
-- The code that detects the problem sets it, and clears it when the object
-  works again: `Equation::setEquation` (parse error, unknown object, unknown
-  function), `BasicPlugin::internalUpdate` (with `errorMessage()` in the
-  text), PSD/CSD allocation, `DataVector`/`DataScalar`/… with no data file.
-- `setProblem` **logs only on a change** (new or different text), and
-  clearing logs a Notice ("Equation E1 works again"). This ends the
-  every-update flood (2.4).
-- The status bar shows a **persistent problem indicator** (separate from
-  the timed message area, to its right): a red label
-  *"⚠ 2 objects have problems"*, present while any object in the store has
-  a problem, gone when none do. Hover: the list (name: problem). Click: opens
-  the Data Manager.
-- The **Data Manager** shows an error icon on each object with a problem,
-  and the problem text as its tooltip.
-- When a problem first appears it is also sent to the message area (red,
-  as in 4.3), so it is noticed at once; the indicator is what keeps it
-  visible.
-- The indicator is refreshed after each update cycle
-  (`MainWindow::updateViewItems` already runs then) and after a dialog
-  applies changes: a scan of the store for non-empty `problem()`. A few
-  hundred objects; negligible.
-- In scripts (later, IPC): `problem` can be a read-only property of every
-  object, so a client can see that its equation is broken. Not part of this
-  project; noted for phase 3+.
+Category F (§3) — messages that mean a kst bug, not a user mistake — are
+logged at **Trace**: still in the log (the Debug Dialog's Trace filter,
+off by default), never in the status bar, never tinting the log icon.
 
 ### 4.6 The log icon (DebugNotifier)
 
-- Fix the pixmap paths (`:/kst_error_1.png`).
-- Hidden while there is nothing unread. Appears when a warning or error is
-  logged, tinted by the worst unread level; blinks a few times on an error
-  (as now), not on a warning.
-- Tooltip: *"3 errors and 12 warnings since you last opened the log."*
+- **Always visible** (decided 2026-12-14), plain when there is nothing
+  unread.
+- **Tinted while there are unread warnings or errors:** orange for
+  warnings, red if any error; blinks briefly when an error arrives (as it
+  was meant to; today the images never load, 2.3).
+- Tooltip: *"3 errors and 12 warnings since you last looked at the log"*,
+  or *"Log"* when none.
 - Click: opens the Debug Dialog on the Log tab and marks everything read
-  (icon hides). It is hidden, not deleted, so it comes back next time.
-- Clearing the log also hides it.
+  (plain again). Clearing the log also does. It is never deleted.
+- Fix the image paths (`:/kst_error_1.png`, `:/kst_error_2.png`); the
+  plain state needs an icon (a neutral log icon, or the error icon
+  desaturated).
 
 ### 4.7 The Debug Dialog
 
-Stays the full record; small changes only:
-
-- Opening it from the message area, the problem indicator or the log icon
-  selects the Log tab and scrolls to the newest entry.
-- Its filter already shows Error, Warning and Notice with Trace off by
-  default; keep that, so demoted internal messages (4.2) stay out of sight
-  but available.
-- No "Problems" tab: the Data Manager is where objects are fixed. (Option:
-  add one if you prefer; see decisions.)
+Stays the full record. Opening it from the message area or the log icon
+selects the Log tab and scrolls to the newest entry. Its filter already
+shows Error, Warning and Notice with Trace off by default; keep that.
 
 ### 4.8 Headless
 
-Unchanged: warnings and errors go to stderr. `setProblem` logs on change
-only, so a headless run with a broken plugin prints its error once, not on
-every update.
+Unchanged: warnings and errors go to stderr. Logging on change only (4.2)
+means a failing plugin prints once, not on every update.
 
-### 4.9 Out of scope
+### 4.9 Not in this project
 
-- Rewriting the ~30 "Error creating X from Kst file." messages to name the
-  object and the element (worth doing; separate).
-- The `Equation::isValid()` bug in 2.5.
-- IPC exposure of `problem`.
+- **A persistent problem state on objects** (status-bar indicator "N
+  objects have problems", marks in the Data Manager, a `problem` property
+  over IPC). Considered and set aside 2026-12-14; revisit if events turn
+  out not to be enough.
+- Rewording the ~30 "Error creating X from Kst file." messages to name the
+  object and the XML element.
 
-## 5. Implementation steps (after approval)
+## 5. Implementation steps
 
-1. `StatusNotice` widget + `MainWindow::notify`; route Error/Warning from
-   `DebugDialog::event` to it instead of `setStatusMessage`. Coalescing.
-   Test: an error followed by `setStatusMessage("(1, 2)")` is still shown.
-2. Log icon fixes (4.6).
-3. Session-load summary (4.4.2).
-4. `Object::problem` + equation, basic plugin, PSD/CSD, data primitives;
-   problem indicator; Data Manager icon/tooltip.
-5. Demote category F to Trace.
+Each step is one commit; all ctest tests (including `nested_event_loops`)
+pass after each; Qt 6.4.2 API only; no modal dialogs.
 
-Each step is a commit; ctest (including `nested_event_loops`) passes after
-each; builds on Qt 6.4.2 (no API newer than 6.4).
+1. **Expression check:** `Equation::check`, unknown-function detection,
+   `setEquation` validity fix; unit tests in `testeqparser`.
+2. **Equation and event monitor dialogs** use it: inline message, OK/Apply
+   disabled. Integration test: bad expression → OK disabled, message
+   shown; fixed → enabled.
+3. **Message area** + `MainWindow::notify`; `DebugDialog` routes Error and
+   Warning to it; coalescing. Test: an error followed by
+   `setStatusMessage("(1, 2)")` is still shown.
+4. **Session-load summary.**
+5. **Log icon:** always visible, tint on unread, click marks read.
+6. **Log on change** for basic plugins (with the reason), then ASCII/SSDB.
+7. **Category F to Trace.**
 
-## 6. Decisions for you
+Steps 1–2 fix the case that prompted this; 3–5 can go before them if the
+status bar is wanted first (e.g. for phase 3).
 
-1. **Warnings in the status bar?** Recommended: yes, orange, coalesced.
-   Alternative: errors only, warnings only via the log icon.
-2. **Durations:** warning 10 s, error 20 s or until clicked. Other numbers?
-   Or errors stay until clicked?
-3. **Session-load summary** instead of individual messages while a session
-   loads? Recommended: yes.
-4. **Persistent problem state on objects** (4.5), with a status-bar
-   indicator and Data Manager marks? This is the biggest piece. Alternative:
-   only the message area, with problems re-announced on every change.
-5. **Demote internal messages (category F) to Trace?** Recommended: yes.
-6. **Equation parse errors:** raise from Warning to Error (the equation does
-   not work at all)? Recommended: yes, as part of its problem state.
-7. **Log icon:** hidden until there is something unread (recommended), or
-   always visible?
-8. **Problems tab in the Debug Dialog**, or Data Manager only?
-   Recommended: Data Manager only.
-9. **Order with phase 3:** this project provides the widget first and phase
-   3's `session.notify` uses it (recommended)?
+## 6. Smaller decisions left
+
+1. **Durations:** warning 10 s, error 20 s. Other numbers?
+2. **Equation dialog when the expression is wrong:** disable OK/Apply
+   (recommended), or allow it with the message shown?
+3. **Check as you type** (recommended), or only when OK/Apply is pressed?
+4. **Session-load summary** instead of individual messages? Recommended:
+   yes.
+5. **Category F to Trace?** Recommended: yes.
+6. **Order:** dialog checks first (steps 1–2, the original complaint), or
+   the status bar first (3–5, which phase 3 can then use)? Recommended:
+   status bar first if phase 3 is close to needing it, otherwise dialogs
+   first.
