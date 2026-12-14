@@ -220,7 +220,7 @@ void TestEqParser::testEqParser() {
 
   // Constants
   QVERIFY(validateEquation("e", 0.0, M_E));
-  QVERIFY(validateEquation("pi", 0.0, 3.1415926536));
+  QVERIFY(validateEquation("pi", 0.0, M_PI));
 
   // Functions
   QVERIFY(validateEquation("sin()", 0.0, _NOPOINT));

@@ -735,7 +735,7 @@ static struct {
   double value;
 } ITable[] = {
   {"e", M_E},
-  {"pi", 3.1415926536},
+  {"pi", M_PI},
   {0, 0.0}
 };
 
