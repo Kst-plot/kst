@@ -156,7 +156,7 @@ that would be a rework of the whole system for little gain. Instead:
 For each input a user *types* and kst can check without creating anything:
 
 - **Equation dialog:** the expression is checked as the user types (after a
-  short pause, ~300 ms). A line under the field says what is wrong, in red:
+  short pause, ~300 ms). A line above the field (the completion list drops down over what is below it) says what is wrong, in red:
   *"Unknown object [NoSuchVector]"*, *"Unknown function foo"*,
   *"Syntax error: two operands are required"*. **OK and Apply are enabled
   only while the expression is valid** (decided 2026-12-14), as they are
@@ -338,7 +338,9 @@ status bar is wanted first (e.g. for phase 3).
   `Equation::check` (adds the atan2 spelling); `Node::checkNames` reports
   unknown objects, functions, names and wrong argument counts without
   logging. The Equation and Event Monitor dialogs use it through
-  `ExpressionCheck` (libkstapp): a red line under the field after a 400 ms
+  `ExpressionCheck` (libkstapp): a red line above the field (below it, the
+  completion list covered it), always reserved so the dialog does not
+  jump, filled after a 400 ms
   pause; OK/Apply enabled only while valid; an object list change
   re-checks. Tests: `testeqparser` (testCheck), `testexpressiondialogs`.
   Along the way:

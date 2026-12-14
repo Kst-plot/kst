@@ -24,7 +24,7 @@ class QLineEdit;
 namespace Kst {
 
 /* Checks an expression field as the user types and says under it what is
- * wrong (devel-docs/messages_plan.md, 4.1).  isValid() checks the current
+ * wrong (devel-docs/messages_plan.md, 4.1), in a line kept above the field.  isValid() checks the current
  * text whenever it is asked, so a dialog can enable OK and Apply only while
  * it is valid.  The message appears after a short pause, so it does not
  * flash while the user is still typing, and goes as soon as the text is

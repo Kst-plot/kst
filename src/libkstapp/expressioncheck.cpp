@@ -23,7 +23,11 @@ ExpressionCheck::ExpressionCheck(QLineEdit *edit, QLabel *message, Checker check
   QPalette palette = _message->palette();
   palette.setColor(QPalette::WindowText, QColor(0xd0, 0x30, 0x30));
   _message->setPalette(palette);
-  _message->hide();
+  // The line is always there, empty when there is nothing to say, so the
+  // dialog does not jump when a message comes or goes.  It sits above the
+  // field: the field's completion list drops down over what is below it.
+  _message->setText(QString());
+  _message->setMinimumHeight(_message->fontMetrics().lineSpacing());
 
   _pause.setSingleShot(true);
   _pause.setInterval(pauseMs);
@@ -44,7 +48,7 @@ bool ExpressionCheck::isValid(bool emptyAllowed) const {
 void ExpressionCheck::textChanged() {
   if (_edit->text().trimmed().isEmpty() || _check(_edit->text(), nullptr)) {
     _pause.stop();
-    _message->hide();
+    _message->clear();
   } else {
     _pause.start();
   }
@@ -54,10 +58,9 @@ void ExpressionCheck::textChanged() {
 void ExpressionCheck::showMessage() {
   QString message;
   if (_edit->text().trimmed().isEmpty() || _check(_edit->text(), &message)) {
-    _message->hide();
+    _message->clear();
   } else {
     _message->setText(message);
-    _message->show();
   }
 }
 

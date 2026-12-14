@@ -77,25 +77,32 @@ private Q_SLOTS:
     dialog->findChild<VectorSelector *>("_xVectors")->setSelectedVector(_v);
     Fields f = fields(dialog);
     QVERIFY(f.edit && f.message && f.ok);
+    // The message line is above the field (the completion list drops down over what is below it)
+    // and keeps its height when empty, so the dialog does not jump.
+    QVERIFY(f.message->isVisible());
+    QVERIFY(f.message->mapTo(dialog, QPoint(0, 0)).y() < f.edit->mapTo(dialog, QPoint(0, 0)).y());
+    const int emptyHeight = f.message->height();
+    QVERIFY(emptyHeight > 0);
 
     const int logBefore = Debug::self()->logLength();
 
     // Empty: refused, but nothing said
     type(f.edit, "");
     QVERIFY(!f.ok->isEnabled());
-    QVERIFY(!f.message->isVisible());
+    QVERIFY(f.message->text().isEmpty());
 
     // A missing object: refused at once; the message comes after a pause
     type(f.edit, "[NoSuch]+1");
     QVERIFY(!f.ok->isEnabled());
-    QVERIFY(!f.message->isVisible());
-    QTRY_VERIFY(f.message->isVisible());
+    QVERIFY(f.message->text().isEmpty());
+    QTRY_VERIFY(!f.message->text().isEmpty());
     QCOMPARE(f.message->text(), QString("Unknown object [NoSuch]."));
+    QCOMPARE(f.message->height(), emptyHeight);
 
     // Fixed: accepted, and the message goes at once
     type(f.edit, QString("[%1]*2").arg(_v->Name()));
     QVERIFY(f.ok->isEnabled());
-    QVERIFY(!f.message->isVisible());
+    QVERIFY(f.message->text().isEmpty());
 
     // Unknown function, syntax error
     type(f.edit, "foo(x)");
@@ -128,7 +135,7 @@ private Q_SLOTS:
     dialog->show();
     QVERIFY(QTest::qWaitForWindowExposed(dialog));
     Fields f = fields(dialog);
-    QTRY_VERIFY(f.message->isVisible());
+    QTRY_VERIFY(!f.message->text().isEmpty());
     QVERIFY(f.message->text().contains("[Gone]"));
     QVERIFY(!f.ok->isEnabled());
 
@@ -149,12 +156,12 @@ private Q_SLOTS:
 
     type(f.edit, "[NoSuch]>1");
     QVERIFY(!f.ok->isEnabled());
-    QTRY_VERIFY(f.message->isVisible());
+    QTRY_VERIFY(!f.message->text().isEmpty());
     QCOMPARE(f.message->text(), QString("Unknown object [NoSuch]."));
 
     type(f.edit, QString("[%1]>1").arg(_v->Name()));
     QVERIFY(f.ok->isEnabled());
-    QVERIFY(!f.message->isVisible());
+    QVERIFY(f.message->text().isEmpty());
     dialog->close();
   }
 };
