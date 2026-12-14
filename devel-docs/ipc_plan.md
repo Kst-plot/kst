@@ -776,6 +776,16 @@ building it, beyond the plan above:
   thread ~0.5 s per frame (conversion and the x-major transpose, then the image
   redraw); the threading work is the real fix.
 
+**Phase 3 decisions (2026-12-14, by the user):**
+- Release order: phase 3, then packaging, then kst 3.3.0 (see Releases).
+- pykst's sync event API offers **both** styles, sharing one internal queue
+  filled by the reader thread: a watcher that is an iterator
+  (`for ev in w`), with `w.next(timeout=...)` and a non-blocking `w.poll()`
+  (the events that have arrived, possibly none); and callbacks
+  (`@k.on_change(obj)`, `@k.on("session.loaded")`) run on a pykst
+  dispatcher thread, with `k.run_forever()`. asyncio stays in phase 6.
+- De-modal step e (dialog conflicts): see `demodal_plan.md`, "Step e".
+
 Alongside: de-modal steps e (edit dialogs cope with their object changing or
 being deleted) and f ("create new …" dialogs non-modal) before phase 3; steps
 g and h whenever, and before any threading work.

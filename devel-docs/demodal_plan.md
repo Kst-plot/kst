@@ -267,3 +267,26 @@ in the real GUI: in particular, whether a window-modal box really blocks
 input to the window behind it on Wayland (offscreen tests check the
 modality flag only).
 
+
+---
+
+## Steps e and f (with IPC phase 3, started 2026-12-14)
+
+### Step e: edit dialogs cope with their object changing or being deleted
+Decided by the user 2026-12-14:
+- **One dialog per object.** Opening the edit dialog of an object whose
+  dialog is already open raises the existing dialog instead of making a
+  second one.
+- **Changed elsewhere** (by a script, another dialog, the data manager):
+  fields the user has not edited in the dialog refresh silently to the new
+  values. Only if a field the user *has* edited was also changed elsewhere
+  does the dialog show a bar naming those fields, with *Reload* (take the
+  new values) and *Keep my edits*. Apply writes only the fields the user
+  edited, so changes made elsewhere to other fields survive.
+- **Deleted elsewhere:** the bar says the object no longer exists; OK and
+  Apply are disabled; Cancel closes.
+
+### Step f: "create new ..." dialogs from selectors become non-modal
+The `exec()` sites listed under "Out of scope" above: the selector opens
+the dialog with `show()`/`open()` and is told when the object has been
+created (a signal), instead of waiting in a nested loop.
