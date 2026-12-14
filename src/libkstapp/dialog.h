@@ -19,6 +19,7 @@
 #include <QVariant>
 
 #include "kstcore_export.h"
+#include "kstapp_export.h"
 
 #include "ui_dialog.h"
 
@@ -28,6 +29,19 @@ class QPushButton;
 namespace Kst {
 
 class DialogPage;
+
+// Dialog::objectsChanged() as a signal, for others that want to know (the
+// IPC server's notifications).
+class KSTAPP_EXPORT DialogSignals : public QObject
+{
+  Q_OBJECT
+  public:
+    static DialogSignals *self();
+  Q_SIGNALS:
+    void objectsChanged();
+  private:
+    using QObject::QObject;
+};
 
 class Dialog : public QDialog, public Ui::Dialog
 {

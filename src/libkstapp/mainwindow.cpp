@@ -366,6 +366,8 @@ void MainWindow::newDoc(bool force) {
       _debugDialog->setObjectStore(_doc->objectStore());
     }
     tabWidget()->createView();
+    ++_sessionGeneration;
+    emit sessionReset();
     return;
   } else {
     return;

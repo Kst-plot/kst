@@ -35,6 +35,8 @@
 #include "ipcserver.h"
 #include "mainwindow.h"
 #include "objectstore.h"
+#include "plotitem.h"
+#include "plotitemmanager.h"
 #include "tabwidget.h"
 
 using namespace Kst;
@@ -138,6 +140,38 @@ class Client {
         }
       }
       return out;
+    }
+    // Waits for an event with this method, and removes it (and every
+    // earlier event) from the inbox.
+    QJsonObject takeEvent(const QString &method, int timeout = Timeout) {
+      QJsonObject found;
+      auto take = [&]() {
+        pump();
+        for (int i = 0; i < _inbox.size(); ++i) {
+          const QJsonObject o = _inbox[i].toObject();
+          if (_inbox[i].isObject() && !o.contains("id") && o.value("method").toString() == method) {
+            found = o;
+            _inbox.removeAt(i);
+            _inboxBlobs.removeAt(i);
+            return true;
+          }
+        }
+        return false;
+      };
+      if (!take()) {
+        (void)QTest::qWaitFor(take, timeout);
+      }
+      return found;
+    }
+    // Forgets the events received so far.
+    void dropEvents() {
+      pump();
+      for (int i = _inbox.size() - 1; i >= 0; --i) {
+        if (_inbox[i].isObject() && !_inbox[i].toObject().contains("id")) {
+          _inbox.removeAt(i);
+          _inboxBlobs.removeAt(i);
+        }
+      }
     }
     bool waitForDisconnect(int timeout = Timeout) {
       return QTest::qWaitFor([this]() { return !isOpen(); }, timeout);
@@ -1192,6 +1226,60 @@ private Q_SLOTS:
     QCOMPARE(d.value("errors").toObject().value("in_use").toInt(), 7);
     QCOMPARE(result(c->call("describe", obj({{"types", QJsonArray{"curve"}}}))).value("types").toObject().keys(),
              QStringList{"curve"});
+  }
+
+  // ---- Notifications (section 10.1)
+
+  void notifications() {
+    auto c = connectClient();
+    auto quiet = connectClient();   // watches nothing: gets nothing
+    QJsonObject r = c->call("session.watch", obj({{"data", true}}));
+    QVERIFY(r.contains("result"));
+    const qint64 generation = qint64(result(r).value("generation").toDouble());
+    QVERIFY(result(r).contains("serial"));
+
+    // Created by another client: one data.changed, nothing for the view.
+    auto other = connectClient();
+    other->call("object.create", obj({{"type", "generated_vector"}}));
+    QJsonObject e = c->takeEvent("data.changed");
+    QVERIFY(!e.isEmpty());
+    QCOMPARE(qint64(e.value("params").toObject().value("generation").toDouble()), generation);
+    QVERIFY(c->takeEvent("ui.changed", 300).isEmpty());
+
+    // The view: a plot's shown range changes.
+    c->call("session.watch", obj({{"ui", true}}));
+    const QString plot = result(other->call("object.create", obj({{"type", "plot"}}))).value("handle").toString();
+    QVERIFY(!c->takeEvent("ui.changed").isEmpty());
+    c->dropEvents();
+    other->call("object.set", obj({{"handle", plot}, {"props", obj({{"x_range", QJsonArray{2, 3}}})}}));
+    QVERIFY(!c->takeEvent("ui.changed").isEmpty());
+    // Nothing changes: nothing is sent.
+    c->dropEvents();
+    QVERIFY(c->takeEvent("ui.changed", 400).isEmpty());
+    QVERIFY(c->takeEvent("data.changed", 100).isEmpty());
+
+    // The view changed outside any request (the GUI): seen by the 100 ms check.
+    PlotItem *p = nullptr;
+    for (PlotItem *each : PlotItemManager::self()->plotsForView(window()->tabWidget()->currentView())) {
+      p = each;
+    }
+    QVERIFY(p);
+    p->setPos(p->pos() + QPointF(5, 5));
+    QVERIFY(!c->takeEvent("ui.changed").isEmpty());
+
+    // A new session: a new generation.
+    c->dropEvents();
+    other->call("session.clear");
+    e = c->takeEvent("data.changed");
+    QCOMPARE(qint64(e.value("params").toObject().value("generation").toDouble()), generation + 1);
+    QCOMPARE(qint64(result(c->call("session.watch")).value("generation").toDouble()), generation + 1);
+
+    // Off again.
+    c->call("session.watch", obj({{"data", false}, {"ui", false}}));
+    c->dropEvents();
+    other->call("object.create", obj({{"type", "generated_vector"}}));
+    QVERIFY(c->takeEvent("data.changed", 400).isEmpty());
+    QVERIFY(quiet->events().isEmpty());
   }
 
   // ---- Execution model

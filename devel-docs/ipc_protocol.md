@@ -594,7 +594,7 @@ types.
 
 | method | params | result | notes |
 |---|---|---|---|
-| `session.info` | — | `{name, pid, instance_id, file, cwd, start_time, last_focus_time, headless, private, socket, clients, export_formats}` | `file` is `null` if unsaved; times are ISO 8601 UTC; `clients` is the number of connections; `export_formats` lists what `session.export` can write *(since 0.2)*. |
+| `session.info` | — | `{name, pid, instance_id, file, cwd, start_time, last_focus_time, headless, private, socket, clients, export_formats, generation}` | `file` is `null` if unsaved; times are ISO 8601 UTC; `clients` is the number of connections; `export_formats` lists what `session.export` can write *(since 0.2)*. |
 | `session.open` | `{file}` | `{}` | Replaces the current session (no "save changes?" question). `operation_failed` if it does not load. |
 | `session.save` | `{file?}` | `{file}` | Without `file`, saves to the current file; `invalid_params` if there is none. |
 | `session.clear` | — | `{}` | Like *File → New Session*, without asking. |

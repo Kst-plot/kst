@@ -32,6 +32,10 @@ namespace Ipc {
 // With --ipc-owned, kst exits if nobody connects within this time.
 static const int OwnerConnectTimeoutMs = 30000;
 
+// Notifications wait while a client has more than this not yet read
+// (section 10.1).
+static const qint64 NotificationBacklog = 64 * 1024;
+
 IoServer::IoServer(Shared *shared, const QString &socketPath, bool owned)
   : _shared(shared), _socketPath(socketPath), _owned(owned) {
 }
@@ -88,6 +92,11 @@ void IoServer::newConnection() {
     _shared->connections.fetch_add(1);
     connect(socket, &QLocalSocket::readyRead, this, &IoServer::readyRead);
     connect(socket, &QLocalSocket::disconnected, this, &IoServer::disconnected);
+    connect(socket, &QLocalSocket::bytesWritten, this, [this, id = c->id]() {
+      if (Connection *conn = _connections.value(id)) {
+        flushNotifications(conn);
+      }
+    });
     if (_owned && _owner == 0) {
       _owner = c->id;
       if (_ownerTimer) {
@@ -200,6 +209,67 @@ void IoServer::broadcast(const QByteArray &json) {
     if (c->hello) {
       writeRaw(c, json);
     }
+  }
+}
+
+void IoServer::setWatch(quint64 connection, int data, int ui) {
+  Connection *c = _connections.value(connection);
+  if (!c) {
+    return;
+  }
+  if (data >= 0) {
+    c->watchData = data;
+    if (!data) {
+      c->pendingData = false;
+    }
+  }
+  if (ui >= 0) {
+    c->watchUi = ui;
+    if (!ui) {
+      c->pendingUi = false;
+    }
+  }
+}
+
+void IoServer::notify(bool data, bool ui, qint64 serial, qint64 generation) {
+  _serial = serial;
+  _generation = generation;
+  const auto ids = _connections.keys();
+  for (quint64 id : ids) {
+    Connection *c = _connections.value(id);
+    if (!c || !c->hello) {
+      continue;
+    }
+    if (data && c->watchData) {
+      c->pendingData = true;
+    }
+    if (ui && c->watchUi) {
+      c->pendingUi = true;
+    }
+    flushNotifications(c);
+  }
+}
+
+void IoServer::flushNotifications(Connection *c) {
+  if (!(c->pendingData || c->pendingUi) || c->socket->bytesToWrite() > NotificationBacklog) {
+    return;
+  }
+  const quint64 id = c->id;
+  if (c->pendingData) {
+    c->pendingData = false;
+    QJsonObject params;
+    params.insert(QStringLiteral("serial"), double(_serial));
+    params.insert(QStringLiteral("generation"), double(_generation));
+    write(c, eventMessage(QStringLiteral("data.changed"), params));
+  }
+  if (!_connections.contains(id)) {
+    return;
+  }
+  if (c->pendingUi) {
+    c->pendingUi = false;
+    QJsonObject params;
+    params.insert(QStringLiteral("generation"), double(_generation));
+    write(c, eventMessage(QStringLiteral("ui.changed"), params));
   }
 }
 

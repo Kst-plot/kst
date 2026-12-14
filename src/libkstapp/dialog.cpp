@@ -273,7 +273,14 @@ bool Dialog::raiseEditorFor(QObject *target) {
 }
 
 
+DialogSignals *DialogSignals::self() {
+  static DialogSignals *s = new DialogSignals(qApp);
+  return s;
+}
+
+
 void Dialog::objectsChanged() {
+  emit DialogSignals::self()->objectsChanged();
   editors().removeAll(QPointer<Dialog>());
   for (const QPointer<Dialog> &d : editors()) {
     if (d) {
