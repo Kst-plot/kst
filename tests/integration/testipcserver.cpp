@@ -1357,6 +1357,108 @@ private Q_SLOTS:
     QCOMPARE(range("y_range"), std::make_pair(91.0 * 91.0, 10000.0));
   }
 
+  // ---- Temporary objects and replace (section 10.4)
+
+  void temporaryObjects() {
+    auto other = connectClient();
+    auto handle = [](const QJsonObject &r) { return result(r).value("handle").toString(); };
+    auto isTemporary = [&](const QString &h) {
+      return result(other->call("object.get", obj({{"handle", h}, {"props", QJsonArray{"temporary"}}})))
+               .value("props").toObject().value("temporary").toBool();
+    };
+    auto exists = [&](const QString &h) { return other->call("object.get", obj({{"handle", h}})).contains("result"); };
+    QString a, aCurve, b, c3, plot;
+    {
+      auto c = connectClient();
+      a = handle(c->call("object.create", obj({{"type", "generated_vector"}, {"temporary", true},
+                                               {"props", obj({{"name", "tempvec"}})}})));
+      QVERIFY(isTemporary(a));
+      // Used only by temporary objects: still temporary.
+      aCurve = handle(c->call("object.create", obj({{"type", "curve"}, {"temporary", true},
+                                                    {"props", obj({{"x", a}, {"y", a}, {"name", "tempcurve"}})}})));
+      QVERIFY(isTemporary(a));
+      QVERIFY(isTemporary(aCurve));
+      // Slave scalars follow their vector.
+      const QJsonObject list = result(other->call("object.list", obj({{"type", "scalar"}})));
+      bool slaveTemporary = false;
+      for (const QJsonValue &o : list.value("objects").toArray()) {
+        if (o.toObject().value("name").toString().startsWith("tempvec")) {
+          slaveTemporary = isTemporary(o.toObject().value("handle").toString());
+        }
+      }
+      QVERIFY(slaveTemporary);
+
+      // Used by something permanent: promoted, for good.
+      b = handle(c->call("object.create", obj({{"type", "generated_vector"}, {"temporary", true}})));
+      const QString permanentCurve = handle(other->call("object.create", obj({{"type", "curve"},
+                                                                              {"props", obj({{"x", b}, {"y", b}})}})));
+      QVERIFY(!isTemporary(b));
+      other->call("object.delete", obj({{"handle", permanentCurve}}));
+      QVERIFY(!isTemporary(b));
+
+      // Shown in a plot: promoted with what it uses.
+      const QString v3 = handle(c->call("object.create", obj({{"type", "generated_vector"}, {"temporary", true}})));
+      c3 = handle(c->call("object.create", obj({{"type", "curve"}, {"temporary", true},
+                                                {"props", obj({{"x", v3}, {"y", v3}})}})));
+      plot = handle(other->call("object.create", obj({{"type", "plot"}})));
+      other->call("object.call", obj({{"handle", plot}, {"method", "add"}, {"args", obj({{"object", c3}})}}));
+      QVERIFY(!isTemporary(c3));
+      QVERIFY(!isTemporary(v3));
+
+      // Never saved.
+      const QString file = _dir.filePath("temporary.kst");
+      QVERIFY(other->call("session.save", obj({{"file", file}})).contains("result"));
+      QFile f(file);
+      QVERIFY(f.open(QIODevice::ReadOnly));
+      const QByteArray saved = f.readAll();
+      QVERIFY(!saved.contains("tempvec"));
+      QVERIFY(!saved.contains("tempcurve"));
+
+      // Not for data sources and view items, and not with replace.
+      QCOMPARE(errorName(c->call("object.create", obj({{"type", "data_source"}, {"temporary", true},
+                                                       {"props", obj({{"file", _data}})}}))),
+               QStringLiteral("invalid_params"));
+      QCOMPARE(errorName(c->call("object.create", obj({{"type", "plot"}, {"temporary", true}}))),
+               QStringLiteral("invalid_params"));
+      QCOMPARE(errorName(c->call("object.create", obj({{"type", "scalar"}, {"temporary", true}, {"replace", true},
+                                                       {"props", obj({{"name", "x"}})}}))),
+               QStringLiteral("invalid_params"));
+    }
+    // The client has gone: so have its temporary objects, and only those.
+    QTRY_VERIFY(!exists(a));
+    QVERIFY(!exists(aCurve));
+    QVERIFY(exists(b));
+    QVERIFY(exists(c3));
+    QVERIFY(exists(plot));
+  }
+
+  void replaceExisting() {
+    auto c = connectClient();
+    QJsonObject r = c->call("object.create", obj({{"type", "editable_vector"}, {"replace", true},
+                                                  {"props", obj({{"name", "fit"}, {"values", QJsonArray{1, 2, 3}}})}}));
+    QCOMPARE(result(r).value("replaced").toBool(), false);
+    const QString h = result(r).value("handle").toString();
+    r = c->call("object.create", obj({{"type", "editable_vector"}, {"replace", true},
+                                      {"props", obj({{"name", "fit"}, {"values", QJsonArray{4, 5}}})}}));
+    QCOMPARE(result(r).value("replaced").toBool(), true);
+    QCOMPARE(result(r).value("handle").toString(), h);
+    r = c->call("object.get", obj({{"handle", h}, {"props", QJsonArray{"values"}}}));
+    QCOMPARE(blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs), (QVector<double>{4, 5}));
+    QCOMPARE(result(c->call("object.list", obj({{"name", "fit"}}))).value("objects").toArray().size(), 1);
+
+    // Same name, another type: a new object.
+    r = c->call("object.create", obj({{"type", "scalar"}, {"replace", true}, {"props", obj({{"name", "fit"}})}}));
+    QCOMPARE(result(r).value("replaced").toBool(), false);
+
+    QCOMPARE(errorName(c->call("object.create", obj({{"type", "scalar"}, {"replace", true}}))),
+             QStringLiteral("invalid_params"));
+    c->call("object.create", obj({{"type", "string"}, {"props", obj({{"name", "dup"}})}}));
+    c->call("object.create", obj({{"type", "string"}, {"props", obj({{"name", "dup"}})}}));
+    r = c->call("object.create", obj({{"type", "string"}, {"replace", true}, {"props", obj({{"name", "dup"}})}}));
+    QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
+    QCOMPARE(r.value("error").toObject().value("data").toObject().value("handles").toArray().size(), 2);
+  }
+
   // ---- Execution model
 
   void severalClients() {

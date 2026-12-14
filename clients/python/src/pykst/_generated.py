@@ -24,7 +24,7 @@ class Object(KstObject):
     Abstract: objects of its subtypes have it.
     """
     _type = "object"
-    _schema = {"handle": {"kind": "string"}, "type": {"kind": "string"}, "name": {"kind": "string"}}
+    _schema = {"handle": {"kind": "string"}, "type": {"kind": "string"}, "name": {"kind": "string"}, "temporary": {"kind": "bool"}}
 
     @property
     def type(self) -> str:
@@ -39,6 +39,13 @@ class Object(KstObject):
     @name.setter
     def name(self, value: str) -> None:
         self._set("name", value)
+
+    @property
+    def temporary(self) -> bool:
+        """Made with temporary=True by a client that is still connected, and not used by anything
+        permanent: deleted when that client disconnects, never saved. Read-only.
+        """
+        return self._get("temporary")
 
 class DataObject(Object):
     """Anything that computes outputs from inputs.
@@ -1109,7 +1116,7 @@ class Vector(Object):
 class DataVector(Vector):
     """A vector read from a field of a data source."""
     _type = "data_vector"
-    _schema = {"data_source": {"kind": "handle", "of": "data_source"}, "field": {"kind": "string"}, "start": {"kind": "int"}, "num_frames": {"kind": "int"}, "count_from_end": {"kind": "bool"}, "skip": {"kind": "int"}, "skip_average": {"kind": "bool"}, "samples_per_frame": {"kind": "int"}}
+    _schema = {"data_source": {"kind": "handle", "of": "data_source"}, "field": {"kind": "string"}, "start": {"kind": "int"}, "num_frames": {"kind": "int"}, "count_from_end": {"kind": "bool"}, "skip": {"kind": "int"}, "skip_average": {"kind": "bool"}, "samples_per_frame": {"kind": "int"}, "frame_start": {"kind": "int"}, "frame_end": {"kind": "int"}}
 
     @property
     def data_source(self) -> "DataSource":
@@ -1178,6 +1185,24 @@ class DataVector(Vector):
     def samples_per_frame(self) -> int:
         """Samples per frame of the field; each frame read adds this many samples. Read-only."""
         return self._get("samples_per_frame")
+
+    @property
+    def frame_start(self) -> int:
+        """First frame of the data source the vector holds now (after the last update). Read-only."""
+        return self._get("frame_start")
+
+    @property
+    def frame_end(self) -> int:
+        """One past the last frame the vector holds now. Read-only."""
+        return self._get("frame_end")
+
+    def read(self, *, from_frame: int = UNSET, to_frame: int = UNSET) -> Any:
+        """The vector's samples for frames from_frame <= f < to_frame: what a client has not read
+        yet, if it passes the to_frame it got last time as from_frame. Returns {from_frame,
+        to_frame, values}; from_frame is moved up to frame_start if that data is no longer in
+        the vector.
+        """
+        return self._call_method("read", {"from_frame": from_frame, "to_frame": to_frame})
 
 class Deconvolve(Plugin):
     """Generates the deconvolution of one vector with another."""
@@ -3133,7 +3158,7 @@ class Plot(ViewItem):
 
     @property
     def x_range(self) -> Tuple[float, float]:
-        """Setting it makes the x axis fixed."""
+        """The range shown, also while kst autoscales. Setting it makes the x axis fixed."""
         return self._get("x_range")
 
     @x_range.setter
@@ -3142,7 +3167,7 @@ class Plot(ViewItem):
 
     @property
     def y_range(self) -> Tuple[float, float]:
-        """Setting it makes the y axis fixed."""
+        """The range shown, also while kst autoscales. Setting it makes the y axis fixed."""
         return self._get("y_range")
 
     @y_range.setter
@@ -4777,8 +4802,10 @@ class Client(_client.Client):
             y_label: "" = automatic. Default: "".
             x_log: Logarithmic x axis. Default: False.
             y_log: Logarithmic y axis. Default: False.
-            x_range: Setting it makes the x axis fixed.
-            y_range: Setting it makes the y axis fixed.
+            x_range: The range shown, also while kst autoscales. Setting it makes the x axis
+                fixed.
+            y_range: The range shown, also while kst autoscales. Setting it makes the y axis
+                fixed.
             x_zoom_mode: How the x axis follows the data: auto, auto_border (auto with a
                 margin), fixed (x_range), spike_insensitive, or mean_centered (fixed width,
                 centred on the mean).

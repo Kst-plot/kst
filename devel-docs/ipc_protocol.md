@@ -1305,8 +1305,14 @@ know whether the user or kst chose the range.
   the object temporary again. So a saved `.kst` file never refers to an
   object it does not contain, and nothing the user made goes away when a
   script exits.
+- Being shown in a plot counts as use: a temporary curve or image added to
+  a plot becomes permanent, so nothing the user can see goes away when the
+  script exits.
 - Data sources cannot be temporary (`invalid_params`): kst has one per file,
-  shared by everyone.
+  shared by everyone. Neither can view items (plots, labels, ...): they
+  are what the user sees and arranges.
+- Slave primitives (a vector's `max`, a data object's outputs) are
+  temporary when their provider is.
 - New read-only property of every object: `temporary` (bool).
 
 **`replace: true`** (`object.create` parameter): update an existing object

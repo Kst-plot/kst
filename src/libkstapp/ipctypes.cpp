@@ -274,6 +274,10 @@ void addObject(Registry &r) {
                    QJsonValue(QJsonValue::Undefined),
                    QStringLiteral("Descriptive name. Setting it turns automatic naming off; "
                                   "setting \"\" turns it back on."));
+  type.props << ro(QStringLiteral("temporary"), t(K::Bool),
+                   [](const Target &target) { return target.object && Objects::isTemporary(target.object.data()); },
+                   QStringLiteral("Made with temporary=True by a client that is still connected, and not used "
+                                  "by anything permanent: deleted when that client disconnects, never saved."));
   r.add(documented(type));
 }
 

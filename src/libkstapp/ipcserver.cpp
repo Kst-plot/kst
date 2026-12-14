@@ -188,9 +188,17 @@ bool Server::start() {
       markChanged(true, false);
     }
   });
-  connect(UpdateServer::self(), &UpdateServer::objectListsChanged, this, [this]() { markChanged(true, true); });
-  // Edit dialogs applied, undo/redo: may have changed data objects or the view.
-  connect(DialogSignals::self(), &DialogSignals::objectsChanged, this, [this]() { markChanged(true, true); });
+  // Objects created or deleted, edit dialogs applied, undo/redo: may have
+  // changed data objects or the view, and may have made something
+  // permanent use a temporary object (section 10.4).
+  connect(UpdateServer::self(), &UpdateServer::objectListsChanged, this, [this]() {
+    Objects::promoteTemporaries(store());
+    markChanged(true, true);
+  });
+  connect(DialogSignals::self(), &DialogSignals::objectsChanged, this, [this]() {
+    Objects::promoteTemporaries(store());
+    markChanged(true, true);
+  });
   if (kstApp && kstApp->mainWindow()) {
     connect(kstApp->mainWindow(), &MainWindow::sessionReset, this, [this]() { markChanged(true, true); });
   }
@@ -777,6 +785,16 @@ QJsonObject Server::sessionWatch(Context &ctx, const QJsonObject &params) {
 }
 
 void Server::connectionClosed(quint64 connection) {
+  if (_shutDown || !kstApp || !kstApp->mainWindow()) {
+    return;
+  }
+  // Its temporary objects go with it (section 10.4).  Not while a request
+  // runs or kst is in a nested event loop: later, from the next pass.
+  if (_executing || gate().nested) {
+    QTimer::singleShot(HeartbeatMs, this, [this, connection]() { connectionClosed(connection); });
+    return;
+  }
+  Objects::deleteTemporaries(store(), connection);
   _uiWatchers.remove(connection);
   if (_uiWatchers.isEmpty()) {
     _uiTimer.stop();

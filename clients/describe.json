@@ -213,6 +213,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "threshold": {
      "access": "rw",
      "default": 0.2,
@@ -257,6 +264,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -339,6 +347,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -361,6 +376,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -462,6 +478,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -484,6 +507,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -587,6 +611,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -609,6 +640,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -690,6 +722,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -712,6 +751,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -809,6 +849,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -831,6 +878,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -930,6 +978,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -952,6 +1007,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1049,6 +1105,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1071,6 +1134,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1141,6 +1205,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1173,6 +1244,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1250,6 +1322,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1282,6 +1361,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1391,6 +1471,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1423,6 +1510,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1495,6 +1583,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1517,6 +1612,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1595,6 +1691,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1617,6 +1720,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1754,6 +1858,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1824,6 +1935,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "ignore_in_auto_scale",
     "x",
     "y",
@@ -1928,6 +2040,13 @@
       "kind": "bool"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2012,6 +2131,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "width",
     "height",
     "min",
@@ -2059,6 +2179,13 @@
       "kind": "object"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2071,6 +2198,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs"
    ]
   },
@@ -2119,6 +2247,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2139,6 +2274,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable",
     "data_source",
@@ -2245,6 +2381,13 @@
       "kind": "list"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2257,6 +2400,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "file",
     "source_type",
     "fields",
@@ -2311,6 +2455,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2331,6 +2482,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable",
     "data_source",
@@ -2342,7 +2494,29 @@
    "doc": "A vector read from a field of a data source.",
    "handle_prefix": "V",
    "inherits": "vector",
-   "methods": {},
+   "methods": {
+    "read": {
+     "args": {
+      "from_frame": {
+       "doc": "First frame wanted (default: frame_start).",
+       "type": {
+        "kind": "int"
+       }
+      },
+      "to_frame": {
+       "doc": "One past the last frame wanted (default: frame_end).",
+       "type": {
+        "kind": "int"
+       }
+      }
+     },
+     "doc": "The vector's samples for frames from_frame <= f < to_frame: what a client has not read yet, if it passes the to_frame it got last time as from_frame. Returns {from_frame, to_frame, values}; from_frame is moved up to frame_start if that data is no longer in the vector.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
    "properties": {
     "count_from_end": {
      "access": "rw",
@@ -2367,6 +2541,20 @@
      "required": true,
      "type": {
       "kind": "string"
+     }
+    },
+    "frame_end": {
+     "access": "ro",
+     "doc": "One past the last frame the vector holds now.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "frame_start": {
+     "access": "ro",
+     "doc": "First frame of the data source the vector holds now (after the last update).",
+     "type": {
+      "kind": "int"
      }
     },
     "handle": {
@@ -2450,6 +2638,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2471,6 +2666,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -2483,7 +2679,9 @@
     "count_from_end",
     "skip",
     "skip_average",
-    "samples_per_frame"
+    "samples_per_frame",
+    "frame_start",
+    "frame_end"
    ]
   },
   "deconvolve": {
@@ -2545,6 +2743,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2577,6 +2782,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -2667,6 +2873,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2689,6 +2902,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -2769,6 +2983,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2791,6 +3012,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -2840,6 +3062,13 @@
      "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
      "type": {
       "kind": "string"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "type": {
@@ -2903,6 +3132,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "width",
     "height",
     "min",
@@ -2963,6 +3193,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2985,6 +3222,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -3084,6 +3322,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3134,6 +3379,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3192,6 +3438,13 @@
       "kind": "object"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3229,6 +3482,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "equation",
     "x",
@@ -3307,6 +3561,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3329,6 +3590,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3443,6 +3705,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3475,6 +3744,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3594,6 +3864,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3636,6 +3913,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3708,6 +3986,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3729,6 +4014,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3820,6 +4106,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3850,6 +4143,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3940,6 +4234,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3971,6 +4272,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4107,6 +4409,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4139,6 +4448,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4280,6 +4590,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4322,6 +4639,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4404,6 +4722,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "to": {
      "access": "rw",
      "default": 1,
@@ -4433,6 +4758,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -4535,6 +4861,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4557,6 +4890,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4691,6 +5025,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4723,6 +5064,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4862,6 +5204,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4904,6 +5253,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5002,6 +5352,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5024,6 +5381,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5114,6 +5472,13 @@
       "kind": "range"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5135,6 +5500,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "vector",
     "num_bins",
@@ -5256,6 +5622,13 @@
       ]
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5283,6 +5656,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "ignore_in_auto_scale",
     "matrix",
     "has_color_map",
@@ -5345,6 +5719,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5396,6 +5777,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5456,6 +5838,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5507,6 +5896,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5567,6 +5957,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5618,6 +6015,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5678,6 +6076,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5729,6 +6134,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5789,6 +6195,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5840,6 +6253,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5900,6 +6314,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5951,6 +6372,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6070,6 +6492,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6113,6 +6542,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6205,6 +6635,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6255,6 +6692,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6391,6 +6829,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6423,6 +6868,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6562,6 +7008,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6604,6 +7057,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6699,6 +7153,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6721,6 +7182,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6836,6 +7298,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6868,6 +7337,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6987,6 +7457,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7029,6 +7506,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7125,6 +7603,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7147,6 +7632,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7197,6 +7683,13 @@
      "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
      "type": {
       "kind": "string"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "type": {
@@ -7251,6 +7744,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "width",
     "height",
     "min",
@@ -7332,6 +7826,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7363,6 +7864,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7443,6 +7945,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7465,6 +7974,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7544,6 +8054,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7566,6 +8083,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7595,6 +8113,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7606,7 +8131,8 @@
    "property_order": [
     "handle",
     "type",
-    "name"
+    "name",
+    "temporary"
    ]
   },
   "periodogram": {
@@ -7709,6 +8235,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "time": {
      "access": "rw",
      "doc": "Input.",
@@ -7731,6 +8264,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7832,6 +8366,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "time": {
      "access": "rw",
      "doc": "Input.",
@@ -7865,6 +8406,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7974,6 +8516,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "title": {
      "access": "rw",
      "default": "",
@@ -8007,7 +8556,7 @@
     },
     "x_range": {
      "access": "rw",
-     "doc": "Setting it makes the x axis fixed.",
+     "doc": "The range shown, also while kst autoscales. Setting it makes the x axis fixed.",
      "type": {
       "kind": "range"
      }
@@ -8044,7 +8593,7 @@
     },
     "y_range": {
      "access": "rw",
-     "doc": "Setting it makes the y axis fixed.",
+     "doc": "The range shown, also while kst autoscales. Setting it makes the y axis fixed.",
      "type": {
       "kind": "range"
      }
@@ -8068,6 +8617,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "tab",
     "pos",
     "size",
@@ -8133,6 +8683,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8145,6 +8702,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8267,6 +8825,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8299,6 +8864,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8430,6 +8996,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8472,6 +9045,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8516,6 +9090,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8528,6 +9109,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "ignore_in_auto_scale"
    ]
   },
@@ -8559,6 +9141,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8579,6 +9168,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable"
    ]
@@ -8709,6 +9299,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8731,6 +9328,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8867,6 +9465,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8899,6 +9504,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9042,6 +9648,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9084,6 +9697,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9227,6 +9841,13 @@
       "kind": "float"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9264,6 +9885,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "vector",
     "sample_rate",
@@ -9414,6 +10036,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9443,6 +10072,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "vector",
     "sample_rate",
@@ -9581,6 +10211,13 @@
       "of": "scalar"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9612,6 +10249,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9656,6 +10294,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9676,6 +10321,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable"
    ]
@@ -9748,6 +10394,13 @@
      "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
      "type": {
       "kind": "string"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "type": {
@@ -9831,6 +10484,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9938,6 +10592,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9960,6 +10621,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -10020,6 +10682,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -10041,6 +10710,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -10101,6 +10771,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -10121,6 +10798,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable",
     "data_source",
@@ -10171,6 +10849,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -10183,6 +10868,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "tab",
     "pos",
     "size"
@@ -10269,6 +10955,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -10291,6 +10984,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
