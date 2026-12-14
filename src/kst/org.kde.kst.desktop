@@ -23,8 +23,6 @@ Name[sv]=kst
 Name[tr]=kst
 Name[uk]=kst
 GenericName=Data Viewer
-Comment=Plot and analyze large and live data sets
-Keywords=plot;graph;chart;data;time series;spectrum;telemetry;
 GenericName[ar]=عارض بيانات
 GenericName[bs]=Preglednik podataka
 GenericName[ca]=Visualitzador de dades
@@ -54,4 +52,6 @@ GenericName[sl]=Vpogledovalnik podatkov
 GenericName[sv]=Datavisning
 GenericName[tr]=Veri Görüntüleyicisi
 GenericName[uk]=Засіб перегляду даних
+Comment=Plot and analyze large and live data sets
+Keywords=plot;graph;chart;data;time series;spectrum;telemetry;
 
