@@ -44,6 +44,7 @@
 #include <QJsonDocument>
 #include <QTabBar>
 
+#include <climits>
 #include <cmath>
 #include <signal.h>
 #include <sys/stat.h>
@@ -723,6 +724,25 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
   }
   if (method == QLatin1String("session.export")) return sessionExport(ctx, params);
   if (method == QLatin1String("session.watch")) return sessionWatch(ctx, params);
+  if (method == QLatin1String("session.notify")) {
+    checkKnown(params, {QStringLiteral("message"), QStringLiteral("level"), QStringLiteral("timeout_ms")}, method);
+    const QString message = param(ctx, params, QStringLiteral("message"), TypeDesc::String, method, true).s;
+    const Value levelValue = param(ctx, params, QStringLiteral("level"), TypeDesc::String, method, false);
+    const QString level = levelValue.isNull ? QStringLiteral("info") : levelValue.s;
+    const QStringList levels{QStringLiteral("info"), QStringLiteral("warning"), QStringLiteral("error")};
+    if (!levels.contains(level)) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: level must be info, warning or error, not '%2'").arg(method, level),
+           paramData(method, QStringLiteral("level")));
+    }
+    const Value timeout = param(ctx, params, QStringLiteral("timeout_ms"), TypeDesc::Int, method, false);
+    if (!timeout.isNull && timeout.i < 0) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: timeout_ms must be 0 or more").arg(method),
+           paramData(method, QStringLiteral("timeout_ms")));
+    }
+    mw->notify(message, levels.indexOf(level), timeout.isNull ? 10000 : int(qMin<qint64>(timeout.i, INT_MAX)));
+    return QJsonObject();
+  }
   if (method == QLatin1String("session.wait_for_data")) {
     checkKnown(params, {}, method);
     UpdateManager::self()->doUpdates(true);

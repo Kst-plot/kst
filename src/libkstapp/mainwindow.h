@@ -48,6 +48,7 @@ class ShortcutDialog;
 class TabWidget;
 class View;
 class ViewVectorDialog;
+class NotificationLabel;
 
 
 class MainWindow : public QMainWindow
@@ -80,6 +81,11 @@ class MainWindow : public QMainWindow
     // Increases each time the session is cleared (New Session, or before
     // opening a session): every object, and every IPC handle, is gone.
     qint64 sessionGeneration() const { return _sessionGeneration; }
+
+    // A script's message in the status bar (ipc_protocol.md section 10.5):
+    // level 0 info, 1 warning (orange, logged), 2 error (red, logged).
+    void notify(const QString &message, int level, int timeoutMs);
+    NotificationLabel *notificationLabel() const { return _notification; }
     bool sessionNameSet() const { return _sessionNameSet; }
     void setSessionName(const QString &name);
 
@@ -266,6 +272,8 @@ public Q_SLOTS:
     bool _highlightPoint;
     bool _openingFile;
     qint64 _sessionGeneration = 0;
+    NotificationLabel *_notification = nullptr;
+    QString _notifiedError;
 
     QMenu *_fileMenu;
     QMenu *_editMenu;

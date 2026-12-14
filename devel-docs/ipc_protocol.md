@@ -1357,7 +1357,8 @@ as dialogs or bars over the plots:
 | `error` | the message on a red background; logged as an error |
 
 - Shown for `timeout_ms` (default 10 000; `0` = until the next
-  notification replaces it).
+  notification replaces it). A click on it dismisses it. One at a time: a
+  new notification replaces the one shown.
 - Shown in its own part of the status bar, not as the status bar's
   ordinary message: that one is rewritten constantly (the mouse position
   over a plot), and would wipe a notification at once.

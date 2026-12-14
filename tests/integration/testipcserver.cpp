@@ -35,6 +35,7 @@
 #include "ipcserver.h"
 #include "mainwindow.h"
 #include "objectstore.h"
+#include "notificationlabel.h"
 #include "plotitem.h"
 #include "plotitemmanager.h"
 #include "tabwidget.h"
@@ -1457,6 +1458,26 @@ private Q_SLOTS:
     r = c->call("object.create", obj({{"type", "string"}, {"replace", true}, {"props", obj({{"name", "dup"}})}}));
     QCOMPARE(errorName(r), QStringLiteral("invalid_params"));
     QCOMPARE(r.value("error").toObject().value("data").toObject().value("handles").toArray().size(), 2);
+  }
+
+  void notify() {
+    auto c = connectClient();
+    NotificationLabel *label = window()->notificationLabel();
+    QVERIFY(label);
+    QVERIFY(c->call("session.notify", obj({{"message", "Battery over temperature"}, {"level", "error"},
+                                           {"timeout_ms", 0}})).contains("result"));
+    QCOMPARE(label->text(), QStringLiteral("Battery over temperature"));
+    QCOMPARE(label->level(), NotificationLabel::Error);
+    QVERIFY(!label->isHidden());
+    // The mouse readout does not wipe it.
+    window()->setStatusMessage("x: 1 y: 2");
+    QCOMPARE(label->text(), QStringLiteral("Battery over temperature"));
+    QVERIFY(c->call("session.notify", obj({{"message", "fyi"}, {"timeout_ms", 50}})).contains("result"));
+    QCOMPARE(label->level(), NotificationLabel::Info);
+    QTRY_VERIFY(label->isHidden());
+    QCOMPARE(errorName(c->call("session.notify", obj({{"message", "x"}, {"level", "alarm"}}))),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.notify")), QStringLiteral("invalid_params"));
   }
 
   // ---- Execution model
