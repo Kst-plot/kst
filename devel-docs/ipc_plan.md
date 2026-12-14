@@ -793,30 +793,28 @@ building it, beyond the plan above:
   ds = k.data_source("flight.ssdb")                 # the open one (existing)
   temp = k.data_vector(data_source=ds, field="TEMP_BATT", count_from_end=True,
                        num_frames=50, temporary=True)
-  hot = k.event_monitor(expression="[TEMP_BATT] > 45", description="battery hot",
-                        temporary=True)
+  lim = temp.scalar("max")                          # slave scalars are ordinary scalars
   fit = k.editable_vector(model, name="lorentz fit", replace=True)
 
-  w = k.watch(temp, hot, session=True)              # a Watcher
+  w = k.watch(data=True, ui=True)                   # a Watcher: session.watch
   for ev in w:                                      # blocks; w.next(timeout=1.0); w.poll() -> list
-      if hot in ev.changed:                         # ev.changed: watched objects now different
-          if hot.matches > seen:                    # a counter that only grows: no match is missed
-              seen = hot.matches
+      if ev.reset:                                  # generation changed: handles start over
+          ...                                       # re-create the objects
+      if ev.kind == "data":
+          if lim.value > 45:                        # poll the values (k.get_many(...) batches)
               k.session.current_tab = "Power"
-              k.notify("Battery over temperature", level="alarm")
-      if temp in ev.changed:
+              k.notify("Battery over temperature", level="error")
           new = reader.read()                       # reader = temp.reader(): numpy array of the
                                                     # frames since the last read; reader.missed
-      if ev.session_reset:                          # generation changed: handles start over
-          ...                                       # re-create the objects, watch again
-      if ev.session:                                # object list / names / tabs changed;
-          ev.created, ev.deleted                    # pykst works out the differences
-  w.close()                                         # unwatch
+      elif ev.kind == "ui":
+          x0, x1 = plot.x_range                     # as shown, also when autoscaling
+  w.close()
 
-  @k.on_change(temp)                                # callbacks, on a pykst dispatcher thread
-  def got(ev): ...
-  @k.on("session.reset")
-  def reloaded(ev): ...
+  while True:                                       # or no notifications at all: a timer
+      check(); time.sleep(0.5)
+
+  @k.on("data")                                     # callbacks, on a pykst dispatcher thread
+  def check(ev): ...
   k.run_forever()                                   # until the connection closes or Ctrl-C
 
   over = pykst.conditions.sustained(k, cond=lambda i: i > 15,   # "for a time" conditions:
@@ -824,15 +822,18 @@ building it, beyond the plan above:
   for episode in over.update(): ...
   ```
 
-  Model: **state, not events** (decided 2026-12-14, spec section 10): kst
-  tells a client which watched things differ since it was last told, never
-  how often they changed; history lives in data vectors (read by frame) or
-  counters that only grow. "Condition for a time" is a pykst helper, not a
-  kst feature; a precise one in kst would be a filter plugin (later).
-  Temporary objects become permanent when a permanent object uses them.
+  Model (decided 2026-12-14, spec section 10): values are polled; two
+  coarse notifications, `data.changed` and `ui.changed`, only say when
+  polling is worthwhile (a script may use a timer instead); history lives in
+  data vectors (read by frame) or counters that only grow. "Condition for a
+  time" is a pykst helper, not a kst feature; a precise one in kst would be
+  a filter plugin (later). Plot `x_range`/`y_range` read as shown, also when
+  autoscaling. Temporary objects become permanent when a permanent object
+  uses them. Notifications go to the status bar: orange for warnings, red
+  for errors.
 
-  kstrs (blocking, no reader thread): `watch(&[handles], session)`, `unwatch`,
-  `next_change(timeout)`, `poll_changes()`,
+  kstrs (blocking, no reader thread): `watch(data, ui)`,
+  `next_notification(timeout)`, `poll_notifications()`,
   `read_frames(handle, from_frame)`, `notify(message, level)`,
   `CreateOptions { temporary, replace }` on its create calls, and
   `connect_file(path)`.
