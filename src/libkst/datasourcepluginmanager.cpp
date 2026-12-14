@@ -534,7 +534,7 @@ bool DataSourcePluginManager::sourceHasConfigWidget(const QString& filename, con
     return (*i).plugin->hasConfigWidget();
   }
 
-  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Error);
+  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Trace);
   return false;
 }
 
@@ -556,7 +556,7 @@ DataSourceConfigWidget* DataSourcePluginManager::configWidgetForSource(const QSt
     return w;
   }
 
-  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Error);
+  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Trace);
   return 0L;
 }
 

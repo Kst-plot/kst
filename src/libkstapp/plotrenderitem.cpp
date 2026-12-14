@@ -962,7 +962,7 @@ void PlotRenderItem::hoverEnterEvent(QGraphicsSceneHoverEvent *event) {
       QApplication::sendEvent(v->scene(), &activate);
       setFocus(Qt::MouseFocusReason);
       if (!hasFocus()) {
-        Debug::self()->log("PlotRenderItem::hoverEnterEvent: could not set focus", Debug::Warning);
+        Debug::self()->log("PlotRenderItem::hoverEnterEvent: could not set focus", Debug::Trace);
       }
     }
   }

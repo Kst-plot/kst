@@ -385,6 +385,21 @@ be merged and build on its `NotificationLabel` (4.3).
   - Tests: `teststatusmessages`; handbook: Troubleshooting → The Debug
     Dialog.
 
+- **Step 6 done (2026-12-14):** `BasicPlugin::internalUpdate` logs a
+  failure when it starts or changes ("P1: the Fit algorithm failed: Input
+  vector sizes do not match"), and a Notice when the plugin works again;
+  it used to log an Error on every update, without the reason. ASCII
+  already logs read errors once (`_haveWarned`), and the SSDB warnings come
+  on connecting and registering, not on every update: left as they are.
+  Test: `testbasicpluginlog`.
+- **Step 7 done (2026-12-14):** category F to Trace: the 20 "Input/Output
+  … for data object %1 is invalid" (`dataobject.cpp`, `relation.cpp`), the
+  write-lock "not provider" error, "could not set focus", "edge counting
+  error", PSD "wrong length", "Something is wrong with Kst" (×2), the
+  equation's "failed to find its vectors when reparsing/saving", and
+  `AsciiFileData` memory messages. Trace is in the log, filter off by
+  default; not shown in the status bar, not printed when headless.
+
 Follow-ups found (not fixed; separate decisions):
 - ~~An indexed reference is rewritten as the whole vector~~ (fixed
   2026-12-14: `[V1[2]]+1` used to become `[V1]+1` once re-parsed or saved).
