@@ -31,6 +31,12 @@ from ._session import resolve as _resolve
 from ._session import start_process as _start_process
 from ._transport import PROTOCOL_VERSIONS, Connection
 from .client import UNSET, Batch, KstObject, Tab
+from ._live import Event, FrameReader, Watcher
+from ._live import data_vector_reader as _data_vector_reader
+from . import conditions
+from ._generated import DataVector as _DataVector
+
+_DataVector.reader = _data_vector_reader
 from .errors import (Blocked, Cancelled, ConnectionClosed, DataSourceError, DependencyFailed, InUse,  # noqa: F401
                      InvalidParams, KstError, KstTooOld, KstUnresponsive, NoSuchObject, NoSuchType, NotRunning,
                      OperationFailed, PykstError, StartupFailed, Timeout, UnknownMethod, VersionMismatch)
@@ -41,13 +47,14 @@ def sessions() -> list:
     return _sessions()
 
 
-def connect(name: Optional[str] = None, *, path: Optional[str] = None, most_recent: bool = False,
+def connect(name: Optional[str] = None, *, path: Optional[str] = None, file=None, most_recent: bool = False,
             start: bool = False, client_name: str = "pykst", **start_args) -> Client:
     """Connects to a running kst session.
 
     Which one:
 
-    1. ``name`` (a session name, or a socket path) or ``path``;
+    1. ``name`` (a session name, or a socket path) or ``path``; or ``file``, the session
+       that has this .kst file open (relative to the script's working directory);
     2. else ``$KST_SESSION`` (set by kst for programs it starts);
     3. else the only session running; with several, an error lists them,
        unless ``most_recent=True`` picks the one used last.
@@ -57,7 +64,7 @@ def connect(name: Optional[str] = None, *, path: Optional[str] = None, most_rece
     Windows of kst older than 3.3.0 have no scripting interface and are never found.
     """
     try:
-        socket = _resolve(name, path=path, most_recent=most_recent)
+        socket = _resolve(name, path=path, most_recent=most_recent, file=file)
         return Client(Connection(socket, client_name, __version__))
     except NotRunning:
         if not start:
@@ -95,6 +102,6 @@ def start(*, headless: bool = False, kst: Optional[str] = None, name: Optional[s
 
 __all__ = list(_generated_all) + [
     "connect", "start", "sessions", "runtime_directory", "SessionInfo", "Client", "KstObject",
-    "Batch", "Tab", "UNSET", "errors", "PROTOCOL_VERSIONS", "PykstError", "KstError", "NotRunning",
+    "Batch", "Tab", "UNSET", "errors", "Watcher", "Event", "FrameReader", "conditions", "PROTOCOL_VERSIONS", "PykstError", "KstError", "NotRunning",
     "ConnectionClosed", "Timeout", "KstUnresponsive", "StartupFailed", "KstTooOld",
 ]

@@ -15,7 +15,7 @@ from numpy.typing import ArrayLike
 from . import client as _client
 from .client import UNSET, KstObject
 
-PROTOCOL_VERSION = "0.3"
+PROTOCOL_VERSION = "0.4"
 
 
 class Object(KstObject):
@@ -4069,7 +4069,7 @@ class Client(_client.Client):
     or pykst.start().
     """
 
-    def activity_level(self, *, vector: "Vector", name: str = UNSET, sampling: Union["Scalar", float] = UNSET, window_width: Union["Scalar", float] = UNSET, threshold: Union["Scalar", float] = UNSET) -> ActivityLevel:
+    def activity_level(self, *, vector: "Vector", name: str = UNSET, sampling: Union["Scalar", float] = UNSET, window_width: Union["Scalar", float] = UNSET, threshold: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> ActivityLevel:
         """Computes the activity level of a signal as the product of standard deviation and number
         of reversals over a sliding window.
 
@@ -4080,20 +4080,30 @@ class Client(_client.Client):
             sampling: Sampling time, in seconds. Default: 0.025.
             window_width: Window width, in seconds. Default: 3.
             threshold: Noise threshold. Default: 0.2.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("activity_level", **{"vector": vector, "name": name, "sampling": sampling, "window_width": window_width, "threshold": threshold})  # type: ignore[return-value]
+        return self.create("activity_level", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "sampling": sampling, "window_width": window_width, "threshold": threshold})  # type: ignore[return-value]
 
-    def auto_correlation(self, *, vector: "Vector", name: str = UNSET) -> AutoCorrelation:
+    def auto_correlation(self, *, vector: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> AutoCorrelation:
         """Generates the auto-correlation of a vector.
 
         Args:
             vector: Required. The input vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("auto_correlation", **{"vector": vector, "name": name})  # type: ignore[return-value]
+        return self.create("auto_correlation", temporary=temporary, replace=replace, **{"vector": vector, "name": name})  # type: ignore[return-value]
 
-    def band_pass_filter(self, *, vector: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, central_frequency: Union["Scalar", float] = UNSET, bandwidth: Union["Scalar", float] = UNSET) -> BandPassFilter:
+    def band_pass_filter(self, *, vector: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, central_frequency: Union["Scalar", float] = UNSET, bandwidth: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> BandPassFilter:
         """Filters a vector with a zero phase band pass filter with a butterworth amplitude
         response.
 
@@ -4105,10 +4115,15 @@ class Client(_client.Client):
             central_frequency: Central frequency as a fraction of the sample rate. Default:
                 0.052.
             bandwidth: Width of the band as a fraction of the sample rate. Default: 0.096.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("band_pass_filter", **{"vector": vector, "name": name, "order": order, "central_frequency": central_frequency, "bandwidth": bandwidth})  # type: ignore[return-value]
+        return self.create("band_pass_filter", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "order": order, "central_frequency": central_frequency, "bandwidth": bandwidth})  # type: ignore[return-value]
 
-    def band_stop_filter(self, *, vector: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, central_frequency: Union["Scalar", float] = UNSET, bandwidth: Union["Scalar", float] = UNSET) -> BandStopFilter:
+    def band_stop_filter(self, *, vector: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, central_frequency: Union["Scalar", float] = UNSET, bandwidth: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> BandStopFilter:
         """Filters a vector with a zero phase band stop filter with a butterworth amplitude
         response.
 
@@ -4119,10 +4134,15 @@ class Client(_client.Client):
             order: Order of the Butterworth filter. Default: 4.
             central_frequency: Central frequency as a fraction of the sample rate. Default: 0.2.
             bandwidth: Width of the band as a fraction of the sample rate. Default: 0.02.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("band_stop_filter", **{"vector": vector, "name": name, "order": order, "central_frequency": central_frequency, "bandwidth": bandwidth})  # type: ignore[return-value]
+        return self.create("band_stop_filter", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "order": order, "central_frequency": central_frequency, "bandwidth": bandwidth})  # type: ignore[return-value]
 
-    def bin(self, *, vector: "Vector", name: str = UNSET, bin_size: Union["Scalar", float] = UNSET) -> Bin:
+    def bin(self, *, vector: "Vector", name: str = UNSET, bin_size: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> Bin:
         """Bins data into the given size bins.  Each bin contains the mean of the elements
         belonging to the bin.
 
@@ -4131,10 +4151,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             bin_size: Number of samples averaged into each bin. Default: 10.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("bin", **{"vector": vector, "name": name, "bin_size": bin_size})  # type: ignore[return-value]
+        return self.create("bin", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "bin_size": bin_size})  # type: ignore[return-value]
 
-    def boxcar_high_pass_filter(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, stages: int = UNSET, sample_rate: float = UNSET) -> BoxcarHighPassFilter:
+    def boxcar_high_pass_filter(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, stages: int = UNSET, sample_rate: float = UNSET, temporary: bool = False, replace: bool = False) -> BoxcarHighPassFilter:
         """Computes the boxcar highpass of the input vector.
 
         Args:
@@ -4145,10 +4170,15 @@ class Client(_client.Client):
             stages: Number of boxcar stages applied one after the other. Default: 1.
             sample_rate: Sample rate; used only to show the cutoff frequency in the dialog.
                 Default: 1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("boxcar_high_pass_filter", **{"vector": vector, "samples": samples, "name": name, "stages": stages, "sample_rate": sample_rate})  # type: ignore[return-value]
+        return self.create("boxcar_high_pass_filter", temporary=temporary, replace=replace, **{"vector": vector, "samples": samples, "name": name, "stages": stages, "sample_rate": sample_rate})  # type: ignore[return-value]
 
-    def boxcar_low_pass_filter(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, stages: int = UNSET, sample_rate: float = UNSET) -> BoxcarLowPassFilter:
+    def boxcar_low_pass_filter(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, stages: int = UNSET, sample_rate: float = UNSET, temporary: bool = False, replace: bool = False) -> BoxcarLowPassFilter:
         """Computes the boxcar lowpass of the input vector.
 
         Args:
@@ -4159,20 +4189,30 @@ class Client(_client.Client):
             stages: Number of boxcar stages applied one after the other. Default: 1.
             sample_rate: Sample rate; used only to show the cutoff frequency in the dialog.
                 Default: 1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("boxcar_low_pass_filter", **{"vector": vector, "samples": samples, "name": name, "stages": stages, "sample_rate": sample_rate})  # type: ignore[return-value]
+        return self.create("boxcar_low_pass_filter", temporary=temporary, replace=replace, **{"vector": vector, "samples": samples, "name": name, "stages": stages, "sample_rate": sample_rate})  # type: ignore[return-value]
 
-    def chop(self, *, vector: "Vector", name: str = UNSET) -> Chop:
+    def chop(self, *, vector: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> Chop:
         """Chops a given data set into odd, even, difference, and Index data sets.
 
         Args:
             vector: Required. The input vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("chop", **{"vector": vector, "name": name})  # type: ignore[return-value]
+        return self.create("chop", temporary=temporary, replace=replace, **{"vector": vector, "name": name})  # type: ignore[return-value]
 
-    def convolve(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET) -> Convolve:
+    def convolve(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> Convolve:
         """Generates the convolution of one vector with another.
 
         Args:
@@ -4180,10 +4220,15 @@ class Client(_client.Client):
             vector_two: Required. The second input vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("convolve", **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
+        return self.create("convolve", temporary=temporary, replace=replace, **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
 
-    def cross_correlation(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET) -> CrossCorrelation:
+    def cross_correlation(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> CrossCorrelation:
         """Generates the correlation of one vector with another.
 
         Args:
@@ -4191,10 +4236,15 @@ class Client(_client.Client):
             vector_two: Required. The second input vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("cross_correlation", **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
+        return self.create("cross_correlation", temporary=temporary, replace=replace, **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
 
-    def cross_spectrum(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET, fft_length_exponent: Union["Scalar", float] = UNSET, sample_rate: Union["Scalar", float] = UNSET) -> CrossSpectrum:
+    def cross_spectrum(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET, fft_length_exponent: Union["Scalar", float] = UNSET, sample_rate: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> CrossSpectrum:
         """Generates the cross power spectrum of one vector with another.
 
         Args:
@@ -4204,20 +4254,30 @@ class Client(_client.Client):
                 back on.
             fft_length_exponent: The FFT length is 2 to this power. Default: 10.
             sample_rate: Sample rate of the vectors. Default: 100.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("cross_spectrum", **{"vector_one": vector_one, "vector_two": vector_two, "name": name, "fft_length_exponent": fft_length_exponent, "sample_rate": sample_rate})  # type: ignore[return-value]
+        return self.create("cross_spectrum", temporary=temporary, replace=replace, **{"vector_one": vector_one, "vector_two": vector_two, "name": name, "fft_length_exponent": fft_length_exponent, "sample_rate": sample_rate})  # type: ignore[return-value]
 
-    def cumulative_average(self, *, vector: "Vector", name: str = UNSET) -> CumulativeAverage:
+    def cumulative_average(self, *, vector: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> CumulativeAverage:
         """Computes the cumulative average of the input vector.
 
         Args:
             vector: Required. The input vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("cumulative_average", **{"vector": vector, "name": name})  # type: ignore[return-value]
+        return self.create("cumulative_average", temporary=temporary, replace=replace, **{"vector": vector, "name": name})  # type: ignore[return-value]
 
-    def cumulative_sum(self, *, vector: "Vector", scale: Union["Scalar", float], name: str = UNSET) -> CumulativeSum:
+    def cumulative_sum(self, *, vector: "Vector", scale: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> CumulativeSum:
         """Computes the cumulative sum (integral) of the input vector.
 
         Args:
@@ -4225,10 +4285,15 @@ class Client(_client.Client):
             scale: Required. dX: each sample is multiplied by it.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("cumulative_sum", **{"vector": vector, "scale": scale, "name": name})  # type: ignore[return-value]
+        return self.create("cumulative_sum", temporary=temporary, replace=replace, **{"vector": vector, "scale": scale, "name": name})  # type: ignore[return-value]
 
-    def curve(self, *, x: "Vector", y: "Vector", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, x_error: Optional["Vector"] = UNSET, y_error: Optional["Vector"] = UNSET, x_minus_error: Optional["Vector"] = UNSET, y_minus_error: Optional["Vector"] = UNSET, color: str = UNSET, line_width: float = UNSET, line_style: Literal["solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, has_lines: bool = UNSET, has_points: bool = UNSET, point_type: int = UNSET, point_size: float = UNSET, point_density: int = UNSET, has_bars: bool = UNSET, bar_fill_color: str = UNSET, has_head: bool = UNSET, head_color: str = UNSET) -> Curve:
+    def curve(self, *, x: "Vector", y: "Vector", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, x_error: Optional["Vector"] = UNSET, y_error: Optional["Vector"] = UNSET, x_minus_error: Optional["Vector"] = UNSET, y_minus_error: Optional["Vector"] = UNSET, color: str = UNSET, line_width: float = UNSET, line_style: Literal["solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, has_lines: bool = UNSET, has_points: bool = UNSET, point_type: int = UNSET, point_size: float = UNSET, point_density: int = UNSET, has_bars: bool = UNSET, bar_fill_color: str = UNSET, has_head: bool = UNSET, head_color: str = UNSET, temporary: bool = False, replace: bool = False) -> Curve:
         """y against x, with optional error bars.
 
         Args:
@@ -4261,10 +4326,15 @@ class Client(_client.Client):
             bar_fill_color: Fill colour of the bars.
             has_head: Mark the last sample. Default: False.
             head_color: Colour of the head mark.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("curve", **{"x": x, "y": y, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "x_error": x_error, "y_error": y_error, "x_minus_error": x_minus_error, "y_minus_error": y_minus_error, "color": color, "line_width": line_width, "line_style": line_style, "has_lines": has_lines, "has_points": has_points, "point_type": point_type, "point_size": point_size, "point_density": point_density, "has_bars": has_bars, "bar_fill_color": bar_fill_color, "has_head": has_head, "head_color": head_color})  # type: ignore[return-value]
+        return self.create("curve", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "x_error": x_error, "y_error": y_error, "x_minus_error": x_minus_error, "y_minus_error": y_minus_error, "color": color, "line_width": line_width, "line_style": line_style, "has_lines": has_lines, "has_points": has_points, "point_type": point_type, "point_size": point_size, "point_density": point_density, "has_bars": has_bars, "bar_fill_color": bar_fill_color, "has_head": has_head, "head_color": head_color})  # type: ignore[return-value]
 
-    def data_matrix(self, *, data_source: "DataSource", field: str, name: str = UNSET, x_start: int = UNSET, y_start: int = UNSET, x_count: int = UNSET, y_count: int = UNSET, skip: int = UNSET, skip_average: bool = UNSET, frame: int = UNSET) -> DataMatrix:
+    def data_matrix(self, *, data_source: "DataSource", field: str, name: str = UNSET, x_start: int = UNSET, y_start: int = UNSET, x_count: int = UNSET, y_count: int = UNSET, skip: int = UNSET, skip_average: bool = UNSET, frame: int = UNSET, temporary: bool = False, replace: bool = False) -> DataMatrix:
         """A matrix read from a matrix field of a data source.
 
         Args:
@@ -4280,10 +4350,15 @@ class Client(_client.Client):
             skip_average: With skip, average the skipped elements instead of dropping them.
                 Default: False.
             frame: For image streams: the frame; -1 is the last. Default: -1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("data_matrix", **{"data_source": data_source, "field": field, "name": name, "x_start": x_start, "y_start": y_start, "x_count": x_count, "y_count": y_count, "skip": skip, "skip_average": skip_average, "frame": frame})  # type: ignore[return-value]
+        return self.create("data_matrix", temporary=temporary, replace=replace, **{"data_source": data_source, "field": field, "name": name, "x_start": x_start, "y_start": y_start, "x_count": x_count, "y_count": y_count, "skip": skip, "skip_average": skip_average, "frame": frame})  # type: ignore[return-value]
 
-    def scalar(self, *, name: str = UNSET, value: float = UNSET) -> Scalar:
+    def scalar(self, *, name: str = UNSET, value: float = UNSET, temporary: bool = False, replace: bool = False) -> Scalar:
         """A scalar. Created ones are editable; others (data object outputs, vector statistics,
         data source scalars) are read-only.
 
@@ -4291,10 +4366,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             value: The value. Only editable scalars can be set. Default: 0.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("scalar", **{"name": name, "value": value})  # type: ignore[return-value]
+        return self.create("scalar", temporary=temporary, replace=replace, **{"name": name, "value": value})  # type: ignore[return-value]
 
-    def data_scalar(self, *, data_source: "DataSource", field: str, name: str = UNSET, value: float = UNSET) -> DataScalar:
+    def data_scalar(self, *, data_source: "DataSource", field: str, name: str = UNSET, value: float = UNSET, temporary: bool = False, replace: bool = False) -> DataScalar:
         """A scalar field of a data source.
 
         Args:
@@ -4303,10 +4383,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             value: The value. Only editable scalars can be set. Default: 0.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("data_scalar", **{"data_source": data_source, "field": field, "name": name, "value": value})  # type: ignore[return-value]
+        return self.create("data_scalar", temporary=temporary, replace=replace, **{"data_source": data_source, "field": field, "name": name, "value": value})  # type: ignore[return-value]
 
-    def data_source(self, *, file: Union[str, os.PathLike], name: str = UNSET) -> DataSource:
+    def data_source(self, *, file: Union[str, os.PathLike], name: str = UNSET, replace: bool = False) -> DataSource:
         """A data file (or other source) opened by one of kst's data source plugins, with its
         default configuration. kst keeps one per file.
 
@@ -4314,20 +4399,28 @@ class Client(_client.Client):
             file: Required. The file, on kst's machine. Set at creation only.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("data_source", **{"file": file, "name": name})  # type: ignore[return-value]
+        return self.create("data_source", replace=replace, **{"file": file, "name": name})  # type: ignore[return-value]
 
-    def string(self, *, name: str = UNSET, value: str = UNSET) -> String:
+    def string(self, *, name: str = UNSET, value: str = UNSET, temporary: bool = False, replace: bool = False) -> String:
         """A string. Created ones are editable; others are read-only.
 
         Args:
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             value: The value. Only editable strings can be set. Default: "".
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("string", **{"name": name, "value": value})  # type: ignore[return-value]
+        return self.create("string", temporary=temporary, replace=replace, **{"name": name, "value": value})  # type: ignore[return-value]
 
-    def data_string(self, *, data_source: "DataSource", field: str, name: str = UNSET, value: str = UNSET) -> DataString:
+    def data_string(self, *, data_source: "DataSource", field: str, name: str = UNSET, value: str = UNSET, temporary: bool = False, replace: bool = False) -> DataString:
         """A string field of a data source.
 
         Args:
@@ -4336,10 +4429,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             value: The value. Only editable strings can be set. Default: "".
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("data_string", **{"data_source": data_source, "field": field, "name": name, "value": value})  # type: ignore[return-value]
+        return self.create("data_string", temporary=temporary, replace=replace, **{"data_source": data_source, "field": field, "name": name, "value": value})  # type: ignore[return-value]
 
-    def data_vector(self, *, data_source: "DataSource", field: str, name: str = UNSET, start: int = UNSET, num_frames: int = UNSET, count_from_end: bool = UNSET, skip: int = UNSET, skip_average: bool = UNSET) -> DataVector:
+    def data_vector(self, *, data_source: "DataSource", field: str, name: str = UNSET, start: int = UNSET, num_frames: int = UNSET, count_from_end: bool = UNSET, skip: int = UNSET, skip_average: bool = UNSET, temporary: bool = False, replace: bool = False) -> DataVector:
         """A vector read from a field of a data source.
 
         Args:
@@ -4354,10 +4452,15 @@ class Client(_client.Client):
             skip: Read one frame in every skip; 0 reads every frame. Default: 0.
             skip_average: With skip, average the skipped frames instead of dropping them.
                 Default: False.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("data_vector", **{"data_source": data_source, "field": field, "name": name, "start": start, "num_frames": num_frames, "count_from_end": count_from_end, "skip": skip, "skip_average": skip_average})  # type: ignore[return-value]
+        return self.create("data_vector", temporary=temporary, replace=replace, **{"data_source": data_source, "field": field, "name": name, "start": start, "num_frames": num_frames, "count_from_end": count_from_end, "skip": skip, "skip_average": skip_average})  # type: ignore[return-value]
 
-    def deconvolve(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET) -> Deconvolve:
+    def deconvolve(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> Deconvolve:
         """Generates the deconvolution of one vector with another.
 
         Args:
@@ -4365,10 +4468,15 @@ class Client(_client.Client):
             vector_two: Required. The second input vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("deconvolve", **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
+        return self.create("deconvolve", temporary=temporary, replace=replace, **{"vector_one": vector_one, "vector_two": vector_two, "name": name})  # type: ignore[return-value]
 
-    def despike_filter(self, *, vector: "Vector", name: str = UNSET, n_sigma: Union["Scalar", float] = UNSET, spacing: Union["Scalar", float] = UNSET) -> DespikeFilter:
+    def despike_filter(self, *, vector: "Vector", name: str = UNSET, n_sigma: Union["Scalar", float] = UNSET, spacing: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> DespikeFilter:
         """Finds and removes spikes using a 3 point difference.
 
         Args:
@@ -4378,10 +4486,15 @@ class Client(_client.Client):
             n_sigma: Samples further than this many sigma from their neighbours are spikes.
                 Default: 5.
             spacing: Distance, in samples, to the neighbours compared with. Default: 1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("despike_filter", **{"vector": vector, "name": name, "n_sigma": n_sigma, "spacing": spacing})  # type: ignore[return-value]
+        return self.create("despike_filter", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "n_sigma": n_sigma, "spacing": spacing})  # type: ignore[return-value]
 
-    def differentiation(self, *, vector: "Vector", name: str = UNSET, scale: Union["Scalar", float] = UNSET) -> Differentiation:
+    def differentiation(self, *, vector: "Vector", name: str = UNSET, scale: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> Differentiation:
         """Computes the discrete derivative of an input vector
 
         Args:
@@ -4389,10 +4502,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             scale: dX: the step between samples. Default: 1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("differentiation", **{"vector": vector, "name": name, "scale": scale})  # type: ignore[return-value]
+        return self.create("differentiation", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "scale": scale})  # type: ignore[return-value]
 
-    def editable_matrix(self, *, values: ArrayLike, name: str = UNSET, x_min: float = UNSET, y_min: float = UNSET, x_step: float = UNSET, y_step: float = UNSET) -> EditableMatrix:
+    def editable_matrix(self, *, values: ArrayLike, name: str = UNSET, x_min: float = UNSET, y_min: float = UNSET, x_step: float = UNSET, y_step: float = UNSET, temporary: bool = False, replace: bool = False) -> EditableMatrix:
         """A matrix whose values the client sets. Setting values replaces them, size included;
         images using the matrix follow.
 
@@ -4405,10 +4523,15 @@ class Client(_client.Client):
             y_min: y of the bottom edge of row 0. Default: 0.
             x_step: Width of a pixel in x. Default: 1.
             y_step: Height of a pixel in y. Default: 1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("editable_matrix", **{"values": values, "name": name, "x_min": x_min, "y_min": y_min, "x_step": x_step, "y_step": y_step})  # type: ignore[return-value]
+        return self.create("editable_matrix", temporary=temporary, replace=replace, **{"values": values, "name": name, "x_min": x_min, "y_min": y_min, "x_step": x_step, "y_step": y_step})  # type: ignore[return-value]
 
-    def editable_vector(self, *, values: ArrayLike, name: str = UNSET) -> EditableVector:
+    def editable_vector(self, *, values: ArrayLike, name: str = UNSET, temporary: bool = False, replace: bool = False) -> EditableVector:
         """A vector whose values the client sets. Setting values replaces them, length included;
         curves using the vector follow.
 
@@ -4417,10 +4540,15 @@ class Client(_client.Client):
                 may change.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("editable_vector", **{"values": values, "name": name})  # type: ignore[return-value]
+        return self.create("editable_vector", temporary=temporary, replace=replace, **{"values": values, "name": name})  # type: ignore[return-value]
 
-    def effective_bandwidth(self, *, x: "Vector", y: "Vector", min_white_noise_frequency: Union["Scalar", float], sample_rate: Union["Scalar", float], k: Union["Scalar", float], name: str = UNSET) -> EffectiveBandwidth:
+    def effective_bandwidth(self, *, x: "Vector", y: "Vector", min_white_noise_frequency: Union["Scalar", float], sample_rate: Union["Scalar", float], k: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> EffectiveBandwidth:
         """Calculates effective bandwidth from an amplitude spectrum.
 
         Args:
@@ -4431,10 +4559,15 @@ class Client(_client.Client):
             k: Required. Gain of the instrument.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("effective_bandwidth", **{"x": x, "y": y, "min_white_noise_frequency": min_white_noise_frequency, "sample_rate": sample_rate, "k": k, "name": name})  # type: ignore[return-value]
+        return self.create("effective_bandwidth", temporary=temporary, replace=replace, **{"x": x, "y": y, "min_white_noise_frequency": min_white_noise_frequency, "sample_rate": sample_rate, "k": k, "name": name})  # type: ignore[return-value]
 
-    def equation(self, *, equation: str, x: "Vector", name: str = UNSET, interpolate: bool = UNSET) -> Equation:
+    def equation(self, *, equation: str, x: "Vector", name: str = UNSET, interpolate: bool = UNSET, temporary: bool = False, replace: bool = False) -> Equation:
         """y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in
         brackets, e.g. "sin([V1]) * [X2]".
 
@@ -4445,10 +4578,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             interpolate: Interpolate vectors of other lengths to x's length. Default: True.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("equation", **{"equation": equation, "x": x, "name": name, "interpolate": interpolate})  # type: ignore[return-value]
+        return self.create("equation", temporary=temporary, replace=replace, **{"equation": equation, "x": x, "name": name, "interpolate": interpolate})  # type: ignore[return-value]
 
-    def event_monitor(self, *, expression: str, name: str = UNSET, description: str = UNSET, level: Literal["notice", "warning", "error"] = UNSET, log: bool = UNSET) -> EventMonitor:
+    def event_monitor(self, *, expression: str, name: str = UNSET, description: str = UNSET, level: Literal["notice", "warning", "error"] = UNSET, log: bool = UNSET, temporary: bool = False, replace: bool = False) -> EventMonitor:
         """Evaluates an expression at every new sample and logs the samples where it is True (non-
         zero), at full data rate. A client polls matches to learn how many were found.
 
@@ -4460,10 +4598,15 @@ class Client(_client.Client):
             description: Text of the log message (the expression if empty). Default: "".
             level: Log level of its messages. Default: "warning".
             log: Write a message to kst's log when it finds matches. Default: True.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("event_monitor", **{"expression": expression, "name": name, "description": description, "level": level, "log": log})  # type: ignore[return-value]
+        return self.create("event_monitor", temporary=temporary, replace=replace, **{"expression": expression, "name": name, "description": description, "level": level, "log": log})  # type: ignore[return-value]
 
-    def exponential_filter(self, *, vector: "Vector", alpha: Union["Scalar", float], name: str = UNSET) -> ExponentialFilter:
+    def exponential_filter(self, *, vector: "Vector", alpha: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> ExponentialFilter:
         """Computes the exponential of an input vector.
 
         Args:
@@ -4471,10 +4614,15 @@ class Client(_client.Client):
             alpha: Required. Smoothing factor, 0 to 1.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("exponential_filter", **{"vector": vector, "alpha": alpha, "name": name})  # type: ignore[return-value]
+        return self.create("exponential_filter", temporary=temporary, replace=replace, **{"vector": vector, "alpha": alpha, "name": name})  # type: ignore[return-value]
 
-    def exponential_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> ExponentialFit:
+    def exponential_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> ExponentialFit:
         """Generates an exponential fit for a set of data.
 
         Args:
@@ -4482,10 +4630,15 @@ class Client(_client.Client):
             y: Required. The y vector: the data.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("exponential_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+        return self.create("exponential_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
 
-    def exponential_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> ExponentialWeightedFit:
+    def exponential_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> ExponentialWeightedFit:
         """Generates an exponential weighted fit for a set of data.
 
         Args:
@@ -4494,10 +4647,15 @@ class Client(_client.Client):
             weights: Required. The weight of each sample of y.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("exponential_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+        return self.create("exponential_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
 
-    def flag_filter(self, *, vector: "Vector", flag: "Vector", name: str = UNSET, mask: int = UNSET, valid_is_zero: bool = UNSET) -> FlagFilter:
+    def flag_filter(self, *, vector: "Vector", flag: "Vector", name: str = UNSET, mask: int = UNSET, valid_is_zero: bool = UNSET, temporary: bool = False, replace: bool = False) -> FlagFilter:
         """Outputs the input vector flagged NaN when flag is non-zero.
 
         Args:
@@ -4508,10 +4666,15 @@ class Client(_client.Client):
             mask: Bits of the flag that count. Default: 65535.
             valid_is_zero: A sample is valid where the masked flag is 0 (otherwise where it is
                 not 0). Default: True.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("flag_filter", **{"vector": vector, "flag": flag, "name": name, "mask": mask, "valid_is_zero": valid_is_zero})  # type: ignore[return-value]
+        return self.create("flag_filter", temporary=temporary, replace=replace, **{"vector": vector, "flag": flag, "name": name, "mask": mask, "valid_is_zero": valid_is_zero})  # type: ignore[return-value]
 
-    def gaussian_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, offset: Union["Scalar", float] = UNSET, force_offset: bool = UNSET) -> GaussianFit:
+    def gaussian_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, offset: Union["Scalar", float] = UNSET, force_offset: bool = UNSET, temporary: bool = False, replace: bool = False) -> GaussianFit:
         """Generates a gaussian fit for a set of data.
 
         Args:
@@ -4521,10 +4684,15 @@ class Client(_client.Client):
                 back on.
             offset: The offset used when force_offset is set. Default: 0.
             force_offset: Fix the offset at offset instead of fitting it. Default: False.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("gaussian_fit", **{"x": x, "y": y, "name": name, "offset": offset, "force_offset": force_offset})  # type: ignore[return-value]
+        return self.create("gaussian_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name, "offset": offset, "force_offset": force_offset})  # type: ignore[return-value]
 
-    def gaussian_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, offset: Union["Scalar", float] = UNSET, force_offset: bool = UNSET) -> GaussianWeightedFit:
+    def gaussian_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, offset: Union["Scalar", float] = UNSET, force_offset: bool = UNSET, temporary: bool = False, replace: bool = False) -> GaussianWeightedFit:
         """Generates a gaussian weighted fit for a set of data.
 
         Args:
@@ -4535,10 +4703,15 @@ class Client(_client.Client):
                 back on.
             offset: The offset used when force_offset is set. Default: 0.
             force_offset: Fix the offset at offset instead of fitting it. Default: False.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("gaussian_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name, "offset": offset, "force_offset": force_offset})  # type: ignore[return-value]
+        return self.create("gaussian_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name, "offset": offset, "force_offset": force_offset})  # type: ignore[return-value]
 
-    def generated_vector(self, *, name: str = UNSET, from_: float = UNSET, to: float = UNSET, num_samples: int = UNSET) -> GeneratedVector:
+    def generated_vector(self, *, name: str = UNSET, from_: float = UNSET, to: float = UNSET, num_samples: int = UNSET, temporary: bool = False, replace: bool = False) -> GeneratedVector:
         """Evenly spaced values from 'from' to 'to'.
 
         Args:
@@ -4547,10 +4720,15 @@ class Client(_client.Client):
             from_: First value. Default: 0.
             to: Last value. Default: 1.
             num_samples: Number of values, at least 2. Default: 100.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("generated_vector", **{"name": name, "from": from_, "to": to, "num_samples": num_samples})  # type: ignore[return-value]
+        return self.create("generated_vector", temporary=temporary, replace=replace, **{"name": name, "from": from_, "to": to, "num_samples": num_samples})  # type: ignore[return-value]
 
-    def generic_filter(self, *, vector: "Vector", numerator: Union["String", str], denominator: Union["String", str], name: str = UNSET, sample_time: Union["Scalar", float] = UNSET) -> GenericFilter:
+    def generic_filter(self, *, vector: "Vector", numerator: Union["String", str], denominator: Union["String", str], name: str = UNSET, sample_time: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> GenericFilter:
         """Generates a discrete filter from a continuous-time definition.
 
         Args:
@@ -4562,10 +4740,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             sample_time: Sampling interval. Default: 0.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("generic_filter", **{"vector": vector, "numerator": numerator, "denominator": denominator, "name": name, "sample_time": sample_time})  # type: ignore[return-value]
+        return self.create("generic_filter", temporary=temporary, replace=replace, **{"vector": vector, "numerator": numerator, "denominator": denominator, "name": name, "sample_time": sample_time})  # type: ignore[return-value]
 
-    def gradient_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> GradientFit:
+    def gradient_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> GradientFit:
         """Generates a gradient fit for a set of data.
 
         Args:
@@ -4573,10 +4756,15 @@ class Client(_client.Client):
             y: Required. The y vector: the data.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("gradient_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+        return self.create("gradient_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
 
-    def gradient_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> GradientWeightedFit:
+    def gradient_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> GradientWeightedFit:
         """Generates a gradient weighted fit for a set of data.
 
         Args:
@@ -4585,10 +4773,15 @@ class Client(_client.Client):
             weights: Required. The weight of each sample of y.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("gradient_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+        return self.create("gradient_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
 
-    def high_pass_filter(self, *, vector: "Vector", name: str = UNSET, cutoff: Union["Scalar", float] = UNSET, order: Union["Scalar", float] = UNSET) -> HighPassFilter:
+    def high_pass_filter(self, *, vector: "Vector", name: str = UNSET, cutoff: Union["Scalar", float] = UNSET, order: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> HighPassFilter:
         """Filters a vector with a zero phase high pass filter with a butterworth amplitude
         response.
 
@@ -4598,10 +4791,15 @@ class Client(_client.Client):
                 back on.
             cutoff: Cutoff frequency as a fraction of the sample rate. Default: 0.02.
             order: Order of the Butterworth filter. Default: 4.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("high_pass_filter", **{"vector": vector, "name": name, "cutoff": cutoff, "order": order})  # type: ignore[return-value]
+        return self.create("high_pass_filter", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "cutoff": cutoff, "order": order})  # type: ignore[return-value]
 
-    def histogram(self, *, vector: "Vector", name: str = UNSET, num_bins: int = UNSET, range: Tuple[float, float] = UNSET, auto_range: bool = UNSET, normalization: Literal["number", "percent", "fraction", "peak_one"] = UNSET) -> Histogram:
+    def histogram(self, *, vector: "Vector", name: str = UNSET, num_bins: int = UNSET, range: Tuple[float, float] = UNSET, auto_range: bool = UNSET, normalization: Literal["number", "percent", "fraction", "peak_one"] = UNSET, temporary: bool = False, replace: bool = False) -> Histogram:
         """A histogram of a vector.
 
         Args:
@@ -4613,10 +4811,15 @@ class Client(_client.Client):
             auto_range: Recompute bins and range whenever the vector changes. Default: False.
             normalization: How counts are scaled: number (the count in each bin), percent,
                 fraction, or peak_one (the largest bin is 1). Default: "number".
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("histogram", **{"vector": vector, "name": name, "num_bins": num_bins, "range": range, "auto_range": auto_range, "normalization": normalization})  # type: ignore[return-value]
+        return self.create("histogram", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "num_bins": num_bins, "range": range, "auto_range": auto_range, "normalization": normalization})  # type: ignore[return-value]
 
-    def image(self, *, matrix: "Matrix", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, has_color_map: bool = UNSET, palette: Literal["grayscale", "red_temperature", "spectrum", "eos_a", "eos_b", "kst_colors", "spectrum_cyclical", "hot_cold"] = UNSET, z_range: Tuple[float, float] = UNSET, z_auto: bool = UNSET, has_contours: bool = UNSET, num_contours: int = UNSET, contour_color: str = UNSET, contour_width: int = UNSET) -> Image:
+    def image(self, *, matrix: "Matrix", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, has_color_map: bool = UNSET, palette: Literal["grayscale", "red_temperature", "spectrum", "eos_a", "eos_b", "kst_colors", "spectrum_cyclical", "hot_cold"] = UNSET, z_range: Tuple[float, float] = UNSET, z_auto: bool = UNSET, has_contours: bool = UNSET, num_contours: int = UNSET, contour_color: str = UNSET, contour_width: int = UNSET, temporary: bool = False, replace: bool = False) -> Image:
         """A matrix shown as a colour map, contours, or both. Add it to a plot with plot.add.
 
         Args:
@@ -4635,10 +4838,15 @@ class Client(_client.Client):
             contour_color: Colour of the contour lines. Default: "#ff0000".
             contour_width: Width of the contour lines; -1 makes it vary with the level. Default:
                 0.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("image", **{"matrix": matrix, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "has_color_map": has_color_map, "palette": palette, "z_range": z_range, "z_auto": z_auto, "has_contours": has_contours, "num_contours": num_contours, "contour_color": contour_color, "contour_width": contour_width})  # type: ignore[return-value]
+        return self.create("image", temporary=temporary, replace=replace, **{"matrix": matrix, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "has_color_map": has_color_map, "palette": palette, "z_range": z_range, "z_auto": z_auto, "has_contours": has_contours, "num_contours": num_contours, "contour_color": contour_color, "contour_width": contour_width})  # type: ignore[return-value]
 
-    def interpolation_akima(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationAkima:
+    def interpolation_akima(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> InterpolationAkima:
         """Generates a non-rounded Akima interpolation for a set of data.
 
         Args:
@@ -4647,10 +4855,15 @@ class Client(_client.Client):
             x_new: Required. The x values to interpolate at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("interpolation_akima", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+        return self.create("interpolation_akima", temporary=temporary, replace=replace, **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
 
-    def interpolation_akima_periodic(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationAkimaPeriodic:
+    def interpolation_akima_periodic(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> InterpolationAkimaPeriodic:
         """Generates a non-rounded periodic Akima interpolation for a set of data.
 
         Args:
@@ -4659,10 +4872,15 @@ class Client(_client.Client):
             x_new: Required. The x values to interpolate at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("interpolation_akima_periodic", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+        return self.create("interpolation_akima_periodic", temporary=temporary, replace=replace, **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
 
-    def interpolation_cubic_spline(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationCubicSpline:
+    def interpolation_cubic_spline(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> InterpolationCubicSpline:
         """Generates a spline interpolation for a set of data.
 
         Args:
@@ -4671,10 +4889,15 @@ class Client(_client.Client):
             x_new: Required. The x values to interpolate at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("interpolation_cubic_spline", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+        return self.create("interpolation_cubic_spline", temporary=temporary, replace=replace, **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
 
-    def interpolation_cubic_spline_periodic(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationCubicSplinePeriodic:
+    def interpolation_cubic_spline_periodic(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> InterpolationCubicSplinePeriodic:
         """Generates a cubic spline interpolation for a set of data.
 
         Args:
@@ -4683,10 +4906,15 @@ class Client(_client.Client):
             x_new: Required. The x values to interpolate at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("interpolation_cubic_spline_periodic", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+        return self.create("interpolation_cubic_spline_periodic", temporary=temporary, replace=replace, **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
 
-    def interpolation_linear(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationLinear:
+    def interpolation_linear(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> InterpolationLinear:
         """Generates a linear interpolation for a set of data.
 
         Args:
@@ -4695,10 +4923,15 @@ class Client(_client.Client):
             x_new: Required. The x values to interpolate at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("interpolation_linear", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+        return self.create("interpolation_linear", temporary=temporary, replace=replace, **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
 
-    def interpolation_polynomial(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET) -> InterpolationPolynomial:
+    def interpolation_polynomial(self, *, x: "Vector", y: "Vector", x_new: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> InterpolationPolynomial:
         """Generates a polynomial interpolation for a set of data.
 
         Args:
@@ -4707,10 +4940,15 @@ class Client(_client.Client):
             x_new: Required. The x values to interpolate at.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("interpolation_polynomial", **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
+        return self.create("interpolation_polynomial", temporary=temporary, replace=replace, **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
 
-    def knee_frequency_fit(self, *, x: "Vector", y: "Vector", max_red_noise_frequency: Union["Scalar", float], min_white_noise_frequency: Union["Scalar", float], white_noise_c: Union["Scalar", float], name: str = UNSET) -> KneeFrequencyFit:
+    def knee_frequency_fit(self, *, x: "Vector", y: "Vector", max_red_noise_frequency: Union["Scalar", float], min_white_noise_frequency: Union["Scalar", float], white_noise_c: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> KneeFrequencyFit:
         """Generates a knee frequency fit for a set of data.
 
         Args:
@@ -4721,10 +4959,15 @@ class Client(_client.Client):
             white_noise_c: Required. Initial guess of the white-noise level.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("knee_frequency_fit", **{"x": x, "y": y, "max_red_noise_frequency": max_red_noise_frequency, "min_white_noise_frequency": min_white_noise_frequency, "white_noise_c": white_noise_c, "name": name})  # type: ignore[return-value]
+        return self.create("knee_frequency_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "max_red_noise_frequency": max_red_noise_frequency, "min_white_noise_frequency": min_white_noise_frequency, "white_noise_c": white_noise_c, "name": name})  # type: ignore[return-value]
 
-    def line_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> LineFit:
+    def line_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> LineFit:
         """Generates a line of best fit for a set of data.
 
         Args:
@@ -4732,10 +4975,15 @@ class Client(_client.Client):
             y: Required. The y vector: the data.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("line_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+        return self.create("line_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
 
-    def linear_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> LinearFit:
+    def linear_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> LinearFit:
         """Generates a linear fit for a set of data.
 
         Args:
@@ -4743,10 +4991,15 @@ class Client(_client.Client):
             y: Required. The y vector: the data.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("linear_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+        return self.create("linear_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
 
-    def linear_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> LinearWeightedFit:
+    def linear_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> LinearWeightedFit:
         """Generates a linear weighted fit for a set of data.
 
         Args:
@@ -4755,10 +5008,15 @@ class Client(_client.Client):
             weights: Required. The weight of each sample of y.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("linear_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+        return self.create("linear_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
 
-    def lock_in(self, *, vector: "Vector", reference: "Vector", name: str = UNSET) -> LockIn:
+    def lock_in(self, *, vector: "Vector", reference: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> LockIn:
         """Lock-In amplifies Input using a Reference carrier wave
 
         Args:
@@ -4766,10 +5024,15 @@ class Client(_client.Client):
             reference: Required. Input.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("lock_in", **{"vector": vector, "reference": reference, "name": name})  # type: ignore[return-value]
+        return self.create("lock_in", temporary=temporary, replace=replace, **{"vector": vector, "reference": reference, "name": name})  # type: ignore[return-value]
 
-    def lorentzian_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET) -> LorentzianFit:
+    def lorentzian_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> LorentzianFit:
         """Generates a lorentzian fit for a set of data.
 
         Args:
@@ -4777,10 +5040,15 @@ class Client(_client.Client):
             y: Required. The y vector: the data.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("lorentzian_fit", **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
+        return self.create("lorentzian_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name})  # type: ignore[return-value]
 
-    def lorentzian_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET) -> LorentzianWeightedFit:
+    def lorentzian_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> LorentzianWeightedFit:
         """Generates a lorentzian weighted fit for a set of data.
 
         Args:
@@ -4789,10 +5057,15 @@ class Client(_client.Client):
             weights: Required. The weight of each sample of y.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("lorentzian_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
+        return self.create("lorentzian_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name})  # type: ignore[return-value]
 
-    def low_pass_filter(self, *, vector: "Vector", name: str = UNSET, cutoff: Union["Scalar", float] = UNSET, order: Union["Scalar", float] = UNSET) -> LowPassFilter:
+    def low_pass_filter(self, *, vector: "Vector", name: str = UNSET, cutoff: Union["Scalar", float] = UNSET, order: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> LowPassFilter:
         """Filters a vector with a zero phase low pass filter with a butterworth amplitude
         response.
 
@@ -4802,10 +5075,15 @@ class Client(_client.Client):
                 back on.
             cutoff: Cutoff frequency as a fraction of the sample rate. Default: 0.1.
             order: Order of the Butterworth filter. Default: 4.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("low_pass_filter", **{"vector": vector, "name": name, "cutoff": cutoff, "order": order})  # type: ignore[return-value]
+        return self.create("low_pass_filter", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "cutoff": cutoff, "order": order})  # type: ignore[return-value]
 
-    def moving_average(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, weighted: bool = UNSET) -> MovingAverage:
+    def moving_average(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, weighted: bool = UNSET, temporary: bool = False, replace: bool = False) -> MovingAverage:
         """Computes the moving average of the input vector.
 
         Args:
@@ -4814,10 +5092,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             weighted: Weight the samples triangularly instead of equally. Default: False.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("moving_average", **{"vector": vector, "samples": samples, "name": name, "weighted": weighted})  # type: ignore[return-value]
+        return self.create("moving_average", temporary=temporary, replace=replace, **{"vector": vector, "samples": samples, "name": name, "weighted": weighted})  # type: ignore[return-value]
 
-    def moving_median(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET) -> MovingMedian:
+    def moving_median(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> MovingMedian:
         """Computes the moving median of the input vector.
 
         Args:
@@ -4825,10 +5108,15 @@ class Client(_client.Client):
             samples: Required. Number of samples of which the median is taken.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("moving_median", **{"vector": vector, "samples": samples, "name": name})  # type: ignore[return-value]
+        return self.create("moving_median", temporary=temporary, replace=replace, **{"vector": vector, "samples": samples, "name": name})  # type: ignore[return-value]
 
-    def noise_addition(self, *, vector: "Vector", sigma: Union["Scalar", float], name: str = UNSET) -> NoiseAddition:
+    def noise_addition(self, *, vector: "Vector", sigma: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> NoiseAddition:
         """Adds Gaussian noise to a set of data, of a specified standard deviation.
 
         Args:
@@ -4836,10 +5124,15 @@ class Client(_client.Client):
             sigma: Required. Standard deviation of the gaussian noise added.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("noise_addition", **{"vector": vector, "sigma": sigma, "name": name})  # type: ignore[return-value]
+        return self.create("noise_addition", temporary=temporary, replace=replace, **{"vector": vector, "sigma": sigma, "name": name})  # type: ignore[return-value]
 
-    def periodogram(self, *, time: "Vector", data: "Vector", oversampling: Union["Scalar", float], nyquist_factor: Union["Scalar", float], name: str = UNSET) -> Periodogram:
+    def periodogram(self, *, time: "Vector", data: "Vector", oversampling: Union["Scalar", float], nyquist_factor: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> Periodogram:
         """Takes the outputVectorPeriodogram of a given inputVectorData set. The inputVectorData is
         not assumed to be sampled at equal inputVectorTime intervals.
 
@@ -4851,10 +5144,15 @@ class Client(_client.Client):
                 frequency.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("periodogram", **{"time": time, "data": data, "oversampling": oversampling, "nyquist_factor": nyquist_factor, "name": name})  # type: ignore[return-value]
+        return self.create("periodogram", temporary=temporary, replace=replace, **{"time": time, "data": data, "oversampling": oversampling, "nyquist_factor": nyquist_factor, "name": name})  # type: ignore[return-value]
 
-    def phase(self, *, time: "Vector", data: "Vector", period: Union["Scalar", float], zero_phase: Union["Scalar", float], name: str = UNSET) -> Phase:
+    def phase(self, *, time: "Vector", data: "Vector", period: Union["Scalar", float], zero_phase: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> Phase:
         """Phases a given data set to the specified period and zero outputVectorPhase.
 
         Args:
@@ -4864,10 +5162,15 @@ class Client(_client.Client):
             zero_phase: Required. Time at which the phase is 0.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("phase", **{"time": time, "data": data, "period": period, "zero_phase": zero_phase, "name": name})  # type: ignore[return-value]
+        return self.create("phase", temporary=temporary, replace=replace, **{"time": time, "data": data, "period": period, "zero_phase": zero_phase, "name": name})  # type: ignore[return-value]
 
-    def plot(self, *, name: str = UNSET, tab: int = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, title: str = UNSET, x_label: str = UNSET, y_label: str = UNSET, x_log: bool = UNSET, y_log: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET, x_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, y_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, show_legend: bool = UNSET) -> Plot:
+    def plot(self, *, name: str = UNSET, tab: int = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, title: str = UNSET, x_label: str = UNSET, y_label: str = UNSET, x_log: bool = UNSET, y_log: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET, x_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, y_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, show_legend: bool = UNSET, replace: bool = False) -> Plot:
         """A plot. Without pos and size at creation it joins the tab's automatic layout.
 
         Args:
@@ -4893,10 +5196,13 @@ class Client(_client.Client):
                 margin), fixed (y_range), spike_insensitive, or mean_centered (fixed width,
                 centred on the mean).
             show_legend: Show a legend of the plot's curves. Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("plot", **{"name": name, "tab": tab, "pos": pos, "size": size, "title": title, "x_label": x_label, "y_label": y_label, "x_log": x_log, "y_log": y_log, "x_range": x_range, "y_range": y_range, "x_zoom_mode": x_zoom_mode, "y_zoom_mode": y_zoom_mode, "show_legend": show_legend})  # type: ignore[return-value]
+        return self.create("plot", replace=replace, **{"name": name, "tab": tab, "pos": pos, "size": size, "title": title, "x_label": x_label, "y_label": y_label, "x_log": x_log, "y_log": y_log, "x_range": x_range, "y_range": y_range, "x_zoom_mode": x_zoom_mode, "y_zoom_mode": y_zoom_mode, "show_legend": show_legend})  # type: ignore[return-value]
 
-    def polynomial_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET) -> PolynomialFit:
+    def polynomial_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> PolynomialFit:
         """Generates a polynomial fit for a set of data.
 
         Args:
@@ -4905,10 +5211,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             order: Order of the polynomial. Default: 2.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("polynomial_fit", **{"x": x, "y": y, "name": name, "order": order})  # type: ignore[return-value]
+        return self.create("polynomial_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name, "order": order})  # type: ignore[return-value]
 
-    def polynomial_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET) -> PolynomialWeightedFit:
+    def polynomial_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> PolynomialWeightedFit:
         """Generates a polynomial weighted fit for a set of data.
 
         Args:
@@ -4918,10 +5229,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             order: Order of the polynomial. Default: 2.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("polynomial_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name, "order": order})  # type: ignore[return-value]
+        return self.create("polynomial_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name, "order": order})  # type: ignore[return-value]
 
-    def shift(self, *, vector: "Vector", name: str = UNSET, dx: Union["Scalar", float] = UNSET) -> Shift:
+    def shift(self, *, vector: "Vector", name: str = UNSET, dx: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> Shift:
         """Shifts (and truncates) a vector.
 
         Args:
@@ -4929,10 +5245,15 @@ class Client(_client.Client):
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
             dx: Shift, in samples. Default: 0.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("shift", **{"vector": vector, "name": name, "dx": dx})  # type: ignore[return-value]
+        return self.create("shift", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "dx": dx})  # type: ignore[return-value]
 
-    def sinusoid_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, harmonics: Union["Scalar", float] = UNSET, period: Union["Scalar", float] = UNSET) -> SinusoidFit:
+    def sinusoid_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, harmonics: Union["Scalar", float] = UNSET, period: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> SinusoidFit:
         """Generates a sinusoid fit for a set of data.
 
         Args:
@@ -4942,10 +5263,15 @@ class Client(_client.Client):
                 back on.
             harmonics: Number of harmonics fitted besides the fundamental. Default: 0.
             period: Period of the fundamental, in units of x. Default: 1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("sinusoid_fit", **{"x": x, "y": y, "name": name, "harmonics": harmonics, "period": period})  # type: ignore[return-value]
+        return self.create("sinusoid_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name, "harmonics": harmonics, "period": period})  # type: ignore[return-value]
 
-    def sinusoid_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, harmonics: Union["Scalar", float] = UNSET, period: Union["Scalar", float] = UNSET) -> SinusoidWeightedFit:
+    def sinusoid_weighted_fit(self, *, x: "Vector", y: "Vector", weights: "Vector", name: str = UNSET, harmonics: Union["Scalar", float] = UNSET, period: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> SinusoidWeightedFit:
         """Generates a sinusoid weighted fit for a set of data.
 
         Args:
@@ -4956,10 +5282,15 @@ class Client(_client.Client):
                 back on.
             harmonics: Number of harmonics fitted besides the fundamental. Default: 0.
             period: Period of the fundamental, in units of x. Default: 1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("sinusoid_weighted_fit", **{"x": x, "y": y, "weights": weights, "name": name, "harmonics": harmonics, "period": period})  # type: ignore[return-value]
+        return self.create("sinusoid_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name, "harmonics": harmonics, "period": period})  # type: ignore[return-value]
 
-    def spectrogram(self, *, vector: "Vector", name: str = UNSET, sample_rate: float = UNSET, window_size: int = UNSET, average: bool = UNSET, fft_length_exponent: int = UNSET, apodize: bool = UNSET, apodize_function: Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"] = UNSET, gaussian_sigma: float = UNSET, remove_mean: bool = UNSET, output: Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"] = UNSET, vector_units: str = UNSET, rate_units: str = UNSET) -> Spectrogram:
+    def spectrogram(self, *, vector: "Vector", name: str = UNSET, sample_rate: float = UNSET, window_size: int = UNSET, average: bool = UNSET, fft_length_exponent: int = UNSET, apodize: bool = UNSET, apodize_function: Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"] = UNSET, gaussian_sigma: float = UNSET, remove_mean: bool = UNSET, output: Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"] = UNSET, vector_units: str = UNSET, rate_units: str = UNSET, temporary: bool = False, replace: bool = False) -> Spectrogram:
         """A spectrogram: the spectrum of successive windows of a vector, as a matrix with one
         column per window (show it with an image).
 
@@ -4984,10 +5315,15 @@ class Client(_client.Client):
                 "V".
             rate_units: Units of sample_rate and of the frequency output, e.g. "Hz". Default:
                 "Hz".
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("spectrogram", **{"vector": vector, "name": name, "sample_rate": sample_rate, "window_size": window_size, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
+        return self.create("spectrogram", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "sample_rate": sample_rate, "window_size": window_size, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
 
-    def spectrum(self, *, vector: "Vector", name: str = UNSET, sample_rate: float = UNSET, average: bool = UNSET, fft_length_exponent: int = UNSET, apodize: bool = UNSET, apodize_function: Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"] = UNSET, gaussian_sigma: float = UNSET, remove_mean: bool = UNSET, output: Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"] = UNSET, vector_units: str = UNSET, rate_units: str = UNSET) -> Spectrum:
+    def spectrum(self, *, vector: "Vector", name: str = UNSET, sample_rate: float = UNSET, average: bool = UNSET, fft_length_exponent: int = UNSET, apodize: bool = UNSET, apodize_function: Literal["original", "bartlett", "blackman", "connes", "cosine", "gaussian", "hamming", "hann", "welch", "uniform"] = UNSET, gaussian_sigma: float = UNSET, remove_mean: bool = UNSET, output: Literal["amplitude_spectral_density", "power_spectral_density", "amplitude_spectrum", "power_spectrum"] = UNSET, vector_units: str = UNSET, rate_units: str = UNSET, temporary: bool = False, replace: bool = False) -> Spectrum:
         """The spectrum of a vector.
 
         Args:
@@ -5009,20 +5345,30 @@ class Client(_client.Client):
                 "V".
             rate_units: Units of sample_rate and of the frequency output, e.g. "Hz". Default:
                 "Hz".
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("spectrum", **{"vector": vector, "name": name, "sample_rate": sample_rate, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
+        return self.create("spectrum", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "sample_rate": sample_rate, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
 
-    def statistics(self, *, vector: "Vector", name: str = UNSET) -> Statistics:
+    def statistics(self, *, vector: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> Statistics:
         """Determines statistics for a given inputVector set.
 
         Args:
             vector: Required. The input vector.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("statistics", **{"vector": vector, "name": name})  # type: ignore[return-value]
+        return self.create("statistics", temporary=temporary, replace=replace, **{"vector": vector, "name": name})  # type: ignore[return-value]
 
-    def sync_bin(self, *, x: "Vector", y: "Vector", num_bins: Union["Scalar", float], x_min: Union["Scalar", float], x_max: Union["Scalar", float], name: str = UNSET) -> SyncBin:
+    def sync_bin(self, *, x: "Vector", y: "Vector", num_bins: Union["Scalar", float], x_min: Union["Scalar", float], x_max: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> SyncBin:
         """Synchronously coadd vector Y into inputScalarBins defined by vector X.  Like a 1D map.
 
         Args:
@@ -5033,10 +5379,15 @@ class Client(_client.Client):
             x_max: Required. Input.
             name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
                 back on.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("sync_bin", **{"x": x, "y": y, "num_bins": num_bins, "x_min": x_min, "x_max": x_max, "name": name})  # type: ignore[return-value]
+        return self.create("sync_bin", temporary=temporary, replace=replace, **{"x": x, "y": y, "num_bins": num_bins, "x_min": x_min, "x_max": x_max, "name": name})  # type: ignore[return-value]
 
-    def unwind_filter(self, *, vector: "Vector", name: str = UNSET, maximum: Union["Scalar", float] = UNSET, minimum: Union["Scalar", float] = UNSET, step: Union["Scalar", float] = UNSET) -> UnwindFilter:
+    def unwind_filter(self, *, vector: "Vector", name: str = UNSET, maximum: Union["Scalar", float] = UNSET, minimum: Union["Scalar", float] = UNSET, step: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> UnwindFilter:
         """Unwinds data that have wrapped.
 
         Args:
@@ -5046,10 +5397,15 @@ class Client(_client.Client):
             maximum: Upper end of the wrapped range. Default: 360.
             minimum: Lower end of the wrapped range. Default: 0.
             step: A jump larger than this percentage of the range is a wrap. Default: 50.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("unwind_filter", **{"vector": vector, "name": name, "maximum": maximum, "minimum": minimum, "step": step})  # type: ignore[return-value]
+        return self.create("unwind_filter", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "maximum": maximum, "minimum": minimum, "step": step})  # type: ignore[return-value]
 
-    def vector_scalar(self, *, data_source: "DataSource", field: str, name: str = UNSET, value: float = UNSET, frame: int = UNSET) -> VectorScalar:
+    def vector_scalar(self, *, data_source: "DataSource", field: str, name: str = UNSET, value: float = UNSET, frame: int = UNSET, temporary: bool = False, replace: bool = False) -> VectorScalar:
         """One frame of a vector field of a data source.
 
         Args:
@@ -5059,10 +5415,15 @@ class Client(_client.Client):
                 back on.
             value: The value. Only editable scalars can be set. Default: 0.
             frame: The frame; -1 is the last. Default: -1.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("vector_scalar", **{"data_source": data_source, "field": field, "name": name, "value": value, "frame": frame})  # type: ignore[return-value]
+        return self.create("vector_scalar", temporary=temporary, replace=replace, **{"data_source": data_source, "field": field, "name": name, "value": value, "frame": frame})  # type: ignore[return-value]
 
-    def window_filter(self, *, vector: "Vector", name: str = UNSET, maximum: Union["Scalar", float] = UNSET, minimum: Union["Scalar", float] = UNSET) -> WindowFilter:
+    def window_filter(self, *, vector: "Vector", name: str = UNSET, maximum: Union["Scalar", float] = UNSET, minimum: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> WindowFilter:
         """Suppresses data outside of a given range.
 
         Args:
@@ -5071,8 +5432,13 @@ class Client(_client.Client):
                 back on.
             maximum: Samples above it become NaN. Default: 1.
             minimum: Samples below it become NaN. Default: 0.
+            temporary: Owned by this connection: deleted when it closes, never saved; it becomes
+                permanent if something permanent uses it (or a plot shows it). Default: False.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
         """
-        return self.create("window_filter", **{"vector": vector, "name": name, "maximum": maximum, "minimum": minimum})  # type: ignore[return-value]
+        return self.create("window_filter", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "maximum": maximum, "minimum": minimum})  # type: ignore[return-value]
 
 
 Client._classes = {

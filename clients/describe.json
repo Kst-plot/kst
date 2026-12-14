@@ -114,7 +114,7 @@
    "writes": true
   }
  },
- "protocol_version": "0.3",
+ "protocol_version": "0.4",
  "types": {
   "activity_level": {
    "abstract": false,
