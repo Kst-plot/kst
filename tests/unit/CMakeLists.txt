@@ -82,6 +82,12 @@ kst_add_test(testsampleplugins
   LABELS unit)
 add_dependencies(testsampleplugins sampleplugin datasource_sampledatasource)
 
+# A failing basic plugin logs its failure once, not on every update (devel-docs/messages_plan.md)
+kst_add_test(testbasicpluginlog
+  SOURCES testbasicpluginlog.cpp
+  LIBS Kst6Math
+  LABELS unit)
+
 # The handbook built from docbook/ (if meinproc was found): Help finds it, and its links resolve
 kst_add_test(testhandbook
   SOURCES testhandbook.cpp
