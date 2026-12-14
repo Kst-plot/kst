@@ -1286,10 +1286,15 @@ do not want them pay nothing.
 - The object belongs to this connection: it is deleted when the connection
   closes (with everything that uses it), and it is **never saved** in a
   `.kst` file.
-- *(open question 2)* Objects made later that use a temporary object
-  (a curve the user makes in the GUI from a temporary vector, a plot showing
-  only temporary curves) are temporary too: deleted with it, not saved. A
-  plot that shows a temporary curve among others is saved without it.
+- **Promote on use:** as soon as a permanent object uses a temporary one
+  (a curve the user makes in the GUI from a temporary vector, a permanent
+  equation a script makes from it), the temporary object becomes permanent:
+  it no longer belongs to the connection, stays after the connection closes,
+  and is saved like any other. Objects that only temporary objects use stay
+  temporary. Promotion is one way: deleting the permanent user does not make
+  the object temporary again. So a saved `.kst` file never refers to an
+  object it does not contain, and nothing the user made goes away when a
+  script exits.
 - Data sources cannot be temporary (`invalid_params`): kst has one per file,
   shared by everyone.
 - New read-only property of every object: `temporary` (bool).
@@ -1390,9 +1395,7 @@ several → an error naming them, unless `most_recent=True`.
    instead reports every cycle and holds events back only while a client is
    not reading its socket (10.1), which bounds kst's cost the same way and
    needs no acknowledgement from clients.
-2. **What uses a temporary object.** Draft: dependents become temporary
-   too. Alternative: refuse (`invalid_params`) to make a permanent object
-   use a temporary one, and in the GUI... (the GUI cannot refuse well).
+2. *(settled 2026-12-14: promote on use, section 10.4)*
 3. **How notifications look**, especially `alarm`.
 4. **Session events opt-in** (`session.watch`) rather than always sent.
 
