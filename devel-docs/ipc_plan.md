@@ -3,7 +3,8 @@
 Status (2026-12-10): **phases 0, 1, 2 and 1b are merged into master**
 (1b: plugins, spectrograms; `ipc_protocol.md` section 8.2, protocol `0.3`;
 hand-tested and merged 2026-12-10);
-phase 3 (Live) started 2026-12-14; phases 4–6 are not started. Order
+phase 3 (Live) is built on branch `claude/ipc-phase3-c5b37e` (2026-12-14,
+protocol `0.4`; waiting for hand-testing and merge); phases 4–6 are not started. Order
 decided 2026-12-10 (phase 1b, then the kst 3.3.0 release, then phase 3) and
 changed 2026-12-14: phase 3 first, then packaging and the kst 3.3.0 release,
 so 3.3.0 ships with live updates. Master is version 3.2.90 (development
@@ -751,7 +752,7 @@ Principles:
 | **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots | done, merged 2026-12-10 |
 | **1b Plugins** | generic plugins (inputs/outputs/params via `describe`), spectrograms; protocol `0.3`. A separate sub-phase so phase 1 can be tested internally first | — | merged 2026-12-10; event monitor left for phase 3, generated matrices skipped |
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
-| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | started 2026-12-14; before the 3.3.0 release |
+| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | built 2026-12-14 (protocol `0.4`), not yet merged; before the 3.3.0 release |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | |
 | **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully | |
 | **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
@@ -785,8 +786,12 @@ building it, beyond the plan above:
   (`@k.on_change(obj)`, `@k.on("session.loaded")`) run on a pykst
   dispatcher thread, with `k.run_forever()`. asyncio stays in phase 6.
 - De-modal step e (dialog conflicts): see `demodal_plan.md`, "Step e".
-- Client API sketch for phase 3 (draft with the spec, section 10 of
-  `ipc_protocol.md`; to be reviewed):
+- Client API for phase 3 (section 10 of `ipc_protocol.md`). As built, it
+  differs from this sketch in small ways: vector statistics are properties
+  (`temp.max`), `DataVector.reader(new_only=)` gives the frame reader, and
+  `conditions.sustained(cond, data, seconds=, time=)` (no client argument).
+  kstrs: `watch`, `next_notification`, `poll_notifications`, `read_frames`,
+  `create_with(CreateOptions)`, `notify_user`, `connect_file`. Sketch:
 
   ```python
   k = pykst.connect(file="flight.kst")
