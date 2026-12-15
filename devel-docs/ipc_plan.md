@@ -6,7 +6,7 @@ hand-tested and merged 2026-12-10);
 phase 3 (Live) is merged into master and pushed (2026-12-14, protocol `0.4`; all
 hand-tests passed, see `clients/python/examples/interactive`; its follow-ups
 and the sanitizer fixes too). The status-bar messages rework is done as
-well (`messages_plan.md`). Phases 4–6 are not started. Next: packaging, then the kst 3.3.0 release. Order
+well (`messages_plan.md`). Phases 4–6 are not started. Next: phase 4 (Streams), then 5 and 6; packaging and the kst 3.3.0 release come after phase 6 (decided 2026-12-14). Order
 decided 2026-12-10 (phase 1b, then the kst 3.3.0 release, then phase 3) and
 changed 2026-12-14: phase 3 first, then packaging and the kst 3.3.0 release,
 so 3.3.0 ships with live updates. Master is version 3.2.90 (development
@@ -864,5 +864,8 @@ After that, release every phase. **Order (decided 2026-12-10):** phase 1b
 **Changed 2026-12-14:** phase 3 comes first, then packaging, then **kst
 3.3.0**, which therefore includes live updates. The PyPI / crates.io / deb
 packaging (deferred, see above) is settled before the 3.3.0 release, not
-after it. The protocol stays at **0.x** ("may still
+after it. **Changed again 2026-12-14:** pykst and kstrs are packaged only
+once they are finished, after phase 6, and there is no kst release until
+they are packaged. So the order is phases 4, 5, 6, then packaging, then
+**kst 3.3.0**; no release between phases. The protocol stays at **0.x** ("may still
 change") until it is declared final.
