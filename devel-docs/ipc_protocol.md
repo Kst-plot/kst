@@ -7,8 +7,10 @@ additions (data-object plugins, spectrograms; protocol version `0.3`)
 **reviewed 2026-12-10** (section 8.2). Phase 3 additions (live updates:
 notifications for polling, temporary objects, `replace`, notifications,
 the event monitor; protocol version `0.4`; section 10) **reviewed 2026-12-14**.
-Phase 4 additions (streams; protocol version `0.5`; section 11) **draft
-2026-12-14, not reviewed**.
+Phase 4 additions (streams; protocol version `0.5`; section 11) **reviewed
+2026-12-15**. Phase 5 additions (interaction: client actions, view events,
+range-limited curve data, session scripts; protocol version `0.6`; section
+12) **draft 2026-12-15, not reviewed**.
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -49,7 +51,7 @@ do not change what phase 1 defines, but which are not implemented in phase 1.
   or that refuses connections, is **stale**: clients ignore it, and kst
   deletes stale sockets in the runtime directory at startup.
 - kst sets `KST_SESSION=<socket path>` in the environment of processes it
-  launches *(used from phase 5; set from phase 1)*.
+  launches, among them the session scripts of section 12.4 (*since 0.6*).
 
 **Discovery** (done by the client library, not by the protocol): list
 `<runtime dir>/*.sock`, skip stale ones, connect, `hello`, read the session
@@ -229,8 +231,8 @@ waiting for a response. Events defined in protocol 0.1:
 
 *(since 0.4)* `data.changed`, `ui.changed`: section 10.1. Streams (0.5) add
 no events.
-*(phase 5)* `action`, view events. Clients must ignore events they do not
-know.
+*(since 0.6)* `action.triggered`, `view.clicked`, `view.range_changed`:
+section 12. Clients must ignore events they do not know.
 
 ---
 
@@ -278,12 +280,12 @@ connection first (`hello_required`).
 
 ```json
 {"jsonrpc": "2.0", "id": 0, "method": "hello",
- "params": {"protocol_versions": ["0.5"],
+ "params": {"protocol_versions": ["0.6"],
             "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
 ```
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
-  "protocol_version": "0.5",
+  "protocol_version": "0.6",
   "kst_version": "3.2.1",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
@@ -363,7 +365,7 @@ and docs are generated from it.
 ```
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
-  "protocol_version": "0.5",
+  "protocol_version": "0.6",
   "kst_version": "3.2.1",
   "types": {
     "object": {
@@ -610,11 +612,14 @@ types.
 | `session.wait_for_data` | — | `{}` | Runs a forced update cycle now (even when paused) and answers when it is done: data sources re-read, vectors read, dependents updated. Like any request it occupies the GUI thread while it runs. |
 | `session.quit` | — | `{}` | Answered, then `session.closing` sent to every client, then kst exits without asking to save. |
 | `session.export` | `{file?, format?, tabs?, item?, size?}` | `{files}` or `{data}`, and `format` | Section 5.12 *(since 0.2)*. |
-| `session.watch` | `{data?, ui?}` | `{generation, serial}` | Notifications on/off: section 10.1 *(since 0.4)*. |
+| `session.watch` | `{data?, ui?, clicks?, ranges?}` | `{generation, serial}` | Notifications on/off: section 10.1 *(since 0.4)*; `clicks`, `ranges`: section 12.2 *(since 0.6)*. |
 | `session.notify` | `{message, level?, timeout_ms?}` | `{}` | Section 10.5 *(since 0.4)*. |
+| `session.scripts` | — | `{scripts}` | The session scripts and their state: section 12.4 *(since 0.6)*. |
 
 `stream.open`, `stream.append`, `stream.close`, `stream.delete`, `stream.list`: section 11
-*(since 0.5)*.
+*(since 0.5)*. `action.add`, `action.set`, `action.remove`, `action.list`:
+section 12.1 *(since 0.6)*. `session.watch` gains `clicks` and `ranges`
+(section 12.2).
 
 Session properties (`session.get`/`set`, also listed in `describe` under the
 pseudo-type `session`):
@@ -626,6 +631,7 @@ pseudo-type `session`):
 | `paused` | bool | rw |
 | `update_period_ms` | int | rw |
 | `window_state` | enum `normal`, `minimized`, `maximized`, `hidden` | rw (ignored when headless) |
+| `scripts` | list of `{command, restart}` | rw (*since 0.6*, section 12.4) |
 
 ### 5.12 `session.export` *(since 0.2)*
 
@@ -722,7 +728,9 @@ therefore never undone silently. A deleted object disables its dialog.
 Reads are `hello`, `describe`, `object.get`, `object.list`, `session.info`,
 `session.get`, `session.tabs`, `session.export`, `object.call` on
 methods with `writes: false`, (*since 0.4*) `session.watch` and
-`session.notify`, and (*since 0.5*) `stream.list`. `stream.append` is not
+`session.notify`, (*since 0.5*) `stream.list`, and (*since 0.6*)
+`action.add`, `action.set`, `action.remove`, `action.list` and
+`session.scripts`. `stream.append` is not
 gated at all (section 11.4). Everything else writes. A batch writes if any of its
 requests does.
 
@@ -740,7 +748,8 @@ running finishes; its response is discarded. If the session was started with
 `--ipc-owned` and this was the owner, kst exits. *(since 0.4)* The
 connection's notifications stop, and its temporary objects are deleted (section
 10.4). *(since 0.5)* The streams it produced have no producer any more; their
-data stays (section 11.2).
+data stays (section 11.2). *(since 0.6)* Its actions leave kst's menus and
+toolbar, and its queued events are dropped (section 12).
 
 ### 6.5 Slow readers
 
@@ -1749,7 +1758,456 @@ s.close()
   checked after a session load finishes (so a session that refers to it
   keeps it), or by `stream.delete`.
 
-## 12. Conformance
+## 12. Interaction *(since 0.6)*
+
+Phase 5 of `ipc_plan.md` (use cases iii and v). The display drives the
+client: entries a client adds to kst's menus and toolbar (12.1), clicks and
+zooms in plots (12.2), and programs a `.kst` file starts with the session
+(12.4). Reading a curve's data within a range (12.3) lets a script work on
+the part of a curve the user is looking at.
+
+Unlike `data.changed` and `ui.changed` (section 10), which only say "look
+again", the events of this section **are** the information: a choice from a
+menu or a click happens once and cannot be read back later by polling. So
+they are queued, not merged (12.5), except range changes, where only the
+latest range matters.
+
+### 12.1 Client-registered actions
+
+A client adds entries to kst's plot context menu, to a toolbar or to a
+menu. Choosing one sends the client an `action.triggered` event.
+
+```json
+{"method": "action.add",
+ "params": {"id": "fit", "text": "Fit Lorentzian", "where": "curve"}}
+```
+→ `{}`
+
+| param | type | default | meaning |
+|---|---|---|---|
+| `id` | string | required | chosen by the client; 1–64 characters; unique among this connection's actions. Adding an `id` the connection already has replaces that action (text, place, state) |
+| `text` | string | required | the entry's text, as shown. `&` marks a keyboard accelerator in menus, as in Qt (`&&` for a literal `&`) |
+| `where` | enum | `"plot"` | `plot`, `curve`, `image`: the context menu of a plot (12.1.1); `toolbar`: the *Scripts* toolbar; `menu`: the *Scripts* menu (12.1.2) |
+| `tooltip` | string | `""` | shown when hovering over the entry; for toolbar entries, also in the status bar |
+| `checkable` | bool | `false` | the entry has an on/off state, toggled when chosen |
+| `checked` | bool | `false` | its state, if `checkable` |
+| `enabled` | bool | `true` | a disabled entry is shown greyed out and cannot be chosen |
+
+- `action.set {id, text?, tooltip?, checked?, enabled?}` → `{}` changes an
+  action of this connection (`where` cannot change: add it again).
+  Setting `checked` sends no event.
+- `action.remove {id}` → `{}` removes it. Unknown `id` → `invalid_params`.
+- `action.list` → `{"actions": [{"id", "text", "where", "tooltip",
+  "checkable", "checked", "enabled"}, ...]}`: this connection's actions,
+  in the order they were added.
+- Actions belong to the **connection**: they vanish when it closes, are
+  never saved in a `.kst` file, and are not touched when the session is
+  replaced (`session.open`, *File → Open*): a script's menu entries stay
+  while it runs. Other connections cannot see or change them.
+- All four methods are reads for the execution gate (section 6.3): they
+  change no kst object, and are not held back by a modal dialog.
+
+#### 12.1.1 Context menus: `plot`, `curve`, `image`
+
+Right-clicking a plot (in its data area or on its axes) opens kst's context
+menu. Client actions come right after the menu's title, before kst's own
+entries, grouped by client in the order the clients connected, with a
+separator after each client's group. The menu shows the actions as they are
+when it opens.
+
+- `plot`: always shown.
+- `curve`: shown when the plot has at least one curve. If a curve is
+  **under the cursor** (the nearest curve, if it passes within 8 pixels of
+  the point where the menu was opened; kst's double-click uses the same
+  rule to choose which curve to edit), the entry acts on that curve. If
+  not, the entry is a submenu listing the plot's curves by name, as kst's
+  own *Fit* and *Filter* entries do, and the choice says which.
+- `image`: the same for images: under the cursor means the point is inside
+  the image's area; otherwise a submenu of the plot's images.
+
+The event:
+
+```json
+{"jsonrpc": "2.0", "method": "action.triggered",
+ "params": {"id": "fit", "generation": 4, "tab": 0, "plot": "P2",
+            "curve": "C3", "image": null,
+            "x_range": [12.5, 18.0], "y_range": [-0.2, 1.4],
+            "point": [15.1, 0.93], "checked": null}}
+```
+
+| member | meaning |
+|---|---|
+| `id` | the action's `id` |
+| `generation` | the session generation (section 10.1) the handles belong to |
+| `tab` | index of the plot's tab |
+| `plot` | the plot whose menu it was |
+| `curve` | `where: "curve"`: the curve chosen (under the cursor, or from the submenu); otherwise the curve under the cursor, or `null` |
+| `image` | `where: "image"`: the image chosen; otherwise the image under the cursor, or `null` |
+| `x_range`, `y_range` | the plot's ranges **as shown** when the menu opened (section 10.3), in data coordinates. Until kst has an x-range selection tool (`ipc_plan.md`, deferred), "the region the user means" is the visible region: zoom to it, then right-click |
+| `point` | where the menu was opened, in data coordinates, or `null` if outside the data area (on an axis) |
+| `checked` | the new state of a `checkable` action, else `null` |
+
+A plot in a shared axis box is reported as itself, with its own ranges.
+Curves and images are kst *relations*; a client that wants the plot's other
+curves reads the plot's `relations` property.
+
+#### 12.1.2 Toolbar and menu: `toolbar`, `menu`
+
+- `toolbar` actions go into a toolbar called *Scripts*, which kst shows
+  when its first action is added and hides when its last one is removed.
+  Entries are text buttons (no icons), grouped by client like the context
+  menu. The user may move the toolbar like kst's others; its position is
+  remembered, its contents are not.
+- `menu` actions go into a *Scripts* menu in the menu bar, before
+  *Settings*, shown only while it has entries; grouped by client the same
+  way.
+- In both, the tooltip of each group's entries ends with the client's name
+  (from `hello`), so the user can tell which program an entry belongs to.
+
+The event has `id`, `generation`, `tab` (the current tab), `checked`, and
+`plot`: the plot the mouse is over when the action is chosen from a menu or
+by a shortcut, else the plot most recently clicked or zoomed on the current
+tab, else `null`. No `curve`, `image`, ranges or `point`.
+
+Keyboard shortcuts for client actions are left out of 0.6 (they would
+compete with kst's own); a later version may add them.
+
+### 12.2 View events: clicks and zooms
+
+Turned on, like the notifications of section 10, by `session.watch`
+(new flags, each off when a client connects):
+
+```json
+{"method": "session.watch", "params": {"clicks": true, "ranges": true}}
+```
+
+#### 12.2.1 `view.clicked`
+
+A left-button click in a plot's data area, in kst's normal (data) mode: the
+button is pressed and released with the mouse moving less than 4 pixels in
+between, so it is not a zoom drag. kst does what it always does with such a
+click (nothing); the event is in addition. Double-clicks (which open an edit
+dialog) send `view.clicked` for their first click only.
+
+```json
+{"jsonrpc": "2.0", "method": "view.clicked",
+ "params": {"generation": 4, "tab": 0, "plot": "P2",
+            "point": [15.1, 0.93], "pixel": [212, 87],
+            "modifiers": ["shift"],
+            "curve": "C3",
+            "image": {"handle": "I1", "matrix": "M1", "index": [41, 17], "value": 812.0}}}
+```
+
+| member | meaning |
+|---|---|
+| `plot`, `tab`, `generation` | as in 12.1.1 |
+| `point` | the click in data coordinates |
+| `pixel` | the click in pixels from the top left of the plot's data area (x right, y down) |
+| `modifiers` | the keys held: any of `"shift"`, `"ctrl"`, `"alt"`, `"meta"` (Ctrl- and Shift-drag zoom, but a click without a drag does not) |
+| `curve` | the curve under the cursor (12.1.1), or `null` |
+| `image` | the image under the cursor, or `null`: its `handle`, its `matrix`, the matrix element clicked `index: [x, y]` (column, row; row 0 at the matrix's `y_min`, as in section 8.1) and that element's `value` |
+
+#### 12.2.2 `view.range_changed`
+
+```json
+{"jsonrpc": "2.0", "method": "view.range_changed",
+ "params": {"generation": 4,
+            "plots": [{"plot": "P2", "tab": 0, "x_range": [12.5, 18.0], "y_range": [-0.2, 1.4],
+                       "x_zoom_mode": "fixed", "y_zoom_mode": "auto"}]}}
+```
+
+- Sent when a plot's range changes because **someone zoomed**: the user
+  (mouse, keyboard, wheel, the *Zoom* menus, undo of a zoom), a script
+  (`x_range`, `x_zoom_mode`, `auto_zoom`, ...), or a plot tied to or sharing
+  an axis with one that was zoomed. Precisely: an axis whose zoom mode
+  changed, or whose mode is `fixed` and whose range changed. An axis that
+  autoscales and follows new data does **not** cause the event (that would
+  be every update while data streams in); `ui.changed` (section 10.1) and
+  polling `x_range` cover that.
+- Each entry gives the plot's ranges as shown afterwards (10.3), both axes,
+  whichever changed.
+- **Coalesced, latest wins:** kst sends at most one `view.range_changed`
+  per 100 ms per connection; it lists every plot whose range changed since
+  the last one, each once, with its latest ranges. A drag zoom in kst
+  changes the range once, at the release; keyboard or wheel zooming in
+  quick succession arrives as one event with the final ranges.
+- Log mode changes count as range changes (the range shown is in data
+  coordinates either way).
+
+### 12.3 Data within a range: `curve.data`
+
+New method of `curve` (`writes: false`):
+
+```json
+{"method": "object.call",
+ "params": {"handle": "C3", "method": "data", "args": {"x_range": [12.5, 18.0]}}}
+```
+→
+```json
+{"value": {"x": {"$blob": 0, "dtype": "f8", "shape": [1374]},
+           "y": {"$blob": 1, "dtype": "f8", "shape": [1374]},
+           "index": {"$blob": 2, "dtype": "i8", "shape": [1374]}}}
+```
+
+| arg | type | default | meaning |
+|---|---|---|---|
+| `x_range` | range | all | keep the samples with `x_min ≤ x ≤ x_max` |
+| `y_range` | range | all | keep the samples with `y_min ≤ y ≤ y_max` |
+| `errors` | bool | `false` | also return the curve's error vectors that it has, as `x_error`, `y_error`, `x_minus_error`, `y_minus_error` |
+
+- Returns the curve's samples (x and y as the curve uses them: the shorter
+  vector decides the length, as when kst draws it) that lie inside the
+  ranges given, in their original order, with `index`, each sample's
+  position in the curve's vectors. Samples where x or y is NaN are left
+  out when a range is given on that axis.
+- `x_range` and `y_range` together keep the samples inside the rectangle,
+  so `args: {"x_range": ev.x_range, "y_range": ev.y_range}` gives the
+  points visible in the plot (on log axes too: ranges are in data
+  coordinates).
+- Without either range, everything (a copy of the curve's data).
+- Done in kst so that only the selected samples cross the socket.
+
+### 12.4 Session scripts
+
+A `.kst` file may name **programs to run with the session**: an alert
+script (use case iii), a control panel, a data producer. Any language: kst
+runs a command, not a Python file. They are called *scripts* in kst's GUI
+(*File → Session Scripts…*).
+
+#### 12.4.1 Declaring them
+
+In the `.kst` file:
+
+```xml
+<scripts>
+  <script command="python3 alert.py --limit 45" restart="on_crash"/>
+  <script command="venv/bin/python panel.py"/>
+  <script command="./target/release/producer"/>
+</scripts>
+```
+
+Over IPC, the session property `scripts` (`session.get` / `session.set`;
+also in `describe`'s pseudo-type `session`):
+
+```json
+{"method": "session.set",
+ "params": {"props": {"scripts": [{"command": "python3 alert.py --limit 45", "restart": "on_crash"}]}}}
+```
+
+| member | type | default | meaning |
+|---|---|---|---|
+| `command` | string | required | the program and its arguments (12.4.2) |
+| `restart` | enum | `"never"` | `never`, or `on_crash`: start it again if it exits with a non-zero status or is killed by a signal kst did not send |
+
+- Setting `scripts` replaces the list and marks the session modified; it
+  starts and stops nothing. The list is run when a session is loaded
+  (12.4.3). The GUI dialog has *Start* and *Stop* buttons for trying them
+  out.
+- `session.scripts` → `{"scripts": [{"command", "restart", "state",
+  "pid", "exit_code", "restarts"}, ...]}` reports each entry's state:
+  `not_started`, `waiting_for_trust` (the prompt is showing),
+  `not_trusted` (the user said no), `running`, `exited` (with
+  `exit_code`), `crashed` (gave up restarting), `disabled` (non-interactive
+  mode without the opt-in, 12.4.5). A read.
+
+#### 12.4.2 The command
+
+- Split into words like a shell would split it (quotes `'` `"` and `\`
+  escapes), but **no shell** runs it: no variables, globs, pipes or `;`.
+  For those, name the shell: `sh -c '...'`.
+- The **working directory** is the folder of the `.kst` file (the session
+  must have been saved; an unsaved session's scripts are not run).
+- The first word is the program. With a `/` in it, it is a path, relative
+  ones resolved against that folder (`./producer`, `venv/bin/python`,
+  `../tools/run.sh`); without one, it is looked up in `$PATH`
+  (`python3`, `cargo`).
+- **Interpreters** are named like that, so a virtualenv's Python is
+  `venv/bin/python script.py` (relative to the `.kst` file) or an absolute
+  path. An executable script with a `#!` line can be named directly
+  (`./alert.py`). kst does not activate environments; for more set-up than
+  that, write a small shell script and run it.
+- Arguments are passed as they are; relative file names in them work
+  because of the working directory.
+- **Environment:** kst's own, plus `KST_SESSION` (the session's socket, so
+  `connect()` in pykst and kstrs finds this kst, section 1.1) and
+  `KST_SESSION_FILE` (the `.kst` file's absolute path).
+
+#### 12.4.3 When they run, and trust
+
+A `.kst` file from someone else must not run code silently (`ipc_plan.md`,
+"Security"). When a session has finished loading (from the GUI, the
+command line or `session.open`):
+
+1. Scripts the user **trusts** start at once.
+2. For the others, kst shows **one** dialog listing each command exactly as
+   it will run (program path resolved, working directory, and the files
+   that make up the trust key, 12.4.4), with *Run* (start them and trust
+   them from now on), and *Don't Run* (do not start them; ask again next
+   time this file is opened). The dialog is not modal and does not hold
+   up loading or scripting (no nested event loop); the scripts start when
+   the user answers. If the session is replaced first, the dialog goes.
+3. A session loaded with no file (a new session) runs nothing.
+
+The user can see, start, stop and forget the trust of the session's scripts
+in *File → Session Scripts…*, which also shows each one's state and the
+last lines of its output.
+
+#### 12.4.4 The trust key
+
+*To be settled in the spec review (question a).* Proposed: trust is
+recorded per user (in kst's settings) under a key made of
+
+- the canonical path of the `.kst` file's folder (its working directory),
+- the command, exactly as written, and
+- a SHA-256 of the **content** of each file the command names: the program
+  when it is given as a path (`./producer`, `venv/bin/python`, after
+  following symlinks), and every argument that names an existing file
+  (`alert.py`, `config.toml`), resolved against the working directory.
+
+So editing the script or rebuilding the binary asks again, and so does
+moving the `.kst` file, while the same command in another folder (another
+`alert.py`) is not trusted by accident. A program found in `$PATH`
+(`python3`) is not hashed: upgrading the system's Python does not ask
+again. A virtualenv's `venv/bin/python` is hashed (it is a path), so
+recreating the virtualenv on another Python asks again.
+
+#### 12.4.5 Headless and non-interactive kst
+
+In non-interactive mode (`--headless`, command-line export, no display),
+nobody can answer the trust dialog, so **no script runs** unless the opt-in
+is given: *to be settled in the spec review (question d)*. Proposed: a
+command-line option `--run-session-scripts`, meaning "run this session's
+scripts without asking, trusted or not", and the matching pykst / kstrs
+`start(..., run_session_scripts=True)`. Without it, each script's state is
+`disabled` and kst logs that it did not run them.
+
+#### 12.4.6 Lifetime and output
+
+- **Stopping:** when the session closes (*File → New*, opening another
+  `.kst`, `session.clear`, `session.open`, *Stop* in the dialog) or kst
+  quits, kst sends each running script **SIGTERM**, and SIGKILL to those
+  still running 3 s later (on quit, kst waits for them, at most those
+  3 s). Reopening the same file stops the scripts and starts them again.
+- **If kst dies** (crash, SIGKILL), Linux sends the scripts SIGTERM too
+  (`PR_SET_PDEATHSIG`), so none are left behind.
+- **Restart** (`restart: "on_crash"`): after an exit with a non-zero
+  status, or death by a signal kst did not send, kst starts it again after
+  1 s, then 2, 4, … up to 60 s between tries. After 5 crashes within
+  10 minutes it gives up: state `crashed`, an error in the log and in the
+  status bar. An exit with status 0 is "done": not restarted, logged as a
+  notice.
+- **Output:** each line a script writes to stdout or stderr goes to kst's
+  log (*Help → Debug Dialog → Log*) as a notice, prefixed with the
+  program's name (`alert.py: temperature normal`). A script that exits
+  with a non-zero status, or is killed, is logged as an error (warning
+  if it will be restarted) and shown in the status bar like a
+  `session.notify` error. Scripts that want to tell the user something
+  use `session.notify` (section 10.5).
+- A script's stdin is closed (`/dev/null`).
+
+### 12.5 Event delivery
+
+- `action.triggered` and `view.clicked` are **queued** per connection, in
+  the order they happened, and never merged. kst keeps at most 1000 unsent
+  ones per connection; beyond that it drops the oldest, and the next event
+  sent has `"dropped": n`. (A client stops reading only when it is stuck;
+  the limit keeps that from costing kst memory.)
+- `view.range_changed` is merged as described in 12.2.2.
+- They are written to the connection as they happen, like the
+  notifications of section 10, also while the client waits for a response
+  of its own.
+- A client that never added an action and never turned `clicks` or
+  `ranges` on receives none of them.
+
+### 12.6 Client libraries
+
+Not wire protocol.
+
+**pykst** (callbacks run on pykst's dispatcher thread, one at a time, like
+the `@k.on(...)` callbacks of phase 3; `k.run_forever()` runs until the
+connection closes or Ctrl-C):
+
+```python
+k = pykst.connect()
+
+@k.action("Fit Lorentzian", where="curve")
+def fit(ev):                            # ev.plot, ev.curve (objects), ev.x_range, ev.y_range, ev.point
+    d = ev.curve.data(x_range=ev.x_range)          # dict of NumPy arrays: x, y, index
+    params, model = lorentz_fit(d["x"], d["y"])
+    xv = k.editable_vector(d["x"], name="lorentz x", replace=True)
+    yv = k.editable_vector(model, name="lorentz fit", replace=True)
+    c = k.curve(x=xv, y=yv, color="black", name="lorentz curve", replace=True)
+    ev.plot.add(c)                                 # already there on a refit: nothing happens
+
+run = k.action("Start run", where="toolbar", checkable=True)   # without a function: an Action
+@run.triggered
+def toggle(ev):
+    start() if ev.checked else stop()
+run.enabled = False                                # action.set
+
+@k.on("click")
+def clicked(ev): print(ev.plot, ev.point, ev.curve, ev.image)
+
+@k.on("range")
+def zoomed(ev):                                    # one call per plot in the event
+    print(ev.plot, ev.x_range)
+
+k.run_forever()
+```
+
+- The event classes are `ActionEvent`, `ClickEvent` and `RangeEvent`; their
+  handles are turned into pykst objects. An event from an older generation
+  (the session was replaced since) has `stale = True` and its objects are
+  `None`.
+- Iterator style too: `w = k.watch(clicks=True, ranges=True, actions=True)`;
+  `for ev in w:`. Unlike `data`/`ui` events, click and action events are
+  queued, never merged.
+- `k.action(...)` used without a function, or `Action.remove()`, as above.
+- `k.session_scripts()` (the `session.scripts` result) and the `scripts`
+  session property.
+
+**kstrs** (blocking, as in phase 3: no reader thread, so no callbacks):
+
+```rust
+k.add_action("fit", "Fit Lorentzian", Where::Curve)?;      // ActionOptions for tooltip, checkable, ...
+k.watch_view(true, true)?;                                  // clicks, ranges
+loop {
+    match k.next_event(None)? {                             // Event::Action / Click / Range / Data / Ui
+        Event::Action(a) if a.id == "fit" => {
+            let d = k.curve_data(a.curve.as_ref().unwrap(), Some(a.x_range), None)?;
+            ...
+        }
+        _ => {}
+    }
+}
+```
+
+`next_notification` / `poll_notifications` (phase 3) keep working and now
+also return these events.
+
+### 12.7 Decisions and open questions
+
+- *(decided 2026-12-15)* No x-range selection tool in this phase;
+  context-action events carry the plot's visible ranges.
+- **Open, for the spec review:**
+  - (a) the trust key (12.4.4): command and folder only, or also hashes of
+    the files it names (proposed)?
+  - (b) relative paths resolved against the `.kst` file's folder, which is
+    also the working directory (proposed, 12.4.2)?
+  - (c) interpreters named in the command, by path or from `$PATH`, no
+    environment activation (proposed, 12.4.2)?
+  - (d) the opt-in for headless / non-interactive runs (12.4.5)?
+  - (e) pykst style: decorator `@k.action(...)` plus `Action` objects and
+    `run_forever()`, as in 12.6?
+  - (f) client actions placed at the top of the context menu (12.1.1);
+    one *Scripts* toolbar and one *Scripts* menu shared by all clients
+    (12.1.2)?
+  - (g) `view.range_changed` only for zooms, not for autoscaling following
+    data (12.2.2)?
+  - (h) `where` takes one of `plot`, `curve`, `image`, `toolbar`, `menu`
+    (use case v's sketch had a separate `on=`).
+
+## 13. Conformance
 
 `tests/ipc/` holds the conformance tests. They start a private headless kst
 (`--headless --ipc-socket ... --ipc-owned`) and drive it through both
