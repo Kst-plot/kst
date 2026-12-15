@@ -1592,11 +1592,18 @@ gate, section 6.3), and while kst is paused. Otherwise an append waits its
 turn behind those requests, so a connection's requests still take effect
 in the order sent.
 
-The new frames become visible to readers on the GUI thread, between update
-cycles (never inside one, never inside a nested event loop): kst then
-updates as for any data source with new data. So plots follow at kst's
-update rate (`update_period_ms`), however fast appends come, and every
-reader in one update cycle sees the same frames.
+The receiver writes straight into the ring buffer and advances the frame
+count as soon as a group has arrived, whatever the GUI thread is doing,
+like a data file growing on disk. kst reads it like one: each update
+cycle takes the frame count once, at its start, so every reader in one
+cycle sees the same frames, and asks for updates as for any data source
+with new data, so plots follow at kst's update rate (`update_period_ms`)
+however fast appends come. The receiver and readers share a short lock
+(one copy per read or append). One difference from a file: a full buffer
+drops its oldest frames while a cycle may be reading them, so in that
+cycle a reader at the very oldest edge (a "last N" vector with N close to
+the buffer's size) may get NaN for a frame another field still read; the
+next update corrects it.
 
 **Pipelining.** A producer need not wait for each answer before sending the
 next group; the client libraries keep several in flight and report an
@@ -1604,28 +1611,21 @@ error from an earlier append at the next call (11.7).
 
 ### 11.5 Flow control
 
-- **Data is never dropped for being too fast**, only by the buffer, oldest
-  first. Two buffers are involved:
-  - the **OS socket buffer** (the kernel's; about 200 KB for a Unix
-    socket on Linux) smooths short bursts. When it is full, the
-    producer's `write()` blocks;
-  - kst's **staging area** holds frames the receiving thread has read and
-    stored but that are not yet visible to readers (they become visible
-    on the GUI thread between update cycles, 11.4). Normally it holds a
-    fraction of a second of data.
-- The receiving thread reads as fast as it can, except while more than
-  **64 MiB** waits in the staging area (the GUI thread has been busy for a
-  long time): then it stops reading that connection, the OS socket buffer
-  fills, and the producer's writes **block** until kst catches up. kst's
-  memory stays bounded.
-- The 64 MiB is checked between appends, not within one: an append is
-  always read and stored whole, up to the protocol's limit for one frame
-  (`max_frame_length`, 1 GiB, section 2; bigger is a framing error). After
-  a bigger append kst simply reads nothing more until it is visible. The
-  client libraries split large groups into appends of at most 16 MiB
-  (11.8).
-- **Pausing kst never blocks the producer:** frames are stored (and old
-  ones dropped) while paused; plots catch up when kst resumes.
+- **Data is never dropped for being too fast**, only by the ring buffer,
+  oldest first. The receiving thread reads each connection as fast as it
+  can and copies into the ring buffer; nothing waits for the GUI thread.
+  The only other buffer is the **OS socket buffer** (the kernel's; about
+  200 KB for a Unix socket on Linux), which smooths short bursts: if the
+  producer writes faster than kst can receive, it fills and the
+  producer's `write()` **blocks** until kst catches up. kst's memory is
+  bounded by the ring buffer.
+- An append is read and stored whole, up to the protocol's limit for one
+  frame (`max_frame_length`, 1 GiB, section 2; bigger is a framing error).
+  The client libraries split large groups into appends of at most 16 MiB
+  (11.8), which avoids holding a big frame in memory twice.
+- **Pausing kst, or a busy GUI, never blocks the producer:** frames are
+  stored (and old ones dropped) meanwhile; plots catch up at the next
+  update.
 - A producer must read kst's answers: unread answers count towards the
   256 MiB output limit (section 6.5). The client libraries do this.
 
