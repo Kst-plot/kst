@@ -1488,9 +1488,12 @@ measurements in the phase 4 notes.
   initialization, in frames or in bytes (11.3); kst's GUI does not change
   it. Samples are held in the field's dtype (an `i2` field costs 2 bytes a
   sample) and converted to doubles when read.
-- A source lives in the kst **process**, not in a session: `session.open`
-  and `session.clear` do not touch its data. The session's `IPC:<name>`
-  data source is a view onto it.
+- A source's data is freed like any data source's: when its data source
+  is deleted (data manager, `object.delete`), or the session is replaced
+  (*File → New*, *File → Open*, `session.clear`, `session.open`); never
+  when the producer disconnects. A connected producer keeps its source
+  open across these (see 11.2), so a producer can open its source and
+  then load a layout that uses it (use case ii).
 
 ### 11.2 Lifetime
 
@@ -1500,7 +1503,7 @@ measurements in the phase 4 notes.
 | `stream.open` of an existing source with no producer, or by its own producer | **re-initialization**: all frames are dropped, the frame number starts again at 0, `run` grows by 1, and the layout, static scalars and strings and buffer size are replaced. Readers see a file that was truncated: vectors start over (kst's usual handling) |
 | `stream.open` while another connection is its producer | `in_use` (data: `producer`, that connection's `client_id`). Another client can of course open a source of another name |
 | `stream.close`, or the producer's connection closes | the source has **no producer**. Its data **stays**, and is shown as before |
-| no producer **and** no data source in the session refers to it | the source is deleted and its memory freed (checked after each request and each session load, so `session.open` of a layout that uses it keeps it) |
+| its data source is deleted, or the session is replaced (*File → New*, *File → Open*, `session.clear`, `session.open`) | **no producer:** the source and its data are freed, as for any data source. **A producer is connected:** the source stays, with its data and frame numbers, and the producer goes on appending; the next session's `IPC:<name>` data source (from the loaded file, or made later) shows it |
 | kst exits | all sources are gone |
 
 **A session that refers to an unknown source** (a `.kst` file with
@@ -1697,8 +1700,11 @@ s.close()
   stays after disconnect; flow control blocks, never drops; a threaded
   receiver, so pausing or a busy GUI never blocks the producer; a stream
   uses its own connection to the same socket.
-- *(proposed)* A source with no producer and no data source in the session
-  is freed (11.2).
+- *(decided 2026-12-15, by the user)* A source's data is freed only when
+  its data source is deleted or the session is replaced, like any data
+  source; not when the producer disconnects.
+- *(proposed)* While a producer is connected, its source survives those
+  (11.2).
 
 ## 12. Conformance
 
