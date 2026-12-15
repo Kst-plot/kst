@@ -259,7 +259,13 @@ wizard, equations over fields, and save/reload of `.kst` layouts.
   text); a control-panel app launched with the session.
 - View events: clicks on plots/images (pixel or data coordinates).
 - **New GUI feature:** an x-range selection tool (e.g. shift-drag highlights a
-  region). Need to check what kst has today.
+  region). **Deferred (decided 2026-12-15):** it becomes a kst GUI feature of
+  its own, designed for interactive use first, after the IPC work and the
+  3.3.0 release. Scripting then adds a selection property, a
+  selection-changed event and the selected range in context-action events
+  (an additive protocol change). Until then, context-action events carry the
+  plot's visible x range, so "zoom to the region, right-click, fit" covers
+  use case v.
 - Zoom/range-change events during drags are coalesced (latest value wins).
 
 ### Object lifetime options
@@ -760,7 +766,7 @@ Principles:
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | done, merged 2026-12-14 (protocol `0.4`); before the 3.3.0 release |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | implemented 2026-12-15 on `claude/ipc-phase4-11e46a` (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; hand-tested and merged 2026-12-15 |
-| **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully | |
+| **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | |
 | **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
 
 **Phase 2 as built (2026-12-10).** Decisions taken while specifying and
