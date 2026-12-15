@@ -8,7 +8,7 @@ hand-tests passed, see `clients/python/examples/interactive`; its follow-ups
 and the sanitizer fixes too). The status-bar messages rework is done as
 well (`messages_plan.md`). Phase 4 (Streams, protocol `0.5`, `ipc_protocol.md`
 section 11) is implemented on branch `claude/ipc-phase4-11e46a` (2026-12-15),
-hand-tested 2026-12-15 (Rust simulation example: live plots, data wizard with
+hand-tested 2026-12-15 (Rust and Python simulation examples: live plots, data wizard with
 `IPC:sim`, saved session waiting for its stream, deleting and re-creating the
 data source while streaming, re-runs), not yet merged. Phases 5 and 6 are not started. Next: phase 4's
 merge, then 5 and 6; packaging and the kst 3.3.0 release come after phase 6 (decided 2026-12-14). Order
