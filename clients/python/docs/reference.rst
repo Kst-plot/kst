@@ -42,6 +42,14 @@ Live updates
    :members: update
 .. autoclass:: pykst.conditions.Episode
 
+Streams
+-------
+
+.. autoclass:: Stream()
+   :members:
+.. autofunction:: field
+.. autofunction:: matrix_field
+
 Objects
 -------
 
@@ -57,6 +65,7 @@ Data sources
 ~~~~~~~~~~~~
 
 .. autoclass:: DataSource
+.. autoclass:: IpcSource
 
 Vectors
 ~~~~~~~

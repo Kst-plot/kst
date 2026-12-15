@@ -54,6 +54,11 @@ class TestExamples(unittest.TestCase):
         out = self.run_example("live_sine.py", "3")
         self.assertIn("wrote", out)
 
+    def test_simulation(self):
+        out = self.run_example("simulation.py", "2")
+        self.assertIn("sent 2000 frames; kst has 2000", out)
+        self.assertIn("show the last 2000 samples", out)
+
     def test_alert(self):
         out = self.run_example("alert.py", "6")
         self.assertIn("1 alarm(s)", out)
@@ -95,7 +100,7 @@ class TestExamples(unittest.TestCase):
     def test_every_example_is_tested(self):
         tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py", "image_viewer.py",
                   "batch_export.py", "fit_gaussian.py",
-                  "boxcar_filter.py", "alert.py"}
+                  "boxcar_filter.py", "alert.py", "simulation.py"}
         present = {f for f in os.listdir(EXAMPLES) if f.endswith(".py")}
         self.assertEqual(present, tested)
 

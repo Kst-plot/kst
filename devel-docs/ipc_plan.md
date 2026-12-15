@@ -6,7 +6,10 @@ hand-tested and merged 2026-12-10);
 phase 3 (Live) is merged into master and pushed (2026-12-14, protocol `0.4`; all
 hand-tests passed, see `clients/python/examples/interactive`; its follow-ups
 and the sanitizer fixes too). The status-bar messages rework is done as
-well (`messages_plan.md`). Phases 4–6 are not started. Next: phase 4 (Streams), then 5 and 6; packaging and the kst 3.3.0 release come after phase 6 (decided 2026-12-14). Order
+well (`messages_plan.md`). Phase 4 (Streams, protocol `0.5`, `ipc_protocol.md`
+section 11) is implemented on branch `claude/ipc-phase4-11e46a` (2026-12-15),
+not yet hand-tested or merged. Phases 5 and 6 are not started. Next: phase 4's
+hand-tests and merge, then 5 and 6; packaging and the kst 3.3.0 release come after phase 6 (decided 2026-12-14). Order
 decided 2026-12-10 (phase 1b, then the kst 3.3.0 release, then phase 3) and
 changed 2026-12-14: phase 3 first, then packaging and the kst 3.3.0 release,
 so 3.3.0 ships with live updates. Master is version 3.2.90 (development
@@ -755,7 +758,7 @@ Principles:
 | **1b Plugins** | generic plugins (inputs/outputs/params via `describe`), spectrograms; protocol `0.3`. A separate sub-phase so phase 1 can be tested internally first | — | merged 2026-12-10; event monitor left for phase 3, generated matrices skipped |
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | done, merged 2026-12-14 (protocol `0.4`); before the 3.3.0 release |
-| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | |
+| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | implemented 2026-12-15 on `claude/ipc-phase4-11e46a` (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; awaiting hand-tests |
 | **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully | |
 | **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
 

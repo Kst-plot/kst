@@ -26,6 +26,15 @@ Writes a file while kst plots it.
 .. literalinclude:: ../examples/live_sine.py
    :language: python
 
+Streaming from a simulation
+---------------------------
+
+Sends groups of frames to an IPC data source while kst plots them (see
+:doc:`streams`).
+
+.. literalinclude:: ../examples/simulation.py
+   :language: python
+
 Alerts
 ------
 

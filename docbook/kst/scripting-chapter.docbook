@@ -183,6 +183,52 @@ which counts and logs the samples that match.
 </para>
 </sect1>
 
+<sect1 id="scripting-streams">
+<title>Streaming data from a program</title>
+
+<para>
+A program that produces data, such as a simulation or an instrument
+reader, can send it to &kst; directly instead of writing a file. &kst;
+shows it as a data source named <literal>IPC:<replaceable>name</replaceable></literal>,
+which behaves like a data file growing on disk: vectors, matrices, scalars
+and strings are made on it in the usual dialogs or by scripts, and plots
+follow the new data. A frame holds a fixed set of fields, each with its
+own number of samples per frame and its own quantity and units; a field
+can also hold one image per frame. The program sends groups of complete
+frames, and &kst; adds an <literal>INDEX</literal> field, the frame number.
+</para>
+
+<programlisting>
+s = k.stream("sim1", fields=[kst.field("t", quantity="Time", units="s"),
+                              kst.field("x", spf=10, units="m")],
+             buffer_frames=1000000)
+while running:
+    t, x = step()
+    s.append(t=t, x=x)
+</programlisting>
+
+<para>
+&kst; keeps the newest frames in memory, as many as the program asked for;
+older frames are dropped and read as missing data, so scrolling plots
+(<guilabel>Count from end</guilabel> in the data range) suit a stream best.
+&kst; takes in the data whatever it is doing, so a busy plot, an open
+dialog or pausing &kst; never holds up the program.
+</para>
+
+<para>
+The data belongs to the program, like a file it writes. It stays in &kst;
+when the program ends; deleting the data source, or opening another
+session, does not remove it while the program is still connected. It is
+freed when neither a program nor a data source of the session uses it any
+more. A session file can refer to <literal>IPC:<replaceable>name</replaceable></literal>:
+opened before the program has started sending, it loads anyway and fills in
+when the data arrives. The program opening the stream again starts a new
+run, which &kst; shows as if the file had been rewritten from the start.
+The <application>pykst</application> manual and the <application>kstrs</application>
+README describe the details.
+</para>
+</sect1>
+
 <sect1 id="scripting-sessions">
 <title>Sessions and the command line</title>
 
