@@ -97,6 +97,7 @@ class KSTAPP_EXPORT Server : public QObject {
     QJsonObject describe(const QJsonObject &params) const;
     QJsonObject sessionExport(Context &ctx, const QJsonObject &params);
     QJsonObject sessionWatch(Context &ctx, const QJsonObject &params);
+    QJsonValue streamMethod(Context &ctx, const QString &method, const QJsonObject &params);
     QByteArray uiFingerprint() const;
 
     ObjectStore *store() const;

@@ -44,7 +44,7 @@ fn kind<T: std::fmt::Debug>(r: Result<T, Error>) -> ErrorKind {
 #[test]
 fn hello_and_info() {
     let Some(mut k) = start() else { return };
-    assert_eq!(k.protocol_version(), "0.4");
+    assert_eq!(k.protocol_version(), "0.5");
     assert!(!k.kst_version().is_empty());
     let info = k.session_info().unwrap();
     assert_eq!(info["private"], json!(true));
@@ -148,7 +148,7 @@ fn session_calls() {
     k.open(&file).unwrap();
     assert_eq!(k.list(None, Some("answer")).unwrap().len(), 1);
     assert_eq!(k.tabs().unwrap()[0].0, 0);
-    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.4"));
+    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.5"));
 }
 
 #[test]
@@ -409,4 +409,96 @@ fn temporary_and_replace() {
     let (b, replaced) = k.create_with("scalar", json!({"name": "s", "value": 2}), CreateOptions { replace: true, ..Default::default() }).unwrap();
     assert_eq!((a.as_str(), replaced), (b.as_str(), true));
     assert_eq!(as_f64(&k.get_prop(&b, "value").unwrap()), Some(2.0));
+}
+
+// ---- IPC data sources (section 11)
+
+fn vector(k: &mut Client, ds: &str, field: &str) -> String {
+    k.create("data_vector", json!({"data_source": ds, "field": field})).unwrap()
+}
+
+#[test]
+fn stream_appends_pipelined() {
+    let Some(mut k) = start() else { return };
+    let mut s = k
+        .stream("rs1")
+        .field("t")
+        .units("Time", "s")
+        .field_spf("x", 4, kstrs::Dtype::I2)
+        .matrix("cam", kstrs::Dtype::U1)
+        .units("Intensity", "counts")
+        .geometry(0.0, 0.0, 0.5, 0.5)
+        .scalar("gain", 2.5)
+        .string("cfg", "fast")
+        .buffer_frames(1000)
+        .open()
+        .unwrap();
+    assert_eq!(s.run(), 1);
+    assert_eq!(s.buffer()["frames"], json!(1000));
+    let ds = s.data_source().to_string();
+    // 100 groups without waiting for answers; f64 values go in as i2 and u1.
+    for g in 0..100 {
+        let t = [g as f64];
+        let x: Vec<f64> = (0..4).map(|i| (g * 4 + i) as f64).collect();
+        let img: Vec<u8> = (0..6).map(|i| (g + i) as u8).collect();
+        s.push(1).values("t", &t).values("x", &x).matrix("cam", &img, 2, 3).send().unwrap();
+    }
+    // Matrices of two sizes in one group.
+    s.push(2).values("t", &[100.0, 101.0]).values("x", &[0i16; 8]).matrix("cam", &[1u8], 1, 1).matrix("cam", &[7u8; 4], 2, 2).send().unwrap();
+    s.flush().unwrap();
+    assert_eq!(s.frame_count(), 102);
+    k.wait_for_data().unwrap();
+    let t = vector(&mut k, &ds, "t");
+    let x = vector(&mut k, &ds, "x");
+    k.wait_for_data().unwrap();
+    let tv = k.values(&t).unwrap().to_f64();
+    assert_eq!(tv.len(), 102);
+    assert_eq!(tv[99], 99.0);
+    assert_eq!(k.values(&x).unwrap().to_f64()[5], 5.0);
+    let m = k.create("data_matrix", json!({"data_source": ds, "field": "cam", "frame": 101})).unwrap();
+    k.wait_for_data().unwrap();
+    assert_eq!(k.get_prop(&m, "width").unwrap(), json!(2));
+    let props = k.get(&ds, &["type", "producer", "scalars", "strings"]).unwrap();
+    assert_eq!(props["type"], json!("ipc_source"));
+    assert_eq!(props["producer"], json!(true));
+    // Errors come back from a later call.
+    let e = s.push(1).values("t", &[1.0]).send();
+    assert!(matches!(e, Err(Error::InvalidArgument(_))), "{:?}", e);
+    s.close().unwrap();
+    assert_eq!(k.get(&ds, &["producer"]).unwrap()["producer"], json!(false));
+    assert!(k.streams().unwrap().iter().any(|v| v["name"] == json!("rs1")));
+}
+
+#[test]
+fn stream_in_use_and_delete() {
+    let Some(mut k) = start() else { return };
+    let s = k.stream("rs2").field("a").open().unwrap();
+    let e = k.stream("rs2").field("a").open();
+    assert_eq!(kind(e.map(|_| ())), ErrorKind::InUse);
+    // A session data source before any producer: it waits, then fills in.
+    let ds = k.create("data_source", json!({"file": kstrs::path("IPC:rs3")})).unwrap();
+    assert_eq!(k.get_prop(&ds, "initialized").unwrap(), json!(false));
+    let mut p = k.stream("rs3").field("a").open().unwrap();
+    p.push(3).values("a", &[1.0, 2.0, 3.0]).send().unwrap();
+    p.flush().unwrap();
+    k.wait_for_data().unwrap();
+    let v = vector(&mut k, &ds, "a");
+    k.wait_for_data().unwrap();
+    assert_eq!(k.values(&v).unwrap().to_f64(), vec![1.0, 2.0, 3.0]);
+    k.delete_stream("rs3").unwrap();
+    k.wait_for_data().unwrap();
+    assert_eq!(k.get_prop(&ds, "initialized").unwrap(), json!(false));
+    drop(s);
+    drop(p);
+}
+
+#[test]
+fn stream_big_group_is_split() {
+    let Some(k) = start() else { return };
+    // 3 frames of a 1500×1500 f8 matrix: 54 MB, more than 16 MiB: sent as 3 appends.
+    let mut s = k.stream("rs4").field("t").matrix("m", kstrs::Dtype::F8).open().unwrap();
+    let img = vec![1.5f64; 3 * 1500 * 1500];
+    s.push(3).values("t", &[0.0, 1.0, 2.0]).matrix("m", &img, 1500, 1500).send().unwrap();
+    s.flush().unwrap();
+    assert_eq!(s.frame_count(), 3);
 }

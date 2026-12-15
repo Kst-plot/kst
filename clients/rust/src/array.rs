@@ -9,6 +9,8 @@ pub trait Element: Copy {
     /// The protocol's name for it, e.g. `"f8"`.
     const DTYPE: &'static str;
     fn put_le(self, out: &mut Vec<u8>);
+    /// The value as `f64` (for converting to another dtype).
+    fn to_f64(self) -> f64;
 }
 
 macro_rules! element {
@@ -17,6 +19,9 @@ macro_rules! element {
             const DTYPE: &'static str = $name;
             fn put_le(self, out: &mut Vec<u8>) {
                 out.extend_from_slice(&self.to_le_bytes());
+            }
+            fn to_f64(self) -> f64 {
+                self as f64
             }
         }
     };

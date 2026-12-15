@@ -6,8 +6,9 @@ images, export; protocol version `0.2`) **reviewed 2026-12-10**; phase 1b
 additions (data-object plugins, spectrograms; protocol version `0.3`)
 **reviewed 2026-12-10** (section 8.2). Phase 3 additions (live updates:
 notifications for polling, temporary objects, `replace`, notifications,
-the event monitor; protocol version `0.4`; section 10) **draft 2026-12-14,
-not reviewed**.
+the event monitor; protocol version `0.4`; section 10) **reviewed 2026-12-14**.
+Phase 4 additions (streams; protocol version `0.5`; section 11) **draft
+2026-12-14, not reviewed**.
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -226,7 +227,8 @@ waiting for a response. Events defined in protocol 0.1:
 | `session.closing` | `{"reason": "quit"}` | kst is quitting normally; the connection closes right after. Lets clients tell a normal quit from a crash (scenario 6). |
 | `protocol_error` | `{"message": ..., "detail": ...}` | a framing error; the connection closes right after. |
 
-*(since 0.4)* `data.changed`, `ui.changed`: section 10.1.
+*(since 0.4)* `data.changed`, `ui.changed`: section 10.1. Streams (0.5) add
+no events.
 *(phase 5)* `action`, view events. Clients must ignore events they do not
 know.
 
@@ -276,12 +278,12 @@ connection first (`hello_required`).
 
 ```json
 {"jsonrpc": "2.0", "id": 0, "method": "hello",
- "params": {"protocol_versions": ["0.4"],
+ "params": {"protocol_versions": ["0.5"],
             "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
 ```
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
-  "protocol_version": "0.4",
+  "protocol_version": "0.5",
   "kst_version": "3.2.1",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
@@ -361,7 +363,7 @@ and docs are generated from it.
 ```
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
-  "protocol_version": "0.4",
+  "protocol_version": "0.5",
   "kst_version": "3.2.1",
   "types": {
     "object": {
@@ -611,6 +613,9 @@ types.
 | `session.watch` | `{data?, ui?}` | `{generation, serial}` | Notifications on/off: section 10.1 *(since 0.4)*. |
 | `session.notify` | `{message, level?, timeout_ms?}` | `{}` | Section 10.5 *(since 0.4)*. |
 
+`stream.open`, `stream.append`, `stream.close`, `stream.delete`, `stream.list`: section 11
+*(since 0.5)*.
+
 Session properties (`session.get`/`set`, also listed in `describe` under the
 pseudo-type `session`):
 
@@ -716,8 +721,9 @@ therefore never undone silently. A deleted object disables its dialog.
 
 Reads are `hello`, `describe`, `object.get`, `object.list`, `session.info`,
 `session.get`, `session.tabs`, `session.export`, `object.call` on
-methods with `writes: false`, and (*since 0.4*) `session.watch` and
-`session.notify`. Everything else writes. A batch writes if any of its
+methods with `writes: false`, (*since 0.4*) `session.watch` and
+`session.notify`, and (*since 0.5*) `stream.list`. `stream.append` is not
+gated at all (section 11.4). Everything else writes. A batch writes if any of its
 requests does.
 
 A waiting request has not started: `ping` reports why (`gui.blocked`), and
@@ -733,7 +739,8 @@ When a connection closes, kst drops its queued requests. A request already
 running finishes; its response is discarded. If the session was started with
 `--ipc-owned` and this was the owner, kst exits. *(since 0.4)* The
 connection's notifications stop, and its temporary objects are deleted (section
-10.4).
+10.4). *(since 0.5)* The streams it produced have no producer any more; their
+data stays (section 11.2).
 
 ### 6.5 Slow readers
 
@@ -1142,7 +1149,7 @@ number of dimensions for the property) are answered with `invalid_params`
 - A response that would exceed `max_frame_length` fails with
   `operation_failed`, "too large for one frame"; nothing is sent in part.
   Data vectors can be read a frame range at a time (`read`, section 10.2).
-- Events never carry blobs (protocol 0.4 included).
+- Events never carry blobs (protocols 0.4 and 0.5 included).
 
 ### 9.5 Example
 
@@ -1426,7 +1433,323 @@ several → an error naming them, unless `most_recent=True`.
 - *(settled 2026-12-14)* Notifications in the status bar, orange for warnings,
   red for errors (10.5).
 
-## 11. Conformance
+## 11. IPC data sources (streams) *(since 0.5)*
+
+Phase 4 of `ipc_plan.md` (use case ii). A **producer** (a simulation, an
+acquisition program) streams frames of data over the IPC socket into an
+in-memory data source inside kst. Nothing touches the disk. kst shows it as
+an ordinary data source named **`IPC:<name>`**, providing vectors,
+matrices, scalars and strings like any other: data vectors with "last N
+frames", skip and average, data matrices by frame, the data wizard,
+equations over its fields, and `.kst` layouts that refer to it.
+
+Rates designed for: kst updating the display at 5–30 Hz, and around 6
+fields at 1 kHz from one producer (about 48 KB/s). Much more works; see the
+measurements in the phase 4 notes.
+
+### 11.1 Model
+
+- A source has a **name** (1–64 characters from `A–Z a–z 0–9 _ . -`).
+  kst may have any number of them; each has at most one producer.
+- Data arrives in **frames**, numbered from **0** (the first frame
+  received) upwards. The **frame layout** is fixed when the producer
+  initializes the source (11.3):
+  - **vector fields**, each with a **dtype** (section 9.2; default `f8`)
+    and **samples per frame** (`spf`, default 1): frame `f` of a field
+    with `spf = 10` is its samples `10f … 10f+9`;
+  - **matrix fields**, each with a dtype: exactly **one matrix per frame**.
+    Its size may change from frame to frame; its geometry (`x_min`,
+    `y_min`, `x_step`, `y_step`) is fixed by the layout.
+- Every frame carries **every field**: the producer sends groups of N
+  complete frames, never part of one. There is no "hold the last value":
+  a matrix field gets a matrix in every frame, like a vector field gets
+  its samples.
+- A field may have a **quantity** and **units** (e.g. `"Angular rate"`,
+  `"deg/s"`), as dirfile and ssdb fields do: kst uses them for axis and
+  legend labels (`Angular rate \[deg/s\]`), and they are the field's
+  `quantity` and `units` meta strings. A matrix field's `quantity` and
+  `units` describe its values (kst's `z_` meta strings, used in the image
+  title), and it may also have `x_quantity`, `x_units`, `y_quantity`,
+  `y_units` for its axes.
+- **Static scalars and strings** are given with the layout (like the
+  constants of a dirfile or ssdb) and do not change during a run.
+- Every source also has the vector field **`INDEX`**: the frame number
+  (`spf` 1, computed, costs no memory). The producer cannot declare a field
+  of that name. A vector field named `TIME`, `Time` or `time` is offered as
+  a time axis, as for every data source (the producer sends it like any
+  other field).
+- **Buffer:** a circular buffer keeps the **newest** frames. When it is
+  full, the oldest frames are dropped (from all fields together). The frame
+  number keeps increasing; dropped frames are no longer readable: a vector
+  reads them as **NaN**, a data matrix of a dropped frame reads as one NaN
+  pixel. So a "last N frames" vector is unaffected (as long as N frames
+  fit), and a vector over a fixed frame range shows a gap instead of
+  drifting. Its size is chosen **only by the producer**, at
+  initialization, in frames or in bytes (11.3); kst's GUI does not change
+  it. Samples are held in the field's dtype (an `i2` field costs 2 bytes a
+  sample) and converted to doubles when read.
+- **A source is like a data file on disk**, owned by its producer, who
+  creates and fills it. It lives in the kst process, not in a session.
+  The session's `IPC:<name>` data source only reads it, like a data source
+  reads a file: deleting the data source, or replacing the session, does
+  nothing to the source or to the producer's connection, and a new
+  `IPC:<name>` data source sees everything buffered. The only question is
+  when the "file" is deleted (11.2).
+
+### 11.2 Lifetime
+
+| event | what happens |
+|---|---|
+| `stream.open` of a name that does not exist | the source is made, with its layout and no frames: run 1 |
+| `stream.open` of an existing source with no producer, or by its own producer | **re-initialization**: all frames are dropped, the frame number starts again at 0, `run` grows by 1, and the layout, static scalars and strings and buffer size are replaced. Readers see a file that was truncated: vectors start over (kst's usual handling) |
+| `stream.open` while another connection is its producer | `in_use` (data: `producer`, that connection's `client_id`). Another client can of course open a source of another name |
+| `stream.close`, or the producer's connection closes | the source has **no producer**. Its data **stays**, and is shown as before |
+| its data source is deleted (data manager, `object.delete`), or the session is replaced (*File → New*, *File → Open*, `session.clear`, `session.open`) | **while a producer is connected:** nothing happens to the source: its data, frame numbers and producer stay, and a data source for it made later (from a loaded file, the data wizard, a script) shows everything buffered. **With no producer:** see the next row |
+| **no producer and no data source refers to it** | the source is **deleted** and its memory freed. kst checks when the producer goes, when a data source is deleted, and when a session has finished loading (not in between), so opening a session that refers to the source keeps it, even after its producer has gone |
+| `stream.delete {name}` (11.6) | the source is deleted at once, whoever refers to it |
+| kst exits | all sources are gone |
+
+**A re-initialization with a different layout** (the only way a layout
+changes; a run cannot change it):
+
+| change | the session's vectors, matrices, scalars, strings |
+|---|---|
+| field kept (same or different `spf` or dtype) | start over at frame 0 like any field (a truncated file), at the new `spf` |
+| field removed (or renamed: kst cannot tell, it is a removal and an addition) | keep their field name and show no data, like a missing field of a dirfile or ssdb source; not deleted; filled again by a later run that has the field |
+| field added | offered for new vectors (data wizard, `fields`) |
+| static scalar or string changed / added / removed | new value / appears / keeps its name and reads NaN or `""` |
+| matrix geometry changed | at the next update |
+
+**A session that refers to an unknown source** (a `.kst` file with
+`IPC:sim1`, opened before any producer has initialized `sim1`) loads
+anyway, as with an ssdb source whose server is not there yet: its data
+source, vectors, matrices and plots exist, with no data. When a producer
+initializes `sim1`, they fill in. (Use case ii: a layout designed in the GUI
+is a template for every run.)
+
+### 11.3 `stream.open`: initialization
+
+```json
+{"method": "stream.open",
+ "params": {"name": "sim1",
+            "buffer": {"bytes": 2147483648},
+            "fields": [{"name": "t", "quantity": "Time", "units": "s"},
+                       {"name": "x", "spf": 10, "dtype": "f4",
+                        "quantity": "Position", "units": "m"},
+                       {"name": "counts", "dtype": "u2"},
+                       {"name": "camera", "matrix": true, "dtype": "u2",
+                        "x_step": 0.1, "y_step": 0.1, "quantity": "Intensity", "units": "counts",
+                        "x_quantity": "x", "x_units": "mm", "y_quantity": "y", "y_units": "mm"}],
+            "scalars": {"gain": 2.5, "run_number": 17},
+            "strings": {"config": "fast", "site": "lab 2"}}}
+```
+→
+```json
+{"name": "sim1", "run": 3, "data_source": "DS2",
+ "buffer": {"frames": 1747626, "bytes": 2147483648}}
+```
+
+| param | type | default | meaning |
+|---|---|---|---|
+| `name` | string | required | the source is `IPC:<name>` |
+| `fields` | list | required, at least one | the frame layout, in this order. Each `{"name", "dtype"?, "spf"?, "quantity"?, "units"?}` for a vector field, or `{"name", "matrix": true, "dtype"?, "x_min"?, "y_min"?, "x_step"?, "y_step"?, "quantity"?, "units"?, "x_quantity"?, "x_units"?, "y_quantity"?, "y_units"?}` for a matrix field (geometry default 0, 0, 1, 1; quantity and units default empty); a bare string is a vector field with defaults. Names unique among all fields, scalars and strings; not `INDEX` |
+| `buffer` | object | `{"bytes": <default>}` | `{"frames": N}` keeps the newest N frames; `{"bytes": N}` keeps the newest frames that fit in N bytes of samples. Default: 1 GiB, or a quarter of the machine's RAM if that is smaller. At least one frame is always kept |
+| `scalars` | object | `{}` | static scalars: name → number |
+| `strings` | object | `{}` | static strings: name → string |
+
+- Makes this connection the producer and (re)initializes the source
+  (11.2).
+- Makes sure the session has the `IPC:<name>` data source (creating it if
+  needed) and returns its handle in `data_source`, so a client can build
+  vectors on it at once. The fields exist from now on, with 0 frames.
+- The result's `buffer` gives the size as given and, when it can be
+  worked out, the other one: without matrix fields every frame has the
+  same size, so frames and bytes convert; with matrix fields (whose size
+  varies) the other one is `null`.
+- `writes: true` (it changes the session).
+
+### 11.4 `stream.append`: streaming
+
+```json
+{"method": "stream.append",
+ "params": {"name": "sim1", "frames": 33,
+            "data": {"t":      {"$blob": 0, "dtype": "f8", "shape": [33]},
+                     "x":      {"$blob": 1, "dtype": "f4", "shape": [330]},
+                     "counts": {"$blob": 2, "dtype": "u2", "shape": [33]},
+                     "camera": {"$blob": 3, "dtype": "u2", "shape": [33, 480, 640]}}}}
+```
+→ `{"frame_count": 4128}`
+
+| param | type | meaning |
+|---|---|---|
+| `name` | string | a source this connection is the producer of; otherwise `invalid_params` (hint: `stream.open` first, or another connection is its producer) |
+| `frames` | int ≥ 1 | N, the number of complete frames in this group |
+| `data` | object | **every** field of the layout → its data for the N frames (a missing or unknown field → `invalid_params`). A vector field: an `array` of shape `[N × spf]` in the field's dtype. A matrix field: either one `array` of shape `[N, height, width]` (all N matrices the same size), or a list of N 2-d `array`s (sizes may differ), each in the field's dtype |
+
+- Arrays must have the field's dtype exactly (`invalid_params` otherwise;
+  a client converts before sending). Plain JSON numbers (section 9.3) are
+  accepted too and converted.
+- Appends the N frames. The result is the frame number after the last
+  frame received (`frame_count`), counting dropped frames too.
+- Nothing is appended if any part is invalid. A group bigger than the
+  buffer keeps only its newest frames.
+
+**Where it runs: a threaded receiver.** Appends never need the GUI thread.
+When none of this connection's earlier requests is still waiting for or
+running on the GUI thread, kst's IPC I/O thread stores the frames at once,
+under the data source's own lock, so data keeps flowing while the GUI is
+busy (a long file open, a dialog: appends are not held by the execution
+gate, section 6.3), and while kst is paused. Otherwise an append waits its
+turn behind those requests, so a connection's requests still take effect
+in the order sent. In particular a producer may send `stream.open` and its first
+appends without waiting for the answer: the appends wait behind the open
+(which runs on the GUI thread) and go into the new run; if the open fails,
+they fail too (`invalid_params`: not the producer). There is no thread to
+start per source: the receiver is kst's IPC I/O thread. The ring buffer
+grows as data arrives, up to its size, rather than being allocated at
+`stream.open`.
+
+The receiver writes straight into the ring buffer and advances the frame
+count as soon as a group has arrived, whatever the GUI thread is doing,
+like a data file growing on disk. kst reads it like one: each update
+cycle takes the frame count once, at its start, so every reader in one
+cycle sees the same frames, and asks for updates as for any data source
+with new data, so plots follow at kst's update rate (`update_period_ms`)
+however fast appends come. The receiver and readers share a short lock
+(one copy per read or append). One difference from a file: a full buffer
+drops its oldest frames while a cycle may be reading them, so in that
+cycle a reader at the very oldest edge (a "last N" vector with N close to
+the buffer's size) may get NaN for a frame another field still read; the
+next update corrects it.
+
+**Pipelining.** A producer need not wait for each answer before sending the
+next group; the client libraries keep several in flight and report an
+error from an earlier append at the next call (11.7).
+
+### 11.5 Flow control
+
+- **Data is never dropped for being too fast**, only by the ring buffer,
+  oldest first. The receiving thread reads each connection as fast as it
+  can and copies into the ring buffer; nothing waits for the GUI thread.
+  The only other buffer is the **OS socket buffer** (the kernel's; about
+  200 KB for a Unix socket on Linux), which smooths short bursts: if the
+  producer writes faster than kst can receive, it fills and the
+  producer's `write()` **blocks** until kst catches up. kst's memory is
+  bounded by the ring buffer.
+- An append is read and stored whole, up to the protocol's limit for one
+  frame (`max_frame_length`, 1 GiB, section 2; bigger is a framing error).
+  The client libraries split large groups into appends of at most 16 MiB
+  (11.8), which avoids holding a big frame in memory twice.
+- **Pausing kst, or a busy GUI, never blocks the producer:** frames are
+  stored (and old ones dropped) meanwhile; plots catch up at the next
+  update.
+- A producer must read kst's answers: unread answers count towards the
+  256 MiB output limit (section 6.5). The client libraries do this.
+
+### 11.6 `stream.close`, `stream.delete`, `stream.list`
+
+- `stream.close {name}` → `{}`: this connection stops being the producer
+  (as if it had disconnected; 11.2). Not an error if it was not.
+- `stream.delete {name}` → `{}`: deletes the source and frees its memory
+  now (any client may). Data sources that refer to it then have no data,
+  like a session's data source of a source nobody has opened yet (11.2);
+  its producer, if any, is no longer one (its next `stream.append` fails
+  with `invalid_params`). Unknown name → `invalid_params`. `writes: true`.
+- `stream.list` → `{"streams": [{"name": "sim1", "run": 3, "producer": true,
+  "frame_count": 4128, "first_frame": 0, "data_source": "DS2"}, ...]}`.
+  `data_source` is `null` if the session has none for it. A read.
+
+### 11.7 The `ipc_source` type
+
+A data source whose file is `IPC:<name>` has the type **`ipc_source`**
+(named so it does not clash with the client libraries' `Stream` producer
+objects; inherits `data_source`, handle prefix `DS`). `object.create` of a
+`data_source` with `file: "IPC:<name>"` gives the session's data source of
+that source, making it if needed, whether or not the source exists yet
+(11.2). `object.delete` deletes the session's data source, not the source.
+All properties are read-only; nothing about a source is set except by its
+producer.
+
+| property | type | meaning |
+|---|---|---|
+| `stream_name` | string | `<name>` |
+| `initialized` | bool | a producer has initialized it (false for a source a session refers to that no producer has made yet, 11.2) |
+| `producer` | bool | a producer is connected |
+| `run` | int | grows at each initialization |
+| `frame_count` | int | (from `data_source`) frames received, as visible at the last update |
+| `first_frame` | int | oldest frame held; earlier ones read as NaN |
+| `buffer` | object | `{"frames": n, "bytes": null}` or `{"frames": null, "bytes": n}`, as given (11.3) |
+| `buffer_used` | int | bytes held now |
+
+The data source has no configuration dialog.
+
+**Live updates (section 10):** new frames make kst update, so watching
+clients get `data.changed` at kst's update rate, and `data_vector.read`
+(10.2) returns the new frames by absolute frame number (dropped frames as
+NaN). A re-initialization looks like a truncated file: `frame_end` goes
+down; clients watch `run` (or `frame_end` going down) to start over. A
+producer connecting or leaving, and a re-initialization, also cause
+`data.changed`.
+
+### 11.8 Client libraries
+
+Not wire protocol; both libraries offer the same. A stream uses **its own
+connection** to the same kst socket, opened by the library, so it does not
+tie up the client's connection for control calls, and back-pressure on the
+stream never delays them.
+
+```rust
+let mut k = kstrs::Client::connect_or_start(Some("sim"), Default::default())?;
+let mut s = k.stream("sim1")
+    .field("t").units("Time", "s")
+    .field_spf("x", 10, Dtype::F4).units("Position", "m").matrix("camera", Dtype::U2)
+    .scalar("gain", 2.5).string("config", "fast")
+    .buffer_frames(1_000_000)
+    .open()?;
+k.open_session("sim_layout.kst")?;          // a layout that refers to IPC:sim1
+loop {
+    step(&mut t, &mut x, &mut img);
+    s.push(n).values("t", &t).values("x", &x).matrix("camera", &img, 480, 640).send()?;
+}
+s.close()?;                                  // or drop it: the data stays in kst
+```
+
+```python
+s = k.stream("sim1", fields=[pykst.field("t", quantity="Time", units="s"),
+                              pykst.field("x", spf=10, dtype="f4", units="m")],
+             scalars={"gain": 2.5}, buffer_frames=1_000_000)
+s.append(t=t, x=x)                           # NumPy arrays: N frames of every field
+s.close()
+```
+
+- `send()` / `append()` do not wait for the answer: up to 8 appends are in
+  flight; an error from one is returned by a later call or by `flush()`,
+  which waits for all answers. They convert to the field's dtype.
+- Dropping (Rust) or closing the stream closes its connection; the data
+  stays in kst.
+- A group of more than 16 MiB is sent as several appends of whole frames
+  (frames carry no numbers, so this changes nothing for kst).
+
+### 11.9 Decisions and open questions
+
+- *(decided 2026-12-15, by the user)* Name `IPC:<name>`; complete frames
+  only, every field in every frame (matrices too, no hold); typed fields
+  with optional quantity and units;
+  static scalars and strings; buffer size set only by the producer, in
+  frames or bytes; no configuration dialog; no `frame_rate` (the producer
+  sends its own time field); an unknown source in a loaded session waits
+  like ssdb; re-initialization resets; one producer per source; data
+  stays after disconnect; flow control blocks, never drops; a threaded
+  receiver, so pausing or a busy GUI never blocks the producer; a stream
+  uses its own connection to the same socket.
+- *(decided 2026-12-15, by the user)* A source is like a data file on
+  disk, owned by its producer; kst's data source only reads it. Deleting
+  the data source or replacing the session leaves it alone. It is deleted
+  when it has neither a producer nor a data source referring to it,
+  checked after a session load finishes (so a session that refers to it
+  keeps it), or by `stream.delete`.
+
+## 12. Conformance
 
 `tests/ipc/` holds the conformance tests. They start a private headless kst
 (`--headless --ipc-socket ... --ipc-owned`) and drive it through both

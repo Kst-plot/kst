@@ -115,6 +115,7 @@ struct FoundPlugin
 
 typedef QList<FoundPlugin> PluginList;
 static PluginList _pluginList;
+static PluginList _builtinPlugins;
 
 
 void DataSourcePluginManager::cleanupForExit() {
@@ -161,7 +162,7 @@ QString DataSourcePluginManager::obtainFile(const QString& source) {
 
 // Scans for plugins and stores the information for them in "_pluginList"
 static void scanPlugins() {
-  PluginList tmpList;
+  PluginList tmpList = _builtinPlugins;
 
   Debug::self()->log(DataSource::tr("Scanning for data-source plugins."));
 
@@ -207,6 +208,15 @@ void DataSourcePluginManager::initPlugins() {
   QMutexLocker locker(&managerMutex);
   if (_pluginList.isEmpty()) {
       scanPlugins();
+  }
+}
+
+void DataSourcePluginManager::registerBuiltinPlugin(DataSourcePluginInterface *plugin) {
+  QMutexLocker locker(&managerMutex);
+  const FoundPlugin found{SharedPtr<DataSourcePluginInterface>(plugin), QString()};
+  _builtinPlugins.append(found);
+  if (!_pluginList.isEmpty()) {
+    _pluginList.append(found);   // already scanned
   }
 }
 

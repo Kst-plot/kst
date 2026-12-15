@@ -52,6 +52,12 @@ kst_add_test(testipcprotocol
   LIBS Kst6App
   LABELS unit)
 
+# The ring buffer of IPC data sources (devel-docs/ipc_protocol.md, section 11)
+kst_add_test(testipcstream
+  SOURCES testipcstream.cpp
+  LIBS Kst6App
+  LABELS unit)
+
 # 1D rail-clustering and span-equalization cleanup layout solver (devel-docs/CLEANUP_LAYOUT_SPEC.md)
 kst_add_test(testcleanuplayout
   SOURCES testcleanuplayout.cpp ${PROJECT_SOURCE_DIR}/src/libkstapp/cleanuplayoutsolver.cpp

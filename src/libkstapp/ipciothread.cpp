@@ -12,6 +12,7 @@
 
 #include "ipciothread.h"
 #include "ipcqueue.h"
+#include "ipcstream.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -431,6 +432,31 @@ void IoServer::handleFrame(Connection *c, const QByteArray &json, const QList<QB
   }
   if (method == QLatin1String("cancel")) {
     handleCancel(c, hasId ? id : QJsonValue(QJsonValue::Undefined), params);
+    return;
+  }
+
+  if (method == QLatin1String("stream.append") && _shared->connectionIdle(c->id)) {
+    // Section 11.4: appends do not need the GUI thread.  Only when none of
+    // this connection's requests waits for it, so they keep their order.
+    try {
+      const QJsonObject result = StreamRegistry::self()->append(c->id, params, blobs);
+      if (hasId) {
+        write(c, resultResponse(id, result));
+      }
+    } catch (Error &e) {
+      if (!e.data.contains(QStringLiteral("method"))) {
+        e.data.insert(QStringLiteral("method"), method);
+      }
+      if (hasId) {
+        write(c, errorResponse(id, e));
+      }
+    } catch (const std::exception &e) {
+      if (hasId) {
+        write(c, errorResponse(id, Error{ErrorCode::Internal,
+                                         QStringLiteral("internal error: %1").arg(QString::fromUtf8(e.what())),
+                                         QJsonObject()}));
+      }
+    }
     return;
   }
 

@@ -19,6 +19,7 @@
 #include <QtTest>
 
 #include <cmath>
+#include <limits>
 #include <functional>
 #include <memory>
 
@@ -26,6 +27,7 @@
 #include "applicationsettingsdialog.h"
 #include "config.h"
 #include "document.h"
+#include "datavector.h"
 #include "editablevector.h"
 #include "matrix.h"
 #include "namedobject.h"
@@ -75,6 +77,12 @@ class Client {
       const QJsonValue id(++_nextId);
       send(makeRequest(method, params, id), blobs);
       return waitFor(id).toObject();
+    }
+    // Sends a request whose frame carries blobs; returns its id.
+    QJsonValue requestWithBlobs(const QString &method, const QJsonObject &params, const QList<QByteArray> &blobs) {
+      const QJsonValue id(++_nextId);
+      send(makeRequest(method, params, id), blobs);
+      return id;
     }
     // The blobs of the message waitFor() returned last.
     QList<QByteArray> lastBlobs;
@@ -127,7 +135,7 @@ class Client {
     }
     QJsonObject hello() {
       QJsonObject p;
-      p.insert("protocol_versions", QJsonArray{"0.4"});
+      p.insert("protocol_versions", QJsonArray{"0.5"});
       p.insert("client", "testipcserver");
       return call("hello", p);
     }
@@ -366,7 +374,7 @@ private Q_SLOTS:
     auto c = connectClient(false);
     const QJsonObject r = c->hello();
     const QJsonObject res = result(r);
-    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.4"));
+    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.5"));
     QVERIFY(res.value("client_id").toInt() > 0);
     QCOMPARE(res.value("kst_version").toString(), QStringLiteral(KSTVERSION));
     QCOMPARE(res.value("session").toObject().value("private").toBool(), true);
@@ -381,7 +389,7 @@ private Q_SLOTS:
     QCOMPARE(errorName(r), QStringLiteral("version_mismatch"));
     QCOMPARE(errorCode(r), 1);
     const QJsonObject data = r.value("error").toObject().value("data").toObject();
-    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.4"));
+    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.5"));
     // Still not past hello.
     QCOMPARE(errorName(c->call("object.list")), QStringLiteral("hello_required"));
   }
@@ -1212,7 +1220,7 @@ private Q_SLOTS:
   void describe() {
     auto c = connectClient();
     const QJsonObject d = result(c->call("describe"));
-    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.4"));
+    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.5"));
     const QJsonObject types = d.value("types").toObject();
     for (const char *t : {"object", "data_source", "vector", "data_vector", "generated_vector", "scalar",
                           "data_scalar", "vector_scalar", "string", "data_string", "matrix", "data_matrix",
@@ -1402,6 +1410,307 @@ private Q_SLOTS:
 
   // A client that does not read: its notifications wait, merged into one of
   // each kind, while more than 64 KiB is unread (section 10.1).
+  // ---- IPC data sources (section 11)
+
+  // The values of a vector, read by a client.
+  QVector<double> vectorValues(Client *c, const QString &handle) {
+    const QJsonObject r = c->call("object.get", obj({{"handle", handle}, {"props", QJsonArray{"values"}}}));
+    return blobDoubles(result(r).value("props").toObject().value("values"), c->lastBlobs);
+  }
+
+  QJsonObject sourceProps(Client *c, const QString &handle) {
+    return result(c->call("object.get", obj({{"handle", handle}}))).value("props").toObject();
+  }
+
+  static bool sameValues(const QVector<double> &a, const QVector<double> &b) {
+    if (a.size() != b.size()) {
+      return false;
+    }
+    for (int i = 0; i < a.size(); ++i) {
+      if (!(a[i] == b[i] || (std::isnan(a[i]) && std::isnan(b[i])))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void streamOpenAppendRead() {
+    auto p = connectClient();
+    auto r = connectClient();
+    const QJsonArray fields{
+      obj({{"name", "t"}, {"quantity", "Time"}, {"units", "s"}}),
+      obj({{"name", "x"}, {"spf", 2}, {"dtype", "i2"}}),
+      obj({{"name", "img"}, {"matrix", true}, {"dtype", "u1"}, {"x_step", 0.5}, {"units", "counts"}})};
+    // open and the first appends without waiting: the appends wait behind the open.
+    const QJsonValue openId = p->request("stream.open", obj({{"name", "s1"}, {"fields", fields},
+                                                            {"scalars", obj({{"gain", 2.5}})},
+                                                            {"strings", obj({{"site", "lab"}})}}));
+    QVector<qint16> x{1, 2, 3, 4};
+    const QByteArray xb(reinterpret_cast<const char *>(x.constData()), int(x.size() * 2));
+    const QByteArray img("\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c", 12);   // 2 frames of 2x3
+    const QJsonValue a1 = p->requestWithBlobs("stream.append",
+      obj({{"name", "s1"}, {"frames", 2},
+           {"data", obj({{"t", blobRef(0, "f8", {2})}, {"x", blobRef(1, "i2", {4})},
+                         {"img", blobRef(2, "u1", {2, 2, 3})}})}}),
+      {doubles({0.5, 1.5}), xb, img});
+    // Plain JSON too; matrices as a list of 2-d arrays of different sizes.
+    const QJsonValue a2 = p->request("stream.append",
+      obj({{"name", "s1"}, {"frames", 1},
+           {"data", obj({{"t", QJsonArray{2.5}}, {"x", QJsonArray{5, 6}}, {"img", QJsonArray{QJsonArray{QJsonArray{9}}}}})}}));
+    const QJsonObject opened = result(p->waitFor(openId).toObject());
+    QCOMPARE(opened.value("run").toInt(), 1);
+    const QString ds = opened.value("data_source").toString();
+    QVERIFY(!ds.isEmpty());
+    QCOMPARE(opened.value("buffer").toObject().value("frames"), QJsonValue(QJsonValue::Null));   // matrices: unknown
+    QCOMPARE(result(p->waitFor(a1).toObject()).value("frame_count").toInt(), 2);
+    QCOMPARE(result(p->waitFor(a2).toObject()).value("frame_count").toInt(), 3);
+
+    QVERIFY(r->call("session.wait_for_data").contains("result"));
+    QJsonObject props = sourceProps(r.get(), ds);
+    QCOMPARE(props.value("type").toString(), QStringLiteral("ipc_source"));
+    QCOMPARE(props.value("file").toString(), QStringLiteral("IPC:s1"));
+    QCOMPARE(props.value("frame_count").toInt(), 3);
+    QCOMPARE(props.value("producer").toBool(), true);
+    QCOMPARE(props.value("initialized").toBool(), true);
+    QCOMPARE(props.value("fields").toArray(), (QJsonArray{"INDEX", "t", "x"}));
+    QCOMPARE(props.value("matrices").toArray(), QJsonArray{"img"});
+    QCOMPARE(props.value("scalars").toArray(), QJsonArray{"gain"});
+    QCOMPARE(props.value("strings").toArray(), QJsonArray{"site"});
+
+    auto make = [&](const QString &type, const QJsonObject &p2) {
+      return result(r->call("object.create", obj({{"type", type}, {"props", p2}}))).value("handle").toString();
+    };
+    const QString t = make("data_vector", obj({{"data_source", ds}, {"field", "t"}}));
+    const QString xv = make("data_vector", obj({{"data_source", ds}, {"field", "x"}}));
+    const QString index = make("data_vector", obj({{"data_source", ds}, {"field", "INDEX"}}));
+    const QString m = make("data_matrix", obj({{"data_source", ds}, {"field", "img"}, {"frame", 1}}));
+    const QString gain = make("data_scalar", obj({{"data_source", ds}, {"field", "gain"}}));
+    QVERIFY(!m.isEmpty() && !gain.isEmpty());
+    QVERIFY(r->call("session.wait_for_data").contains("result"));
+    QCOMPARE(vectorValues(r.get(), t), (QVector<double>{0.5, 1.5, 2.5}));
+    QCOMPARE(vectorValues(r.get(), xv), (QVector<double>{1, 2, 3, 4, 5}));   // last frame: first sample (kst's rule)
+    QCOMPARE(vectorValues(r.get(), index), (QVector<double>{0, 1, 2}));
+    const QJsonObject mp = result(r->call("object.get", obj({{"handle", m}, {"props", QJsonArray{"values", "width", "height", "x_step"}}})))
+                             .value("props").toObject();
+    QCOMPARE(mp.value("width").toInt(), 3);
+    QCOMPARE(mp.value("height").toInt(), 2);
+    QCOMPARE(mp.value("x_step").toDouble(), 0.5);
+    QCOMPARE(blobDoubles(mp.value("values"), r->lastBlobs), (QVector<double>{7, 8, 9, 10, 11, 12}));
+    QCOMPARE(result(r->call("object.get", obj({{"handle", gain}, {"props", QJsonArray{"value"}}})))
+               .value("props").toObject().value("value").toDouble(), 2.5);
+    // Quantity and units reach the vector's label.
+    const QJsonObject lp = result(r->call("object.get", obj({{"handle", t}}))).value("props").toObject();
+    Q_UNUSED(lp)
+    DataVectorPtr tv = kst_cast<DataVector>(window()->document()->objectStore()->retrieveObject(t));
+    QVERIFY(tv);
+    QCOMPARE(tv->labelInfo().units, QStringLiteral("s"));
+    QCOMPARE(tv->labelInfo().quantity, QStringLiteral("Time"));
+  }
+
+  void streamBufferDropsOldest() {
+    auto p = connectClient();
+    const QString ds = result(p->call("stream.open", obj({{"name", "s2"}, {"fields", QJsonArray{"a"}},
+                                                         {"buffer", obj({{"frames", 4}})}})))
+                         .value("data_source").toString();
+    QVector<double> v;
+    for (int i = 0; i < 10; ++i) {
+      v << i * 10;
+    }
+    QCOMPARE(result(p->callWithBlobs("stream.append", obj({{"name", "s2"}, {"frames", 10},
+                                                           {"data", obj({{"a", blobRef(0, "f8", {10})}})}}),
+                                     {doubles(v)})).value("frame_count").toInt(), 10);
+    const QString all = result(p->call("object.create", obj({{"type", "data_vector"},
+                                 {"props", obj({{"data_source", ds}, {"field", "a"}})}}))).value("handle").toString();
+    const QString last = result(p->call("object.create", obj({{"type", "data_vector"},
+                                  {"props", obj({{"data_source", ds}, {"field", "a"}, {"count_from_end", true}, {"num_frames", 3}})}})))
+                           .value("handle").toString();
+    QVERIFY(p->call("session.wait_for_data").contains("result"));
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    QVERIFY(sameValues(vectorValues(p.get(), all), {nan, nan, nan, nan, nan, nan, 60, 70, 80, 90}));
+    QCOMPARE(vectorValues(p.get(), last), (QVector<double>{70, 80, 90}));
+    const QJsonObject props = sourceProps(p.get(), ds);
+    QCOMPARE(props.value("first_frame").toInt(), 6);
+    QCOMPARE(props.value("buffer_used").toInt(), 32);
+    QCOMPARE(props.value("buffer").toObject().value("frames").toInt(), 4);
+    // A buffer in bytes keeps what fits.
+    QVERIFY(p->call("stream.open", obj({{"name", "s2"}, {"fields", QJsonArray{"a"}}, {"buffer", obj({{"bytes", 24}})}}))
+              .contains("result"));
+    QVERIFY(p->callWithBlobs("stream.append", obj({{"name", "s2"}, {"frames", 10}, {"data", obj({{"a", blobRef(0, "f8", {10})}})}}),
+                             {doubles(v)}).contains("result"));
+    QVERIFY(p->call("session.wait_for_data").contains("result"));
+    QCOMPARE(sourceProps(p.get(), ds).value("first_frame").toInt(), 7);
+    QCOMPARE(vectorValues(p.get(), last), (QVector<double>{70, 80, 90}));
+  }
+
+  void streamErrors() {
+    auto p = connectClient();
+    auto other = connectClient();
+    auto code = [](const QJsonObject &resp) { return errorName(resp); };
+    QCOMPARE(code(p->call("stream.append", obj({{"name", "nope"}, {"frames", 1}, {"data", obj({{"a", QJsonArray{1}}})}}))),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(code(p->call("stream.open", obj({{"name", "bad name"}, {"fields", QJsonArray{"a"}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(code(p->call("stream.open", obj({{"name", "e"}, {"fields", QJsonArray{"INDEX"}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(code(p->call("stream.open", obj({{"name", "e"}, {"fields", QJsonArray{"a", "a"}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(code(p->call("stream.open", obj({{"name", "e"}, {"fields", QJsonArray{}}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(code(p->call("stream.open", obj({{"name", "e"}, {"fields", QJsonArray{obj({{"name", "a"}, {"dtype", "f2"}})}}}))),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(code(p->call("stream.open", obj({{"name", "e"}, {"fields", QJsonArray{"a"}}, {"buffer", obj({{"frames", 0}})}}))),
+             QStringLiteral("invalid_params"));
+    QVERIFY(p->call("stream.open", obj({{"name", "e"}, {"fields", QJsonArray{"a", obj({{"name", "b"}, {"spf", 2}, {"dtype", "u2"}})}}}))
+              .contains("result"));
+    // Another connection: not the producer, and cannot open it.
+    QCOMPARE(code(other->call("stream.append", obj({{"name", "e"}, {"frames", 1}, {"data", obj({{"a", QJsonArray{1}}, {"b", QJsonArray{1, 2}}})}}))),
+             QStringLiteral("invalid_params"));
+    const QJsonObject inUse = other->call("stream.open", obj({{"name", "e"}, {"fields", QJsonArray{"a"}}}));
+    QCOMPARE(code(inUse), QStringLiteral("in_use"));
+    QVERIFY(other->call("stream.open", obj({{"name", "e2"}, {"fields", QJsonArray{"a"}}})).contains("result"));
+    // Bad appends: missing field, unknown field, wrong count, wrong dtype, unused blob.
+    auto append = [&](const QJsonObject &data, int frames = 1, const QList<QByteArray> &blobs = {}) {
+      return code(p->callWithBlobs("stream.append", obj({{"name", "e"}, {"frames", frames}, {"data", data}}), blobs));
+    };
+    QCOMPARE(append(obj({{"a", QJsonArray{1}}})), QStringLiteral("invalid_params"));
+    QCOMPARE(append(obj({{"a", QJsonArray{1}}, {"b", QJsonArray{1, 2}}, {"c", QJsonArray{1}}})), QStringLiteral("invalid_params"));
+    QCOMPARE(append(obj({{"a", QJsonArray{1}}, {"b", QJsonArray{1}}})), QStringLiteral("invalid_params"));
+    QCOMPARE(append(obj({{"a", QJsonArray{1}}, {"b", QJsonArray{1, -1}}})), QStringLiteral("invalid_params"));   // not a u2
+    QCOMPARE(append(obj({{"a", blobRef(0, "f4", {1})}, {"b", QJsonArray{1, 2}}}), 1, {QByteArray(4, 0)}),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(append(obj({{"a", QJsonArray{1}}, {"b", QJsonArray{1, 2}}}), 1, {QByteArray(8, 0)}), QStringLiteral("invalid_params"));
+    QCOMPARE(append(obj({{"a", QJsonArray{1}}, {"b", QJsonArray{1, 2}}}), 0), QStringLiteral("invalid_params"));
+    // Nothing was appended by the failures.
+    QCOMPARE(result(p->call("stream.append", obj({{"name", "e"}, {"frames", 1}, {"data", obj({{"a", QJsonArray{1}}, {"b", QJsonArray{1, 2}}})}})))
+               .value("frame_count").toInt(), 1);
+  }
+
+  void streamLifetime() {
+    auto r = connectClient();
+    auto names = [&]() {
+      QStringList l;
+      for (const QJsonValue &v : result(r->call("stream.list")).value("streams").toArray()) {
+        l << v.toObject().value("name").toString();
+      }
+      return l;
+    };
+    auto settle = [&]() {
+      for (int i = 0; i < 3; ++i) {
+        QTest::qWait(20);
+        QVERIFY(r->call("session.wait_for_data").contains("result"));
+      }
+    };
+    QString ds;
+    {
+      auto p = connectClient();
+      ds = result(p->call("stream.open", obj({{"name", "life"}, {"fields", QJsonArray{"a"}}}))).value("data_source").toString();
+      QVERIFY(p->call("stream.append", obj({{"name", "life"}, {"frames", 3}, {"data", obj({{"a", QJsonArray{1, 2, 3}}})}}))
+                .contains("result"));
+      // Deleting the data source while the producer is connected leaves the source alone.
+      QVERIFY(r->call("object.delete", obj({{"handle", ds}})).contains("result"));
+      settle();
+      QVERIFY(names().contains("life"));
+      // A new data source sees what is buffered.
+      ds = result(r->call("object.create", obj({{"type", "data_source"}, {"props", obj({{"file", "IPC:life"}})}})))
+             .value("handle").toString();
+      QVERIFY(r->call("session.wait_for_data").contains("result"));
+      QCOMPARE(sourceProps(r.get(), ds).value("frame_count").toInt(), 3);
+      // So does session.clear.
+      QVERIFY(r->call("session.clear").contains("result"));
+      settle();
+      QVERIFY(names().contains("life"));
+      ds = result(r->call("object.create", obj({{"type", "data_source"}, {"props", obj({{"file", "IPC:life"}})}})))
+             .value("handle").toString();
+      QVERIFY(r->call("session.wait_for_data").contains("result"));
+      QCOMPARE(sourceProps(r.get(), ds).value("frame_count").toInt(), 3);
+      const QString v = result(r->call("object.create", obj({{"type", "data_vector"},
+                                 {"props", obj({{"data_source", ds}, {"field", "a"}})}}))).value("handle").toString();
+      QVERIFY(!v.isEmpty());
+      QVERIFY(r->call("session.save", obj({{"file", _dir.filePath("life.kst")}})).contains("result"));
+    }
+    // The producer went: the data stays.
+    settle();
+    QCOMPARE(sourceProps(r.get(), ds).value("producer").toBool(), false);
+    QCOMPARE(sourceProps(r.get(), ds).value("frame_count").toInt(), 3);
+    // Opening a session that refers to it keeps it, and shows the data.
+    QVERIFY(r->call("session.open", obj({{"file", _dir.filePath("life.kst")}})).contains("result"));
+    settle();
+    QVERIFY(names().contains("life"));
+    const QJsonArray vectors = result(r->call("object.list", obj({{"type", "data_vector"}}))).value("objects").toArray();
+    QCOMPARE(vectors.size(), 1);
+    QCOMPARE(vectorValues(r.get(), vectors.first().toObject().value("handle").toString()), (QVector<double>{1, 2, 3}));
+    // Nothing refers to it any more: freed.
+    QVERIFY(r->call("session.clear").contains("result"));
+    settle();
+    QVERIFY(!names().contains("life"));
+    // A session that refers to a source nobody has opened loads and waits.
+    QVERIFY(r->call("session.open", obj({{"file", _dir.filePath("life.kst")}})).contains("result"));
+    settle();
+    const QJsonArray sources = result(r->call("object.list", obj({{"type", "ipc_source"}}))).value("objects").toArray();
+    QCOMPARE(sources.size(), 1);
+    const QString waiting = sources.first().toObject().value("handle").toString();
+    QCOMPARE(sourceProps(r.get(), waiting).value("initialized").toBool(), false);
+    auto p2 = connectClient();
+    QVERIFY(p2->call("stream.open", obj({{"name", "life"}, {"fields", QJsonArray{"a"}}})).contains("result"));
+    QVERIFY(p2->call("stream.append", obj({{"name", "life"}, {"frames", 2}, {"data", obj({{"a", QJsonArray{7, 8}}})}}))
+              .contains("result"));
+    settle();
+    const QString v2 = result(r->call("object.list", obj({{"type", "data_vector"}}))).value("objects").toArray()
+                         .first().toObject().value("handle").toString();
+    QCOMPARE(vectorValues(r.get(), v2), (QVector<double>{7, 8}));
+    // stream.delete frees it at once.
+    QVERIFY(r->call("stream.delete", obj({{"name", "life"}})).contains("result"));
+    settle();
+    QCOMPARE(sourceProps(r.get(), waiting).value("initialized").toBool(), false);
+    QCOMPARE(sourceProps(r.get(), waiting).value("frame_count").toInt(), 0);
+    QCOMPARE(errorName(p2->call("stream.append", obj({{"name", "life"}, {"frames", 1}, {"data", obj({{"a", QJsonArray{9}}})}}))),
+             QStringLiteral("invalid_params"));
+    QVERIFY(r->call("session.clear").contains("result"));
+  }
+
+  void streamReinitialize() {
+    auto p = connectClient();
+    const QString ds = result(p->call("stream.open", obj({{"name", "re"}, {"fields", QJsonArray{"a"}}, {"scalars", obj({{"k", 1}})}})))
+                         .value("data_source").toString();
+    QVERIFY(p->call("stream.append", obj({{"name", "re"}, {"frames", 2}, {"data", obj({{"a", QJsonArray{1, 2}}})}})).contains("result"));
+    const QString v = result(p->call("object.create", obj({{"type", "data_vector"},
+                               {"props", obj({{"data_source", ds}, {"field", "a"}})}}))).value("handle").toString();
+    const QString k = result(p->call("object.create", obj({{"type", "data_scalar"},
+                               {"props", obj({{"data_source", ds}, {"field", "k"}})}}))).value("handle").toString();
+    QVERIFY(p->call("session.wait_for_data").contains("result"));
+    QCOMPARE(vectorValues(p.get(), v), (QVector<double>{1, 2}));
+    // A new run with another layout: a changes spf, b is new, k changes.
+    QVERIFY(p->call("stream.open", obj({{"name", "re"}, {"fields", QJsonArray{obj({{"name", "a"}, {"spf", 2}}), "b"}},
+                                        {"scalars", obj({{"k", 5}})}})).contains("result"));
+    QVERIFY(p->call("stream.append", obj({{"name", "re"}, {"frames", 3}, {"data", obj({{"a", QJsonArray{10, 11, 12, 13, 14, 15}},
+                                                                                       {"b", QJsonArray{0, 0, 0}}})}}))
+              .contains("result"));
+    QVERIFY(p->call("session.wait_for_data").contains("result"));
+    QCOMPARE(vectorValues(p.get(), v), (QVector<double>{10, 11, 12, 13, 14}));
+    QCOMPARE(result(p->call("object.get", obj({{"handle", k}, {"props", QJsonArray{"value"}}})))
+               .value("props").toObject().value("value").toDouble(), 5.0);
+    const QJsonObject props = sourceProps(p.get(), ds);
+    QCOMPARE(props.value("run").toInt(), 2);
+    QCOMPARE(props.value("fields").toArray(), (QJsonArray{"INDEX", "a", "b"}));
+  }
+
+  void streamAppendsNotGated() {
+    auto p = connectClient();
+    QVERIFY(p->call("stream.open", obj({{"name", "gate"}, {"fields", QJsonArray{"a"}}})).contains("result"));
+    QVERIFY(p->call("session.set", obj({{"props", obj({{"paused", true}})}})).contains("result"));
+    auto *dialog = new ApplicationSettingsDialog(window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+    QTRY_VERIFY(QApplication::activeModalWidget() == dialog);
+    // Appends go on while writes wait for the dialog, and while kst is paused.
+    QJsonObject r = p->call("stream.append", obj({{"name", "gate"}, {"frames", 2}, {"data", obj({{"a", QJsonArray{1, 2}}})}}));
+    QCOMPARE(result(r).value("frame_count").toInt(), 2);
+    // Behind a waiting write, an append waits its turn.
+    const QJsonValue write = p->request("object.create", obj({{"type", "scalar"}}));
+    const QJsonValue append = p->request("stream.append", obj({{"name", "gate"}, {"frames", 1}, {"data", obj({{"a", QJsonArray{3}}})}}));
+    QVERIFY(!p->arrivesWithin(append, 300));
+    dialog->close();
+    QVERIFY(p->waitFor(write).toObject().contains("result"));
+    QCOMPARE(result(p->waitFor(append).toObject()).value("frame_count").toInt(), 3);
+    QVERIFY(p->call("session.set", obj({{"props", obj({{"paused", false}})}})).contains("result"));
+  }
+
   void notificationsHeldWhileNotReading() {
     auto slow = connectClient();
     auto reading = connectClient();

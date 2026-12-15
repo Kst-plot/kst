@@ -32,6 +32,7 @@ from ._session import start_process as _start_process
 from ._transport import PROTOCOL_VERSIONS, Connection
 from .client import UNSET, Batch, KstObject, Tab
 from ._live import Event, FrameReader, Watcher
+from ._stream import Stream, field, matrix_field
 from ._live import data_vector_reader as _data_vector_reader
 from . import conditions
 from ._generated import DataVector as _DataVector
@@ -104,4 +105,5 @@ __all__ = list(_generated_all) + [
     "connect", "start", "sessions", "runtime_directory", "SessionInfo", "Client", "KstObject",
     "Batch", "Tab", "UNSET", "errors", "Watcher", "Event", "FrameReader", "conditions", "PROTOCOL_VERSIONS", "PykstError", "KstError", "NotRunning",
     "ConnectionClosed", "Timeout", "KstUnresponsive", "StartupFailed", "KstTooOld",
+    "Stream", "field", "matrix_field",
 ]
