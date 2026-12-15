@@ -152,7 +152,9 @@ Temporary objects
 Objects a watching script needs only for itself can be ``temporary=True``:
 kst deletes them when the script disconnects (also when it crashes) and
 never saves them. If something permanent comes to use one (a curve the user
-makes from it in kst, say), it becomes permanent.
+makes from it in kst, say), it becomes permanent. Making or changing only
+temporary objects does not mark the session as modified, so kst does not
+ask to save a session a script only watched.
 
 ``replace=True`` with a ``name`` reuses the object of that name if there is
 one, setting the given properties on it, so a script run again does not

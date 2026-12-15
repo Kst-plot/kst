@@ -168,6 +168,8 @@ status bar: warnings in orange, errors in red; both are also written to
 &kst;'s log. Objects created with <literal>temporary=True</literal> belong to
 the script: &kst; deletes them when the script ends, and does not save them,
 unless something you made in &kst; uses them, in which case they stay.
+They do not count as changes to the session, so &kst; does not ask you to
+save a session a script only watched.
 </para>
 
 <para>

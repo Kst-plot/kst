@@ -1,11 +1,12 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
-Status (2026-12-10): **phases 0, 1, 2 and 1b are merged into master**
+Status (2026-12-14): **phases 0, 1, 2, 1b and 3 are merged into master and pushed**
 (1b: plugins, spectrograms; `ipc_protocol.md` section 8.2, protocol `0.3`;
 hand-tested and merged 2026-12-10);
-phase 3 (Live) is merged into master (2026-12-14, protocol `0.4`; all
-hand-tests passed, see `clients/python/examples/interactive`); phases 4–6 are
-not started. Next: packaging, then the kst 3.3.0 release. Order
+phase 3 (Live) is merged into master and pushed (2026-12-14, protocol `0.4`; all
+hand-tests passed, see `clients/python/examples/interactive`; its follow-ups
+and the sanitizer fixes too). The status-bar messages rework is done as
+well (`messages_plan.md`). Phases 4–6 are not started. Next: packaging, then the kst 3.3.0 release. Order
 decided 2026-12-10 (phase 1b, then the kst 3.3.0 release, then phase 3) and
 changed 2026-12-14: phase 3 first, then packaging and the kst 3.3.0 release,
 so 3.3.0 ships with live updates. Master is version 3.2.90 (development
@@ -840,14 +841,15 @@ building it, beyond the plan above:
 
   Follow-up, not part of phase 3 (decided 2026-12-14): rework how kst
   shows its own errors, warnings and notices (status bar, log icon, Debug
-  Dialog). Equation errors, for one, never show in the status bar; most
-  warnings fire in bursts while a session loads. Phase 3's coloured
-  notification area in the status bar (for `session.notify`) is the
-  starting point.
+  Dialog), built on phase 3's notification area. Done 2026-12-14: see
+  `messages_plan.md`.
+
+  Temporary objects also leave the session unmodified, and a data source
+  only they read is not saved (section 10.4).
 
   kstrs (blocking, no reader thread): `watch(data, ui)`,
   `next_notification(timeout)`, `poll_notifications()`,
-  `read_frames(handle, from_frame)`, `notify(message, level)`,
+  `read_frames(handle, from_frame)`, `notify_user(message, level, timeout_ms)`,
   `CreateOptions { temporary, replace }` on its create calls, and
   `connect_file(path)`.
 
