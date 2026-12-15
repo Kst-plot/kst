@@ -28,6 +28,7 @@
 mod array;
 mod error;
 mod session;
+mod stream;
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind as IoErrorKind, Read, Write};
@@ -40,6 +41,7 @@ pub use serde_json::{json, Map, Value};
 pub use array::{Array, Attachments, Element, Reply};
 pub use error::{CloseReason, Error, ErrorKind, KstError, Result};
 pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOptions};
+pub use stream::{Dtype, Push, Stream, StreamBuilder};
 
 /// Protocol versions this client speaks, best first.
 pub const PROTOCOL_VERSIONS: &[&str] = &["0.5"];
