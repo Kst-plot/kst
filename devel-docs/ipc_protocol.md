@@ -1605,11 +1605,25 @@ error from an earlier append at the next call (11.7).
 ### 11.5 Flow control
 
 - **Data is never dropped for being too fast**, only by the buffer, oldest
-  first. kst reads a connection only as fast as it can store what arrives:
-  while more than **64 MiB** of a connection's appended frames are not yet
-  visible to readers (the GUI thread is busy), kst stops reading that
-  connection, the OS socket buffer fills, and the producer's writes
-  **block** until kst catches up. kst's memory stays bounded.
+  first. Two buffers are involved:
+  - the **OS socket buffer** (the kernel's; about 200 KB for a Unix
+    socket on Linux) smooths short bursts. When it is full, the
+    producer's `write()` blocks;
+  - kst's **staging area** holds frames the receiving thread has read and
+    stored but that are not yet visible to readers (they become visible
+    on the GUI thread between update cycles, 11.4). Normally it holds a
+    fraction of a second of data.
+- The receiving thread reads as fast as it can, except while more than
+  **64 MiB** waits in the staging area (the GUI thread has been busy for a
+  long time): then it stops reading that connection, the OS socket buffer
+  fills, and the producer's writes **block** until kst catches up. kst's
+  memory stays bounded.
+- The 64 MiB is checked between appends, not within one: an append is
+  always read and stored whole, up to the protocol's limit for one frame
+  (`max_frame_length`, 1 GiB, section 2; bigger is a framing error). After
+  a bigger append kst simply reads nothing more until it is visible. The
+  client libraries split large groups into appends of at most 16 MiB
+  (11.8).
 - **Pausing kst never blocks the producer:** frames are stored (and old
   ones dropped) while paused; plots catch up when kst resumes.
 - A producer must read kst's answers: unread answers count towards the
@@ -1695,6 +1709,8 @@ s.close()
   which waits for all answers. They convert to the field's dtype.
 - Dropping (Rust) or closing the stream closes its connection; the data
   stays in kst.
+- A group of more than 16 MiB is sent as several appends of whole frames
+  (frames carry no numbers, so this changes nothing for kst).
 
 ### 11.9 Decisions and open questions
 
