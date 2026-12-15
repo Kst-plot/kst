@@ -1464,6 +1464,10 @@ measurements in the phase 4 notes.
   complete frames, never part of one. There is no "hold the last value":
   a matrix field gets a matrix in every frame, like a vector field gets
   its samples.
+- A field may have a **quantity** and **units** (e.g. `"Angular rate"`,
+  `"deg/s"`), as dirfile and ssdb fields do: kst uses them for axis and
+  legend labels (`Angular rate \[deg/s\]`), and they are the field's
+  `quantity` and `units` meta strings.
 - **Static scalars and strings** are given with the layout (like the
   constants of a dirfile or ssdb) and do not change during a run.
 - Every source also has the vector field **`INDEX`**: the frame number
@@ -1509,8 +1513,9 @@ is a template for every run.)
 {"method": "stream.open",
  "params": {"name": "sim1",
             "buffer": {"bytes": 2147483648},
-            "fields": [{"name": "t"},
-                       {"name": "x", "spf": 10, "dtype": "f4"},
+            "fields": [{"name": "t", "quantity": "Time", "units": "s"},
+                       {"name": "x", "spf": 10, "dtype": "f4",
+                        "quantity": "Position", "units": "m"},
                        {"name": "counts", "dtype": "u2"},
                        {"name": "camera", "matrix": true, "dtype": "u2",
                         "x_step": 0.1, "y_step": 0.1}],
@@ -1526,7 +1531,7 @@ is a template for every run.)
 | param | type | default | meaning |
 |---|---|---|---|
 | `name` | string | required | the source is `IPC:<name>` |
-| `fields` | list | required, at least one | the frame layout, in this order. Each `{"name", "dtype"?, "spf"?}` for a vector field, or `{"name", "matrix": true, "dtype"?, "x_min"?, "y_min"?, "x_step"?, "y_step"?}` for a matrix field (geometry default 0, 0, 1, 1); a bare string is a vector field with defaults. Names unique among all fields, scalars and strings; not `INDEX` |
+| `fields` | list | required, at least one | the frame layout, in this order. Each `{"name", "dtype"?, "spf"?, "quantity"?, "units"?}` for a vector field, or `{"name", "matrix": true, "dtype"?, "x_min"?, "y_min"?, "x_step"?, "y_step"?, "quantity"?, "units"?}` for a matrix field (geometry default 0, 0, 1, 1; quantity and units default empty); a bare string is a vector field with defaults. Names unique among all fields, scalars and strings; not `INDEX` |
 | `buffer` | object | `{"bytes": <default>}` | `{"frames": N}` keeps the newest N frames; `{"bytes": N}` keeps the newest frames that fit in N bytes of samples. Default: 1 GiB, or a quarter of the machine's RAM if that is smaller. At least one frame is always kept |
 | `scalars` | object | `{}` | static scalars: name → number |
 | `strings` | object | `{}` | static strings: name → string |
@@ -1649,7 +1654,8 @@ stream never delays them.
 ```rust
 let mut k = kstrs::Client::connect_or_start(Some("sim"), Default::default())?;
 let mut s = k.stream("sim1")
-    .field("t").field_spf("x", 10, Dtype::F4).matrix("camera", Dtype::U2)
+    .field("t").units("Time", "s")
+    .field_spf("x", 10, Dtype::F4).units("Position", "m").matrix("camera", Dtype::U2)
     .scalar("gain", 2.5).string("config", "fast")
     .buffer_frames(1_000_000)
     .open()?;
@@ -1662,7 +1668,8 @@ s.close()?;                                  // or drop it: the data stays in ks
 ```
 
 ```python
-s = k.stream("sim1", fields=["t", pykst.field("x", spf=10, dtype="f4")],
+s = k.stream("sim1", fields=[pykst.field("t", quantity="Time", units="s"),
+                              pykst.field("x", spf=10, dtype="f4", units="m")],
              scalars={"gain": 2.5}, buffer_frames=1_000_000)
 s.append(t=t, x=x)                           # NumPy arrays: N frames of every field
 s.close()
@@ -1677,7 +1684,8 @@ s.close()
 ### 11.9 Decisions and open questions
 
 - *(decided 2026-12-15, by the user)* Name `IPC:<name>`; complete frames
-  only, every field in every frame (matrices too, no hold); typed fields;
+  only, every field in every frame (matrices too, no hold); typed fields
+  with optional quantity and units;
   static scalars and strings; buffer size set only by the producer, in
   frames or bytes; no configuration dialog; no `frame_rate` (the producer
   sends its own time field); an unknown source in a loaded session waits
