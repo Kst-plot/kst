@@ -613,7 +613,7 @@ types.
 | `session.watch` | `{data?, ui?}` | `{generation, serial}` | Notifications on/off: section 10.1 *(since 0.4)*. |
 | `session.notify` | `{message, level?, timeout_ms?}` | `{}` | Section 10.5 *(since 0.4)*. |
 
-`stream.open`, `stream.append`, `stream.close`, `stream.list`: section 11
+`stream.open`, `stream.append`, `stream.close`, `stream.delete`, `stream.list`: section 11
 *(since 0.5)*.
 
 Session properties (`session.get`/`set`, also listed in `describe` under the
