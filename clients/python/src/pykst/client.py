@@ -20,6 +20,7 @@ from ._transport import Connection, decode_float, encode_float
 
 if False:   # typing only
     from ._live import Watcher  # noqa: F401
+    from ._stream import Stream  # noqa: F401
 
 #: Default for optional keyword arguments of generated methods: "not given".
 UNSET: Any = type("Unset", (), {"__repr__": lambda self: "UNSET", "__bool__": lambda self: False})()
@@ -223,6 +224,33 @@ class Client:
     def request(self, method: str, params: Optional[dict] = None, timeout: Optional[float] = None) -> Any:
         """Sends any request as is and returns its result (the escape hatch)."""
         return self._conn.request(method, params, timeout)
+
+    # IPC data sources (section 11) ---------------------------------------------
+
+    def stream(self, name: str, fields: Sequence[Any], *, scalars: Optional[Dict[str, float]] = None,
+               strings: Optional[Dict[str, str]] = None, buffer_frames: Optional[int] = None,
+               buffer_bytes: Optional[int] = None) -> "Stream":
+        """Opens the IPC data source ``IPC:<name>`` as its producer, on a connection of its own
+        (so this client stays free for control calls), and returns the :class:`pykst.Stream`.
+
+        ``fields`` is the frame layout: :func:`pykst.field` and :func:`pykst.matrix_field`
+        entries, or plain names (one ``f8`` sample per frame). ``scalars`` and ``strings`` are
+        static values for the run. The buffer keeps the newest ``buffer_frames`` frames, or the
+        newest frames that fit in ``buffer_bytes`` bytes (default: 1 GiB, or a quarter of
+        kst's machine's RAM if smaller). Opening a source again starts a new run.
+        """
+        from ._stream import Stream
+        return Stream(self.socket, name, fields, scalars=scalars, strings=strings,
+                      buffer_frames=buffer_frames, buffer_bytes=buffer_bytes)
+
+    def streams(self) -> List[dict]:
+        """The IPC data sources in this kst (``stream.list``)."""
+        return self._conn.request("stream.list")["streams"]
+
+    def delete_stream(self, name: str) -> None:
+        """Frees an IPC data source's data now (``stream.delete``); its data sources show no
+        data until a producer opens it again."""
+        self._write("stream.delete", {"name": name})
 
     # live updates (section 10) -------------------------------------------------
 

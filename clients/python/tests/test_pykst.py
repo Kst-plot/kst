@@ -619,6 +619,86 @@ class TestLive(unittest.TestCase):
         self.assertEqual(monitor.matches, 8)
 
 
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestStream(unittest.TestCase):
+    """IPC data sources (protocol section 11)."""
+
+    def setUp(self):
+        self.k = pykst.start(kst=KST, headless=True, keep=False)
+
+    def tearDown(self):
+        self.k.close()
+
+    def test_append_and_read(self):
+        k = self.k
+        with k.stream("py1", fields=[pykst.field("t", quantity="Time", units="s"),
+                                      pykst.field("x", spf=3, dtype="i2"),
+                                      pykst.matrix_field("cam", dtype="u1", x_step=0.5, units="counts"),
+                                      "plain"],
+                      scalars={"gain": 2.5}, strings={"cfg": "fast"}, buffer_frames=1000) as s:
+            self.assertEqual(s.run, 1)
+            self.assertEqual(s.buffer, {"frames": 1000, "bytes": None})
+            for g in range(50):   # pipelined
+                s.append(t=[g], x=np.arange(3) + 3 * g, cam=np.full((1, 2, 3), g), plain=[g * 2.0])
+            # matrices of different sizes; fields can also go in a dict
+            s.append({"t": [50, 51], "x": np.zeros(6), "plain": [0, 0]}, cam=[np.ones((1, 1)), np.ones((4, 4))])
+            s.flush()
+            self.assertEqual(s.frame_count, 52)
+            with self.assertRaises(ValueError):
+                s.append(t=[1])                          # every field in every frame
+            with self.assertRaises(ValueError):
+                s.append(t=[1, 2], x=np.zeros(3), cam=np.zeros((1, 1, 1)), plain=[1])   # frames disagree
+            ds = k[s.data_source]
+            self.assertIsInstance(ds, pykst.IpcSource)
+            self.assertTrue(ds.producer)
+            self.assertEqual(ds.stream_name, "py1")
+            k.wait_for_data()
+            t = k.data_vector(data_source=ds, field="t")
+            x = k.data_vector(data_source=ds, field="x")
+            m = k.data_matrix(data_source=ds, field="cam", frame=51)
+            g = k.data_scalar(data_source=ds, field="gain")
+            k.wait_for_data()
+            np.testing.assert_array_equal(t.values[:50], np.arange(50))
+            self.assertEqual(x.values[4], 4)
+            self.assertEqual((m.width, m.height), (4, 4))
+            self.assertEqual(g.value, 2.5)
+        # closed: the data stays
+        self.assertFalse(ds.producer)
+        self.assertEqual(ds.frame_count, 52)
+        self.assertIn("py1", [v["name"] for v in k.streams()])
+
+    def test_in_use_waiting_source_and_delete(self):
+        k = self.k
+        s = k.stream("py2", fields=["a"])
+        with self.assertRaises(pykst.InUse):
+            k.stream("py2", fields=["a"])
+        ds = k.ipc_source(file="IPC:py3")               # before any producer
+        self.assertFalse(ds.initialized)
+        self.assertEqual(k.data_source(file="IPC:py3"), ds)
+        p = k.stream("py3", fields=["a"])
+        p.append(a=[1.0, 2.0, 3.0])
+        p.flush()
+        k.wait_for_data()
+        v = k.data_vector(data_source=ds, field="a")
+        k.wait_for_data()
+        np.testing.assert_array_equal(v.values, [1, 2, 3])
+        k.delete_stream("py3")
+        k.wait_for_data()
+        self.assertFalse(ds.initialized)
+        with self.assertRaises(pykst.InvalidParams):
+            p.append(a=[4.0])
+            p.flush()
+        s.close()
+        p.close()
+
+    def test_big_append_is_split(self):
+        k = self.k
+        with k.stream("py4", fields=["t", pykst.matrix_field("m")]) as s:
+            s.append(t=np.arange(3.0), m=np.zeros((3, 1500, 1500)))   # 54 MB: 3 appends
+            s.flush()
+            self.assertEqual(s.frame_count, 3)
+
+
 class TestOldKst(unittest.TestCase):
     """Section 7.1: a kst without the scripting interface gives KstTooOld."""
 
