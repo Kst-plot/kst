@@ -79,7 +79,7 @@ class KSTAPP_EXPORT Server : public QObject {
   private:
     struct Gate {
       bool nested = false;          // inside a nested event loop: nothing runs
-      bool writesBlocked = false;   // a modal edit dialog is open
+      bool writesBlocked = false;   // a modal kst dialog is open (e.g. Settings)
       QString dialog;
     };
     Gate gate() const;

@@ -149,7 +149,9 @@ bool Document::save(const QString& to) {
 
   xml.writeStartElement("data");
   foreach (DataSourcePtr s, objectStore()->dataSourceList()) {
-    s->saveSource(xml);
+    if (!Ipc::Objects::usedOnlyByTemporaries(objectStore(), ObjectPtr(s))) {
+      s->saveSource(xml);
+    }
   }
   xml.writeEndElement();
 

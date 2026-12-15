@@ -106,6 +106,11 @@ struct KSTAPP_EXPORT Context {
   ObjectStore *store = nullptr;
   quint64 connection = 0;
   QJsonObject createExtra;   // extra members of an object.create result
+  // Set by a writing handler that changed only temporary objects (section
+  // 10.4): the session is then not marked modified.
+  bool temporaryOnly = false;
+  // Set by the server when a request of the job changed anything else.
+  bool permanentWrite = false;
   // Binary attachments (section 9): the request frame's, and the reply's.
   const QList<QByteArray> *blobsIn = nullptr;
   QList<QByteArray> *blobsOut = nullptr;
@@ -245,6 +250,9 @@ namespace Objects {
   KSTAPP_EXPORT bool isTemporary(const Object *object);
   KSTAPP_EXPORT void promoteTemporaries(ObjectStore *store);
   KSTAPP_EXPORT void deleteTemporaries(ObjectStore *store, quint64 connection);
+  // Whether something uses this object, and only temporary objects do: a
+  // data source read only by a script's temporary vectors is not saved.
+  KSTAPP_EXPORT bool usedOnlyByTemporaries(ObjectStore *store, ObjectPtr object);
 }
 
 }

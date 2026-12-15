@@ -870,6 +870,7 @@ QJsonObject create(Context &ctx, const QJsonObject &params) {
   }
   if (temporary && t.object) {
     t.object->setTemporaryOwner(ctx.connection);
+    ctx.temporaryOnly = true;
   }
   QJsonObject result = ctx.createExtra;
   result.insert(QStringLiteral("handle"), t.handle());
@@ -992,6 +993,7 @@ QJsonObject set(Context &ctx, const QJsonObject &params) {
   const QString method = QStringLiteral("object.set");
   checkParams(params, {QStringLiteral("handle"), QStringLiteral("props")}, method);
   const Target t = requireTarget(ctx, params, method);
+  ctx.temporaryOnly = t.object && isTemporary(t.object.data());
   const TypeInfo &type = typeOfOrBase(t);
   const QJsonObject props = optionalObject(params, QStringLiteral("props"), method);
   const QHash<QString, Value> values = validateProps(ctx, type, props, method, t.handle(), false);
@@ -1004,6 +1006,7 @@ QJsonObject call(Context &ctx, const QJsonObject &params) {
   const QString method = QStringLiteral("object.call");
   checkParams(params, {QStringLiteral("handle"), QStringLiteral("method"), QStringLiteral("args")}, method);
   const Target t = requireTarget(ctx, params, method);
+  ctx.temporaryOnly = t.object && isTemporary(t.object.data());
   const TypeInfo &type = typeOfOrBase(t);
   const QString name = requireString(params, QStringLiteral("method"), method);
   const MethodInfo *m = Registry::self().method(type, name);
@@ -1202,6 +1205,16 @@ void promoteTemporaries(ObjectStore *store) {
   }
 }
 
+bool usedOnlyByTemporaries(ObjectStore *store, ObjectPtr object) {
+  const QList<ObjectPtr> users = usersOf(store, object);
+  for (ObjectPtr user : users) {
+    if (!isTemporary(user.data())) {
+      return false;
+    }
+  }
+  return !users.isEmpty();
+}
+
 void deleteTemporaries(ObjectStore *store, quint64 connection) {
   if (!store) {
     return;
@@ -1242,6 +1255,8 @@ QJsonObject remove(Context &ctx, const QJsonObject &params) {
   const QString method = QStringLiteral("object.delete");
   checkParams(params, {QStringLiteral("handle"), QStringLiteral("cascade")}, method);
   const Target t = requireTarget(ctx, params, method);
+  // Deleting a temporary object (and, with cascade, its temporary users).
+  ctx.temporaryOnly = t.object && isTemporary(t.object.data());
   bool cascade = false;
   if (params.contains(QStringLiteral("cascade"))) {
     cascade = convert(ctx, TypeDesc::make(TypeDesc::Bool), params.value(QStringLiteral("cascade")),

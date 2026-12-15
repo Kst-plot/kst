@@ -473,7 +473,8 @@ QByteArray Server::execute(const Job &job, QList<QByteArray> *blobs) {
     // What an edit dialog's Apply does after changing objects.
     UpdateManager::self()->doUpdates();
     UpdateServer::self()->requestUpdateSignal();
-    if (!changedSession) {
+    // Not for a script's temporary helpers alone: they are never saved.
+    if (!changedSession && ctx.permanentWrite) {
       kstApp->mainWindow()->document()->setChanged(true);
     }
   }
@@ -523,9 +524,13 @@ QJsonObject Server::runRequest(Context &ctx, const QJsonObject &request, QHash<Q
       data.insert(QStringLiteral("dialog"), g.dialog);
       fail(ErrorCode::Blocked, QStringLiteral("a modal dialog is open in kst: %1").arg(g.dialog), data);
     }
+    ctx.temporaryOnly = false;
     const QJsonValue result = dispatch(ctx, method.toString(), p, changedSession);
     if (writes) {
       *wrote = true;
+      if (!ctx.temporaryOnly) {
+        ctx.permanentWrite = true;
+      }
     }
     if (!hasId) {
       dropBlobs();   // nobody gets the reply

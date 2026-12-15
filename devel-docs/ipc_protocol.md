@@ -1311,6 +1311,11 @@ know whether the user or kst chose the range.
 - Data sources cannot be temporary (`invalid_params`): kst has one per file,
   shared by everyone. Neither can view items (plots, labels, ...): they
   are what the user sees and arranges.
+  A data source that only temporary objects read is not saved, though:
+  the file would otherwise name a data file nothing in it uses.
+- Creating, changing or deleting temporary objects does not mark the
+  session as modified, so kst does not ask to save a session a script
+  only read from.
 - Slave primitives (a vector's `max`, a data object's outputs) are
   temporary when their provider is.
 - New read-only property of every object: `temporary` (bool).

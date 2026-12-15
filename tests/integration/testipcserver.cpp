@@ -174,6 +174,13 @@ class Client {
         }
       }
     }
+    // A client that stops reading: at most this much is taken off the socket
+    // until resumeReading(); the rest stays with kst.
+    void stopReading() { _socket.setReadBufferSize(4096); }
+    void resumeReading() {
+      _socket.setReadBufferSize(0);
+      _socket.waitForReadyRead(0);
+    }
     bool waitForDisconnect(int timeout = Timeout) {
       return QTest::qWaitFor([this]() { return !isOpen(); }, timeout);
     }
@@ -1359,6 +1366,72 @@ private Q_SLOTS:
   }
 
   // ---- Temporary objects and replace (section 10.4)
+
+  // A script's temporary objects leave the session unmodified, and a data
+  // source read only by them is not saved (section 10.4).
+  void temporaryObjectsLeaveSessionUnchanged() {
+    Document *doc = window()->document();
+    auto c = connectClient();
+    auto handle = [](const QJsonObject &r) { return result(r).value("handle").toString(); };
+    const QString ds = handle(c->call("object.create", obj({{"type", "data_source"}, {"props", obj({{"file", _data}})}})));
+    QVERIFY(doc->isChanged());
+    doc->setChanged(false);
+
+    const QString v = handle(c->call("object.create", obj({{"type", "data_vector"}, {"temporary", true},
+                                                           {"props", obj({{"data_source", ds}, {"field", "Column 2"}})}})));
+    QVERIFY(!v.isEmpty());
+    QVERIFY(!doc->isChanged());
+    QVERIFY(c->call("object.set", obj({{"handle", v}, {"props", obj({{"name", "helper"}})}})).contains("result"));
+    QVERIFY(!doc->isChanged());
+
+    const QString file = _dir.filePath("temporary-source.kst");
+    QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray saved = f.readAll();
+    QVERIFY(!saved.contains("helper"));
+    QVERIFY2(!saved.contains(QFileInfo(_data).fileName().toUtf8()), saved.constData());
+
+    QVERIFY(c->call("object.delete", obj({{"handle", v}})).contains("result"));
+    QVERIFY(!doc->isChanged());
+
+    // Anything else does mark it.
+    c->call("object.create", obj({{"type", "scalar"}}));
+    QVERIFY(doc->isChanged());
+  }
+
+  // A client that does not read: its notifications wait, merged into one of
+  // each kind, while more than 64 KiB is unread (section 10.1).
+  void notificationsHeldWhileNotReading() {
+    auto slow = connectClient();
+    auto reading = connectClient();
+    auto other = connectClient();
+    // Nothing else may change meanwhile (earlier tests' data sources update).
+    QVERIFY(other->call("session.clear").contains("result"));
+    QVERIFY(slow->call("session.watch", obj({{"data", true}})).contains("result"));
+    QVERIFY(reading->call("session.watch", obj({{"data", true}})).contains("result"));
+    const QString big = result(other->call("object.create", obj({{"type", "generated_vector"},
+                                   {"props", obj({{"from", 0}, {"to", 1}, {"num_samples", 2000000}})}}))).value("handle").toString();
+    QVERIFY(!big.isEmpty());
+    QVERIFY(!slow->takeEvent("data.changed").isEmpty());
+    QVERIFY(!reading->takeEvent("data.changed").isEmpty());
+
+    // 16 MB that the slow client does not read.
+    slow->stopReading();
+    const QJsonValue id = slow->request("object.get", obj({{"handle", big}, {"props", QJsonArray{"values"}}}));
+    // Requests run in order: once this is answered, the big reply is written.
+    QVERIFY(other->call("object.list").contains("result"));
+    for (int i = 0; i < 5; ++i) {
+      QVERIFY(other->call("object.create", obj({{"type", "scalar"}})).contains("result"));
+      QVERIFY(!reading->takeEvent("data.changed").isEmpty());   // one each time
+    }
+
+    slow->resumeReading();
+    QVERIFY(!slow->waitFor(id, 4 * Timeout).isUndefined());
+    QVERIFY(!slow->takeEvent("data.changed").isEmpty());          // the five, merged
+    QVERIFY(slow->takeEvent("data.changed", 400).isEmpty());
+    other->call("object.delete", obj({{"handle", big}}));
+  }
 
   void temporaryObjects() {
     auto other = connectClient();
