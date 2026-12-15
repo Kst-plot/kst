@@ -179,6 +179,8 @@ target_sources(Kst6App PRIVATE
     ipcqueue.h
     ipcregistry.h
     ipcserver.h
+    ipcstream.h
+    ipcstreamsource.h
     mainwindow.h
     markerstab.h
     matrixdialog.h
@@ -308,6 +310,8 @@ target_sources(Kst6App PRIVATE
     ipciothread.cpp
     ipcprotocol.cpp
     ipcqueue.cpp
+    ipcstream.cpp
+    ipcstreamsource.cpp
     ipcregistry.cpp
     ipcserver.cpp
     ipctypes.cpp
