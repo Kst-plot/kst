@@ -42,7 +42,7 @@ pub use error::{CloseReason, Error, ErrorKind, KstError, Result};
 pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOptions};
 
 /// Protocol versions this client speaks, best first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["0.4"];
+pub const PROTOCOL_VERSIONS: &[&str] = &["0.5"];
 
 const FIRST_PING_AFTER: Duration = Duration::from_secs(2);
 const PING_INTERVAL: Duration = Duration::from_secs(3);
@@ -884,9 +884,14 @@ impl ExportOptions {
 }
 
 /// A path as kst wants it: absolute (relative paths are relative to this program,
-/// not to kst).
+/// not to kst). `IPC:<name>`, an IPC data source, is passed as it is.
 pub fn path(p: impl AsRef<Path>) -> Value {
     let p = p.as_ref();
+    if let Some(s) = p.to_str() {
+        if s.starts_with("IPC:") {
+            return json!(s);
+        }
+    }
     let abs = if p.is_absolute() {
         p.to_path_buf()
     } else {

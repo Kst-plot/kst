@@ -112,9 +112,29 @@
   "session.wait_for_data": {
    "doc": "Runs an update cycle now and answers when it is done.",
    "writes": true
+  },
+  "stream.append": {
+   "doc": "Appends complete frames to a source this connection produces: {name, frames, data} -> {frame_count}. Never waits for the GUI.",
+   "writes": false
+  },
+  "stream.close": {
+   "doc": "Stops producing a source; its data stays: {name}.",
+   "writes": true
+  },
+  "stream.delete": {
+   "doc": "Frees a source's data now: {name}.",
+   "writes": true
+  },
+  "stream.list": {
+   "doc": "Lists the IPC data sources: -> {streams}.",
+   "writes": false
+  },
+  "stream.open": {
+   "doc": "Creates or re-initializes the IPC data source IPC:<name>, with this connection as its producer: {name, fields, buffer?, scalars?, strings?} -> {name, run, data_source, buffer}.",
+   "writes": true
   }
  },
- "protocol_version": "0.4",
+ "protocol_version": "0.5",
  "types": {
   "activity_level": {
    "abstract": false,
@@ -6505,6 +6525,191 @@
     "y",
     "x_new",
     "y_interpolated"
+   ]
+  },
+  "ipc_source": {
+   "abstract": false,
+   "doc": "An IPC data source, IPC:<name>: data a client streams into kst (stream.open, stream.append). file is \"IPC:<name>\"; it can be made before any producer has opened the source, and fills in when one does. Its producer sets everything else.",
+   "handle_prefix": "DS",
+   "inherits": "data_source",
+   "methods": {
+    "field_info": {
+     "args": {
+      "field": {
+       "required": true,
+       "type": {
+        "kind": "string"
+       }
+      }
+     },
+     "doc": "Frame count and samples per frame of a vector field.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
+   "properties": {
+    "buffer": {
+     "access": "ro",
+     "doc": "The buffer size the producer chose: {\"frames\": n, \"bytes\": null} or {\"frames\": null, \"bytes\": n}.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "buffer_used": {
+     "access": "ro",
+     "doc": "Bytes of samples held now.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "fields": {
+     "access": "ro",
+     "doc": "Vector fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "file": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The file, on kst's machine.",
+     "required": true,
+     "type": {
+      "kind": "path"
+     }
+    },
+    "first_frame": {
+     "access": "ro",
+     "doc": "Oldest frame held; earlier frames were dropped from the buffer and read as NaN.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "frame_count": {
+     "access": "ro",
+     "doc": "Frames in the source (of its INDEX field, or else its first field).",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "initialized": {
+     "access": "ro",
+     "doc": "A producer has opened it (false for a source a session refers to before any producer made it).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "matrices": {
+     "access": "ro",
+     "doc": "Matrix fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "producer": {
+     "access": "ro",
+     "doc": "A producer is connected.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "run": {
+     "access": "ro",
+     "doc": "Grows each time the producer (re)initializes it; frames then start again at 0.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "scalars": {
+     "access": "ro",
+     "doc": "Scalar fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "source_type": {
+     "access": "ro",
+     "doc": "The data source plugin that reads it.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "stream_name": {
+     "access": "ro",
+     "doc": "<name> of IPC:<name>.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "strings": {
+     "access": "ro",
+     "doc": "String fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "file",
+    "source_type",
+    "fields",
+    "scalars",
+    "strings",
+    "matrices",
+    "frame_count",
+    "stream_name",
+    "initialized",
+    "producer",
+    "run",
+    "first_frame",
+    "buffer",
+    "buffer_used"
    ]
   },
   "knee_frequency_fit": {

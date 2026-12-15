@@ -433,8 +433,11 @@ class Client:
         if value is None:
             return None
         if kind == "path" or isinstance(value, os.PathLike):
+            path = os.fspath(value)
+            if isinstance(path, str) and path.startswith("IPC:"):
+                return path  # an IPC data source, not a file
             # Relative to this script, not to kst's working directory.
-            return os.path.abspath(os.fspath(value))
+            return os.path.abspath(path)
         if isinstance(value, bool) or isinstance(value, str):
             return value
         if isinstance(value, float):

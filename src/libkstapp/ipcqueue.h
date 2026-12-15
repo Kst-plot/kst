@@ -59,6 +59,9 @@ class KSTAPP_EXPORT Shared {
     std::optional<Job> take(const std::function<bool(const Job &)> &canRun);
     void finished();   // GUI thread: the job taken last is done
     bool hasQueued() const;
+    // No job of this connection is queued or running (section 11.4: its
+    // stream.append may then run on the I/O thread).
+    bool connectionIdle(quint64 connection) const;
 
     struct CancelResult {
       QList<Job> removed;   // jobs to answer with "cancelled"

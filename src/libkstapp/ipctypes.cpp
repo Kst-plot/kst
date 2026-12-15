@@ -15,6 +15,7 @@
 
 #include "ipcregistry.h"
 #include "ipcprotocol.h"
+#include "ipcstreamsource.h"
 
 #include "application.h"
 #include "colorsequence.h"
@@ -346,7 +347,11 @@ void addDataSource(Registry &r) {
   type.methods << info;
 
   type.create = [](Context &ctx, const QHash<QString, Value> &props) {
-    const QString file = QFileInfo(props.value(QStringLiteral("file")).s).absoluteFilePath();
+    const QString given = props.value(QStringLiteral("file")).s;
+    // An IPC data source (section 11) is not a file: no path to resolve,
+    // and it may be made before its producer exists.
+    const bool ipc = given.startsWith(QLatin1String("IPC:"));
+    const QString file = ipc ? given : QFileInfo(given).absoluteFilePath();
     QJsonObject d;
     d.insert(QStringLiteral("param"), QStringLiteral("file"));
     d.insert(QStringLiteral("file"), file);
@@ -358,7 +363,11 @@ void addDataSource(Registry &r) {
         return target;
       }
     }
-    if (!QFileInfo::exists(file)) {
+    if (ipc && streamNameFromPath(file).isEmpty()) {
+      fail(ErrorCode::DataSourceError,
+           QStringLiteral("%1: an IPC data source name is 1-64 characters from A-Z a-z 0-9 _ . -").arg(file), d);
+    }
+    if (!ipc && !QFileInfo::exists(file)) {
       fail(ErrorCode::DataSourceError, QStringLiteral("no such file: %1").arg(file), d);
     }
     DataSourcePtr ds = DataSourcePluginManager::findOrLoadSource(ctx.store, file);
@@ -368,6 +377,57 @@ void addDataSource(Registry &r) {
     target.object = ds;
     return target;
   };
+  r.add(documented(type));
+}
+
+// An IPC data source (ipc_protocol.md, section 11).  Created through
+// data_source (file "IPC:<name>") or stream.open; everything is read-only.
+void addIpcSource(Registry &r) {
+  TypeInfo type;
+  type.name = QStringLiteral("ipc_source");
+  type.inherits = QStringLiteral("data_source");
+  type.prefix = QStringLiteral("DS");
+  type.doc = QStringLiteral("An IPC data source, IPC:<name>: data a client streams into kst (stream.open, "
+                            "stream.append). file is \"IPC:<name>\"; it can be made before any producer has "
+                            "opened the source, and fills in when one does. Its producer sets everything else.");
+  type.matches = [](const Target &target) { return bool(as<StreamSource>(target)); };
+  auto info = [](const Target &target) { return as<StreamSource>(target)->stream()->info(); };
+  // Made like a data_source (same "file" property), but only for IPC: paths.
+  type.create = [](Context &ctx, const QHash<QString, Value> &props) {
+    const QString file = props.value(QStringLiteral("file")).s;
+    if (!file.startsWith(QLatin1String("IPC:"))) {
+      QJsonObject d;
+      d.insert(QStringLiteral("file"), file);
+      fail(ErrorCode::InvalidParams, QStringLiteral("an ipc_source's file is IPC:<name>"), d);
+    }
+    return Registry::self().type(QStringLiteral("data_source"))->create(ctx, props);
+  };
+  type.props << ro(QStringLiteral("stream_name"), t(K::String), [](const Target &target) {
+    return as<StreamSource>(target)->streamName();
+  }, QStringLiteral("<name> of IPC:<name>."));
+  type.props << ro(QStringLiteral("initialized"), t(K::Bool), [info](const Target &target) {
+    return info(target).initialized;
+  }, QStringLiteral("A producer has opened it (false for a source a session refers to before any producer made it)."));
+  type.props << ro(QStringLiteral("producer"), t(K::Bool), [info](const Target &target) {
+    return info(target).producer != 0;
+  }, QStringLiteral("A producer is connected."));
+  type.props << ro(QStringLiteral("run"), t(K::Int), [info](const Target &target) {
+    return double(info(target).run);
+  }, QStringLiteral("Grows each time the producer (re)initializes it; frames then start again at 0."));
+  type.props << ro(QStringLiteral("first_frame"), t(K::Int), [info](const Target &target) {
+    return double(info(target).firstFrame);
+  }, QStringLiteral("Oldest frame held; earlier frames were dropped from the buffer and read as NaN."));
+  TypeDesc buffer = t(K::Object);
+  type.props << ro(QStringLiteral("buffer"), buffer, [info](const Target &target) {
+    const Stream::Info i = info(target);
+    QJsonObject b;
+    b.insert(QStringLiteral("frames"), i.bufferFrames > 0 ? QJsonValue(double(i.bufferFrames)) : QJsonValue(QJsonValue::Null));
+    b.insert(QStringLiteral("bytes"), i.bufferBytes > 0 ? QJsonValue(double(i.bufferBytes)) : QJsonValue(QJsonValue::Null));
+    return b;
+  }, QStringLiteral("The buffer size the producer chose: {\"frames\": n, \"bytes\": null} or {\"frames\": null, \"bytes\": n}."));
+  type.props << ro(QStringLiteral("buffer_used"), t(K::Int), [info](const Target &target) {
+    return double(info(target).used);
+  }, QStringLiteral("Bytes of samples held now."));
   r.add(documented(type));
 }
 
@@ -1969,6 +2029,7 @@ void addImage(Registry &r) {
 void registerTypes(Registry &registry) {
   addObject(registry);
   addDataSource(registry);
+  addIpcSource(registry);
   addVectors(registry);
   addScalarsAndStrings(registry);
   addMatrices(registry);

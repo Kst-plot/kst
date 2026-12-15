@@ -1659,10 +1659,11 @@ error from an earlier append at the next call (11.7).
   "frame_count": 4128, "first_frame": 0, "data_source": "DS2"}, ...]}`.
   `data_source` is `null` if the session has none for it. A read.
 
-### 11.7 The `stream` type
+### 11.7 The `ipc_source` type
 
-A data source whose file is `IPC:<name>` has the type **`stream`**
-(inherits `data_source`, handle prefix `DS`). `object.create` of a
+A data source whose file is `IPC:<name>` has the type **`ipc_source`**
+(named so it does not clash with the client libraries' `Stream` producer
+objects; inherits `data_source`, handle prefix `DS`). `object.create` of a
 `data_source` with `file: "IPC:<name>"` gives the session's data source of
 that source, making it if needed, whether or not the source exists yet
 (11.2). `object.delete` deletes the session's data source, not the source.
@@ -1677,7 +1678,7 @@ producer.
 | `run` | int | grows at each initialization |
 | `frame_count` | int | (from `data_source`) frames received, as visible at the last update |
 | `first_frame` | int | oldest frame held; earlier ones read as NaN |
-| `buffer` | object | `{"frames": ..., "bytes": ...}` as given (11.3) |
+| `buffer` | object | `{"frames": n, "bytes": null}` or `{"frames": null, "bytes": n}`, as given (11.3) |
 | `buffer_used` | int | bytes held now |
 
 The data source has no configuration dialog.

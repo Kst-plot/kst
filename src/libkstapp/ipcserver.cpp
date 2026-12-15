@@ -16,6 +16,9 @@
 #include "ipcprotocol.h"
 #include "ipcqueue.h"
 #include "ipcregistry.h"
+#include "ipcstream.h"
+#include "ipcstreamsource.h"
+#include "datasourcepluginmanager.h"
 
 #include "application.h"
 #include "config.h"
@@ -122,6 +125,7 @@ static void removeStaleSockets(const QString &dir) {
 Server::Server(const Options &options, QObject *parent)
   : QObject(parent), _options(options), _shared(new Shared) {
   _startTime = QDateTime::currentDateTimeUtc();
+  registerStreamSource();
   connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
     if (state == Qt::ApplicationActive) {
       _lastFocusTime = QDateTime::currentDateTimeUtc();
@@ -265,7 +269,9 @@ static const QStringList &readMethods() {
                              QStringLiteral("object.list"), QStringLiteral("session.info"),
                              QStringLiteral("session.get"), QStringLiteral("session.tabs"),
                              QStringLiteral("session.export"), QStringLiteral("session.watch"),
-                             QStringLiteral("session.notify")};
+                             QStringLiteral("session.notify"), QStringLiteral("stream.list"),
+                             // not gated: it does not touch the session (section 11.4)
+                             QStringLiteral("stream.append")};
   return m;
 }
 
@@ -602,6 +608,136 @@ static int checkTab(const Value &v, const QString &method, const QString &name) 
   return int(v.i);
 }
 
+/***************************************************************************/
+/* IPC data sources: stream.* (section 11)                                 */
+/***************************************************************************/
+
+// The session's data source of a stream, or null.
+static DataSourcePtr streamDataSource(ObjectStore *store, const QString &name) {
+  const QString path = streamPath(name);
+  for (const DataSourcePtr &ds : store->dataSourceList()) {
+    if (ds->fileName() == path) {
+      return ds;
+    }
+  }
+  return DataSourcePtr();
+}
+
+static QJsonObject bufferJson(const StreamLayout &layout) {
+  qint64 vectorBytes = 0;
+  bool matrices = false;
+  for (const StreamField &f : layout.fields) {
+    if (f.matrix) {
+      matrices = true;
+    } else {
+      vectorBytes += qint64(f.spf) * elementSize(f.dtype);
+    }
+  }
+  QJsonObject b;
+  const QJsonValue none(QJsonValue::Null);
+  if (layout.bufferFrames > 0) {
+    b.insert(QStringLiteral("frames"), double(layout.bufferFrames));
+    b.insert(QStringLiteral("bytes"), matrices ? none : QJsonValue(double(layout.bufferFrames * vectorBytes)));
+  } else {
+    b.insert(QStringLiteral("bytes"), double(layout.bufferBytes));
+    b.insert(QStringLiteral("frames"), (matrices || vectorBytes == 0)
+                                         ? none
+                                         : QJsonValue(double(std::max<qint64>(1, layout.bufferBytes / vectorBytes))));
+  }
+  return b;
+}
+
+QJsonValue Server::streamMethod(Context &ctx, const QString &method, const QJsonObject &params) {
+  auto streamName = [&]() {
+    const QJsonValue v = params.value(QStringLiteral("name"));
+    if (!v.isString() || !validStreamName(v.toString())) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: 'name' must be 1-64 characters from A-Z a-z 0-9 _ . -").arg(method),
+           paramData(method, QStringLiteral("name")));
+    }
+    return v.toString();
+  };
+
+  if (method == QLatin1String("stream.open")) {
+    const QString name = streamName();
+    const StreamLayout layout = parseLayout(params, method);
+    StreamPtr s = StreamRegistry::self()->find(name);
+    if (s && s->producer() && s->producer() != ctx.connection) {
+      QJsonObject d = paramData(method, QStringLiteral("name"));
+      d.insert(QStringLiteral("producer"), double(s->producer()));
+      fail(ErrorCode::InUse, QStringLiteral("%1: '%2' already has a producer (connection %3)")
+                               .arg(method, name).arg(s->producer()), d);
+    }
+    s = StreamRegistry::self()->findOrCreate(name);
+    s->initialize(layout, ctx.connection);
+    DataSourcePtr ds = streamDataSource(ctx.store, name);
+    if (!ds) {
+      ds = DataSourcePluginManager::findOrLoadSource(ctx.store, streamPath(name));
+      if (!ds) {
+        fail(ErrorCode::Internal, QStringLiteral("%1: could not make the data source %2").arg(method, streamPath(name)));
+      }
+    }
+    StreamRegistry::self()->dataArrived();
+    QJsonObject r;
+    r.insert(QStringLiteral("name"), name);
+    r.insert(QStringLiteral("run"), double(s->run()));
+    r.insert(QStringLiteral("data_source"), ds->shortName());
+    r.insert(QStringLiteral("buffer"), bufferJson(layout));
+    return r;
+  }
+  if (method == QLatin1String("stream.append")) {
+    // Here only when it waited behind this connection's other requests.
+    return StreamRegistry::self()->append(ctx.connection, params, ctx.blobsIn ? *ctx.blobsIn : QList<QByteArray>());
+  }
+  if (method == QLatin1String("stream.close")) {
+    checkKnown(params, {QStringLiteral("name")}, method);
+    const QString name = streamName();
+    StreamPtr s = StreamRegistry::self()->find(name);
+    if (s && s->producer() == ctx.connection) {
+      s->setProducer(0);
+      StreamRegistry::self()->scheduleCollect();
+      StreamRegistry::self()->dataArrived();
+    }
+    return QJsonObject();
+  }
+  if (method == QLatin1String("stream.delete")) {
+    checkKnown(params, {QStringLiteral("name")}, method);
+    const QString name = streamName();
+    StreamPtr s = StreamRegistry::self()->find(name);
+    if (!s) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: there is no IPC data source '%2'").arg(method, name),
+           paramData(method, QStringLiteral("name")));
+    }
+    // Its data goes now; data sources that refer to it see an empty,
+    // unopened source.  It leaves the registry once nothing refers to it.
+    s->clear();
+    StreamRegistry::self()->dataArrived();
+    StreamRegistry::self()->scheduleCollect();
+    return QJsonObject();
+  }
+  if (method == QLatin1String("stream.list")) {
+    checkKnown(params, {}, method);
+    QJsonArray list;
+    for (const StreamPtr &s : StreamRegistry::self()->all()) {
+      const Stream::Info i = s->info();
+      QJsonObject o;
+      o.insert(QStringLiteral("name"), s->name());
+      o.insert(QStringLiteral("initialized"), i.initialized);
+      o.insert(QStringLiteral("run"), double(i.run));
+      o.insert(QStringLiteral("producer"), i.producer != 0);
+      o.insert(QStringLiteral("frame_count"), double(i.frameCount));
+      o.insert(QStringLiteral("first_frame"), double(i.firstFrame));
+      DataSourcePtr ds = streamDataSource(ctx.store, s->name());
+      o.insert(QStringLiteral("data_source"), ds ? QJsonValue(ds->shortName()) : QJsonValue(QJsonValue::Null));
+      list.append(o);
+    }
+    QJsonObject r;
+    r.insert(QStringLiteral("streams"), list);
+    return r;
+  }
+  fail(ErrorCode::UnknownMethod, QStringLiteral("unknown method %1").arg(method), paramData(method, QString()));
+}
+
 QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObject &params, bool *changedSession) {
   MainWindow *mw = kstApp->mainWindow();
   TabWidget *tabs = mw->tabWidget();
@@ -613,6 +749,8 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
   if (method == QLatin1String("object.call")) return Objects::call(ctx, params);
   if (method == QLatin1String("object.list")) return Objects::list(ctx, params);
   if (method == QLatin1String("object.delete")) return Objects::remove(ctx, params);
+
+  if (method.startsWith(QLatin1String("stream."))) return streamMethod(ctx, method, params);
 
   if (method == QLatin1String("session.info")) {
     checkKnown(params, {}, method);
@@ -810,6 +948,8 @@ QJsonObject Server::sessionWatch(Context &ctx, const QJsonObject &params) {
 }
 
 void Server::connectionClosed(quint64 connection) {
+  // Its streams have no producer any more; their data stays (section 11.2).
+  StreamRegistry::self()->dropProducer(connection);
   if (_shutDown || !kstApp || !kstApp->mainWindow()) {
     return;
   }
@@ -1311,6 +1451,13 @@ QJsonObject Server::describe(const QJsonObject &params) const {
     {"session.quit", true, "Quits kst without asking to save."},
     {"session.export", false, "Renders tabs or one view item to a graphics file, or returns the file's bytes: "
                               "{file?, format?, tabs?, item?, size?} -> {files} or {data}, and {format}."},
+    {"stream.open", true, "Creates or re-initializes the IPC data source IPC:<name>, with this connection as its "
+                          "producer: {name, fields, buffer?, scalars?, strings?} -> {name, run, data_source, buffer}."},
+    {"stream.append", false, "Appends complete frames to a source this connection produces: "
+                             "{name, frames, data} -> {frame_count}. Never waits for the GUI."},
+    {"stream.close", true, "Stops producing a source; its data stays: {name}."},
+    {"stream.delete", true, "Frees a source's data now: {name}."},
+    {"stream.list", false, "Lists the IPC data sources: -> {streams}."},
   };
   QJsonObject methods;
   for (const MethodDoc &m : methodDocs) {

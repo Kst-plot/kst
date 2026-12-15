@@ -15,7 +15,7 @@ from numpy.typing import ArrayLike
 from . import client as _client
 from .client import UNSET, KstObject
 
-PROTOCOL_VERSION = "0.4"
+PROTOCOL_VERSION = "0.5"
 
 
 class Object(KstObject):
@@ -2530,6 +2530,57 @@ class InterpolationPolynomial(Plugin):
         """Output. Read-only."""
         return self._get("y_interpolated")
 
+class IpcSource(DataSource):
+    """An IPC data source, IPC:<name>: data a client streams into kst (stream.open, stream.append).
+    file is "IPC:<name>"; it can be made before any producer has opened the source, and fills in
+    when one does. Its producer sets everything else.
+    """
+    _type = "ipc_source"
+    _schema = {"stream_name": {"kind": "string"}, "initialized": {"kind": "bool"}, "producer": {"kind": "bool"}, "run": {"kind": "int"}, "first_frame": {"kind": "int"}, "buffer": {"kind": "object"}, "buffer_used": {"kind": "int"}}
+
+    @property
+    def stream_name(self) -> str:
+        """<name> of IPC:<name>. Read-only."""
+        return self._get("stream_name")
+
+    @property
+    def initialized(self) -> bool:
+        """A producer has opened it (False for a source a session refers to before any producer
+        made it). Read-only.
+        """
+        return self._get("initialized")
+
+    @property
+    def producer(self) -> bool:
+        """A producer is connected. Read-only."""
+        return self._get("producer")
+
+    @property
+    def run(self) -> int:
+        """Grows each time the producer (re)initializes it; frames then start again at 0. Read-
+        only.
+        """
+        return self._get("run")
+
+    @property
+    def first_frame(self) -> int:
+        """Oldest frame held; earlier frames were dropped from the buffer and read as NaN. Read-
+        only.
+        """
+        return self._get("first_frame")
+
+    @property
+    def buffer(self) -> Dict[str, Any]:
+        """The buffer size the producer chose: {"frames": n, "bytes": None} or {"frames": None,
+        "bytes": n}. Read-only.
+        """
+        return self._get("buffer")
+
+    @property
+    def buffer_used(self) -> int:
+        """Bytes of samples held now. Read-only."""
+        return self._get("buffer_used")
+
 class KneeFrequencyFit(Fit):
     """Generates a knee frequency fit for a set of data."""
     _type = "knee_frequency_fit"
@@ -4948,6 +4999,21 @@ class Client(_client.Client):
         """
         return self.create("interpolation_polynomial", temporary=temporary, replace=replace, **{"x": x, "y": y, "x_new": x_new, "name": name})  # type: ignore[return-value]
 
+    def ipc_source(self, *, file: Union[str, os.PathLike], name: str = UNSET, replace: bool = False) -> IpcSource:
+        """An IPC data source, IPC:<name>: data a client streams into kst (stream.open,
+        stream.append). file is "IPC:<name>"; it can be made before any producer has opened the
+        source, and fills in when one does. Its producer sets everything else.
+
+        Args:
+            file: Required. The file, on kst's machine. Set at creation only.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("ipc_source", replace=replace, **{"file": file, "name": name})  # type: ignore[return-value]
+
     def knee_frequency_fit(self, *, x: "Vector", y: "Vector", max_red_noise_frequency: Union["Scalar", float], min_white_noise_frequency: Union["Scalar", float], white_noise_c: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> KneeFrequencyFit:
         """Generates a knee frequency fit for a set of data.
 
@@ -5498,6 +5564,7 @@ Client._classes = {
     "interpolation_cubic_spline_periodic": InterpolationCubicSplinePeriodic,
     "interpolation_linear": InterpolationLinear,
     "interpolation_polynomial": InterpolationPolynomial,
+    "ipc_source": IpcSource,
     "knee_frequency_fit": KneeFrequencyFit,
     "line_fit": LineFit,
     "linear_fit": LinearFit,
@@ -5584,6 +5651,7 @@ __all__ = [
     "InterpolationCubicSplinePeriodic",
     "InterpolationLinear",
     "InterpolationPolynomial",
+    "IpcSource",
     "KneeFrequencyFit",
     "LineFit",
     "LinearFit",
