@@ -1467,7 +1467,10 @@ measurements in the phase 4 notes.
 - A field may have a **quantity** and **units** (e.g. `"Angular rate"`,
   `"deg/s"`), as dirfile and ssdb fields do: kst uses them for axis and
   legend labels (`Angular rate \[deg/s\]`), and they are the field's
-  `quantity` and `units` meta strings.
+  `quantity` and `units` meta strings. A matrix field's `quantity` and
+  `units` describe its values (kst's `z_` meta strings, used in the image
+  title), and it may also have `x_quantity`, `x_units`, `y_quantity`,
+  `y_units` for its axes.
 - **Static scalars and strings** are given with the layout (like the
   constants of a dirfile or ssdb) and do not change during a run.
 - Every source also has the vector field **`INDEX`**: the frame number
@@ -1518,7 +1521,8 @@ is a template for every run.)
                         "quantity": "Position", "units": "m"},
                        {"name": "counts", "dtype": "u2"},
                        {"name": "camera", "matrix": true, "dtype": "u2",
-                        "x_step": 0.1, "y_step": 0.1}],
+                        "x_step": 0.1, "y_step": 0.1, "quantity": "Intensity", "units": "counts",
+                        "x_quantity": "x", "x_units": "mm", "y_quantity": "y", "y_units": "mm"}],
             "scalars": {"gain": 2.5, "run_number": 17},
             "strings": {"config": "fast", "site": "lab 2"}}}
 ```
@@ -1531,7 +1535,7 @@ is a template for every run.)
 | param | type | default | meaning |
 |---|---|---|---|
 | `name` | string | required | the source is `IPC:<name>` |
-| `fields` | list | required, at least one | the frame layout, in this order. Each `{"name", "dtype"?, "spf"?, "quantity"?, "units"?}` for a vector field, or `{"name", "matrix": true, "dtype"?, "x_min"?, "y_min"?, "x_step"?, "y_step"?, "quantity"?, "units"?}` for a matrix field (geometry default 0, 0, 1, 1; quantity and units default empty); a bare string is a vector field with defaults. Names unique among all fields, scalars and strings; not `INDEX` |
+| `fields` | list | required, at least one | the frame layout, in this order. Each `{"name", "dtype"?, "spf"?, "quantity"?, "units"?}` for a vector field, or `{"name", "matrix": true, "dtype"?, "x_min"?, "y_min"?, "x_step"?, "y_step"?, "quantity"?, "units"?, "x_quantity"?, "x_units"?, "y_quantity"?, "y_units"?}` for a matrix field (geometry default 0, 0, 1, 1; quantity and units default empty); a bare string is a vector field with defaults. Names unique among all fields, scalars and strings; not `INDEX` |
 | `buffer` | object | `{"bytes": <default>}` | `{"frames": N}` keeps the newest N frames; `{"bytes": N}` keeps the newest frames that fit in N bytes of samples. Default: 1 GiB, or a quarter of the machine's RAM if that is smaller. At least one frame is always kept |
 | `scalars` | object | `{}` | static scalars: name → number |
 | `strings` | object | `{}` | static strings: name → string |
