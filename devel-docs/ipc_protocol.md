@@ -1601,7 +1601,13 @@ under the data source's own lock, so data keeps flowing while the GUI is
 busy (a long file open, a dialog: appends are not held by the execution
 gate, section 6.3), and while kst is paused. Otherwise an append waits its
 turn behind those requests, so a connection's requests still take effect
-in the order sent.
+in the order sent. In particular a producer may send `stream.open` and its first
+appends without waiting for the answer: the appends wait behind the open
+(which runs on the GUI thread) and go into the new run; if the open fails,
+they fail too (`invalid_params`: not the producer). There is no thread to
+start per source: the receiver is kst's IPC I/O thread. The ring buffer
+grows as data arrives, up to its size, rather than being allocated at
+`stream.open`.
 
 The receiver writes straight into the ring buffer and advances the frame
 count as soon as a group has arrived, whatever the GUI thread is doing,
