@@ -1509,6 +1509,17 @@ measurements in the phase 4 notes.
 | `stream.delete {name}` (11.6) | the source is deleted at once, whoever refers to it |
 | kst exits | all sources are gone |
 
+**A re-initialization with a different layout** (the only way a layout
+changes; a run cannot change it):
+
+| change | the session's vectors, matrices, scalars, strings |
+|---|---|
+| field kept (same or different `spf` or dtype) | start over at frame 0 like any field (a truncated file), at the new `spf` |
+| field removed (or renamed: kst cannot tell, it is a removal and an addition) | keep their field name and show no data, like a missing field of a dirfile or ssdb source; not deleted; filled again by a later run that has the field |
+| field added | offered for new vectors (data wizard, `fields`) |
+| static scalar or string changed / added / removed | new value / appears / keeps its name and reads NaN or `""` |
+| matrix geometry changed | at the next update |
+
 **A session that refers to an unknown source** (a `.kst` file with
 `IPC:sim1`, opened before any producer has initialized `sim1`) loads
 anyway, as with an ssdb source whose server is not there yet: its data
