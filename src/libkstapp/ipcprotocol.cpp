@@ -248,6 +248,9 @@ QVector<double> decodeArray(const QByteArray &bytes, const QString &dtype) {
     return QVector<double>();
   }
   const qint64 n = bytes.size() / size;
+  if (n == 0) {
+    return QVector<double>();
+  }
   QVector<double> out(n);
   const char *p = bytes.constData();
   double *o = out.data();

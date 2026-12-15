@@ -182,7 +182,8 @@ void CategoricalCompleter::verifyPrefix()
             }
 
             if(_currentSubset!=&_data[i]||search!=altsearch) {
-                setModel(new QStringListModel(join(_data[i],_data[i].prefix(),(search==altsearch)?QStringList():altlist,search.size())));
+                // Owned by the completer, so setModel() deletes the one it replaces.
+                setModel(new QStringListModel(join(_data[i],_data[i].prefix(),(search==altsearch)?QStringList():altlist,search.size()), this));
                 _tableView->setData(&_data[i],_data[i].prefix());
                 complete();
                 _currentSubset=&_data[i];
@@ -1023,7 +1024,8 @@ void CCTableView::updateSuggestions()
             horizontalHeader()->showSection(i);
         }
     }
-    CCTableModel* tmodel=new CCTableModel(items);
+    // A child of the view, so the last one goes with it; earlier ones are deleted above.
+    CCTableModel* tmodel=new CCTableModel(items, this);
     setModel(tmodel);
     int minOK=-1;
     int maxOK=-1;

@@ -37,7 +37,9 @@
 
 extern int yyparse(Kst::ObjectStore *store);
 extern void *ParsedEquation;
-extern struct yy_buffer_state *yy_scan_string(const char*);
+extern struct yy_buffer_state *yy_scan_bytes(const char*, int);
+extern void yy_delete_buffer(struct yy_buffer_state *);
+typedef struct yy_buffer_state *YY_BUFFER_STATE;
 
 namespace Kst {
 
@@ -98,8 +100,10 @@ bool EventMonitorEntry::reparse() {
   _isValid = false;
   if (!_event.isEmpty()) {
     Equations::mutex().lock();
-    yy_scan_string(_event.toLatin1());
+    const QByteArray bytes = _event.toLatin1();
+    YY_BUFFER_STATE buffer = yy_scan_bytes(bytes.constData(), bytes.length());
     int rc = yyparse(store());
+    yy_delete_buffer(buffer);
     if (rc == 0) {
       _pExpression = static_cast<Equations::Node*>(ParsedEquation);
       Equations::Context ctx;

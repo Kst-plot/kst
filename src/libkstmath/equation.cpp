@@ -149,6 +149,7 @@ const QString Equation::reparsedEquation() const {
     yy_scan_string(parseableEquation());
     ParsedEquation = 0L;
     int rc = yyparse(store());
+    yylex_destroy();  // free the scan buffer now, not at the next parse
     Equations::Node *en = static_cast<Equations::Node*>(ParsedEquation);
     if (rc == 0 && en) {
       if (!en->takeVectors(VectorsUsed)) {
@@ -206,6 +207,7 @@ void Equation::save(QXmlStreamWriter &s) {
     yy_scan_string(parseableEquation());
     ParsedEquation = 0L;
     int rc = yyparse(store());
+    yylex_destroy();  // free the scan buffer now, not at the next parse
     Equations::Node *en = static_cast<Equations::Node*>(ParsedEquation);
     if (rc == 0 && en) {
       if (!en->takeVectors(VectorsUsed)) {
@@ -247,6 +249,7 @@ void Equation::setEquation(const QString& in_fn) {
     yylex_destroy();
     yy_scan_string(parseableEquation());
     int rc = yyparse(store()); 
+    yylex_destroy();  // free the scan buffer now, not at the next parse
     _pe = static_cast<Equations::Node*>(ParsedEquation);
     if (rc == 0 && _pe) {
       ParsedEquation = 0L;
@@ -496,6 +499,7 @@ bool Equation::FillY(bool force) {
     QString eq = _equation;
     yy_scan_string(parseableEquation());
     int rc = yyparse(store());
+    yylex_destroy();  // free the scan buffer now, not at the next parse
     _pe = static_cast<Equations::Node*>(ParsedEquation);
     if (_pe && rc == 0) {
       Equations::FoldVisitor vis(&ctx, &_pe);

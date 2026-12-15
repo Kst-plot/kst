@@ -118,6 +118,8 @@ private Q_SLOTS:
     // Checking logs nothing
     QCOMPARE(Debug::self()->logLength(), logBefore);
     dialog->close();
+    // WA_DeleteOnClose posts the deletion: run it, so the dialog is not leaked at exit.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
   }
 
   // An equation that is already broken (e.g. from a session file) says so when it is edited, and
@@ -142,6 +144,8 @@ private Q_SLOTS:
     type(f.edit, QString("[%1]*2").arg(_v->Name()));
     QVERIFY(f.ok->isEnabled());
     dialog->close();
+    // WA_DeleteOnClose posts the deletion: run it, so the dialog is not leaked at exit.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
   }
 
   void eventMonitorDialog() {
@@ -163,6 +167,8 @@ private Q_SLOTS:
     QVERIFY(f.ok->isEnabled());
     QVERIFY(f.message->text().isEmpty());
     dialog->close();
+    // WA_DeleteOnClose posts the deletion: run it, so the dialog is not leaked at exit.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
   }
 };
 
