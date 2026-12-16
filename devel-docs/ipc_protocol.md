@@ -2306,13 +2306,14 @@ incompatible (section 5.1).
 
 | property | type | default | meaning |
 |---|---|---|---|
-| `parent` | handle (view item) or `null` | — | read-only: the item this one is inside (13.1.2); `null` = directly on the tab |
+| `parent` | handle (view item) or `null` | `null` | the item this one is inside (13.1.2); `null` = directly on the tab |
 | `rotation` | float | `0` | degrees, clockwise, about the item's centre, as in the dialog's *Dimensions* tab |
-| `fixed_aspect` | bool | type-dependent | keep the width/height ratio when resized with the mouse (and when `size` is set with one value `0`, as in export) |
+| `fixed_aspect` | bool | type-dependent | keep the width/height ratio when resized with the mouse. Pictures and SVGs cannot turn it off |
 | `lock_to_data` | bool | `false` | only for an item whose `parent` is a plot: the item stays at the same data coordinates when the plot zooms (the GUI's *Lock Position to Data*). Setting it on an item not in a plot → `invalid_params` |
+| `data_pos` | point | — | only for an item whose `parent` is a plot: the point kst pins to the data, in the plot's **data** coordinates (log and reversed axes included). For a label that is its bottom-left corner (bottom-right without `fix_left`), so text starts at the point; for other items, the centre. Setting it moves the item there and turns `lock_to_data` on; reading it gives the point whether locked or not (`null` on an item not in a plot). Setting it on an item not in a plot, or to a point that is not finite → `invalid_params` |
 
 Types whose dialog has an *Appearance* tab (box, circle, ellipse, label,
-legend, plot, line, arrow, shared-axis box: `describe` lists which) also have:
+legend, plot, line, arrow: `describe` lists which) also have:
 
 | property | type | default | meaning |
 |---|---|---|---|
@@ -2330,24 +2331,53 @@ like one drawn with the mouse.
 
 #### 13.1.2 Where an item goes: parents
 
-An item created by a client, or moved or resized by setting `pos` or
-`size`, goes where the same item dropped there with the mouse would go:
-inside the topmost item under it that **wholly contains** it and accepts
-children (a plot, box, ...), else directly on the tab
-(`ViewItem::updateViewItemParent`). So a label created over a plot is the
-plot's child: it moves and is deleted with the plot.
+A client says where an item belongs; kst does not guess from geometry.
 
+- An item is created **directly on the tab** unless `parent` is given.
+  Moving or resizing it (`pos`, `size`) never changes its parent.
+- `parent` names an item that accepts children (a plot, box, ellipse, ...,
+  on the same tab; else `invalid_params`). The child need not lie inside
+  its parent: kst does not clip children, so a child sticking out is drawn
+  in full. A child moves, and is deleted, with its parent.
+- Setting `parent` later moves the item into another item, or onto the tab
+  with `null`, keeping its place on the tab. An item cannot be put inside
+  itself or one of its own children (→ `invalid_params`).
 - `pos` and `size` are always fractions of the **tab**, whatever the
   parent: a script never converts between coordinate systems. Reading
-  them after the parent moved gives the new place.
+  them after the parent moved gives the new place. For data coordinates
+  inside a plot, use `data_pos` (13.1.1).
+- **Order:** within one `object.create` or `object.set`, `tab`, then
+  `parent`, then `pos`/`size`, then `lock_to_data` and `data_pos` are
+  applied, so `lock_to_data` and `data_pos` given with `parent` in the
+  same call are valid. `pos` together with `data_pos` → `invalid_params`.
 - A plot created without `pos` and `size` joins the tab's layout as
   before (section 8) and is directly on the tab.
 - A legend is always its plot's child (13.2.2); the plots of a shared-axis
-  box are always its children (13.3). Neither is reparented.
+  box are always its children (13.3). Setting their `parent` →
+  `invalid_params`.
 - Deleting an item deletes its children, as in the GUI; `deleted` lists
   them.
-- `lock_to_data` stays as it was when the item is reparented into another
-  plot; reparenting out of a plot turns it off.
+- Taking an item out of a plot (setting `parent`) turns `lock_to_data` off.
+- This differs from the GUI, where an item dropped with the mouse goes
+  inside the topmost item that wholly contains it. Explicit parents are
+  predictable in scripts (a label's size depends on font metrics and the
+  window size, so whether it fits inside a plot is not), and allow what
+  the drop rule does not (an item over a plot but not in it; a child
+  sticking out of its parent). An item a user later drags with the mouse
+  follows the GUI's rule, like any item.
+
+A plot's data range is worked out when kst next updates (section 10.2),
+not at once: to place an item by `data_pos` in a plot that has just been
+given data, call `session.wait_for_data` first.
+
+`size` is read-only for the types whose size follows from something else:
+`label` (its text), `legend` (its entries), `circle` (`diameter`), `line`
+and `arrow` (`start`, `end`). Setting it → `invalid_params`.
+
+Fixing *Lock Position to Data* on log and reversed axes: kst placed a
+locked item with a linear formula, so on a log or reversed axis a locked
+item jumped when the plot redrew. kst now maps data to the plot as curves
+are drawn, for items locked in the GUI too.
 
 ### 13.2 New view item types
 
@@ -2366,7 +2396,12 @@ plot's child: it moves and is deleted with the plot.
 
 Every type also has `tab`, `pos`, `size` (section 8) and 13.1's
 properties. Without `pos`, a new item is centred on its tab (a legend:
-where kst puts a new legend, at the top left of its plot).
+where kst puts a new legend, at the top left of its plot). Without `size`:
+a box or ellipse is 0.2 × 0.2 of the tab, a circle 0.1 of the tab wide, a
+picture or SVG 0.2 wide (13.2.5).
+
+`arrow` is a subtype of `line` (`describe`: `inherits`), so a client's
+`line` type matches arrows too.
 
 #### 13.2.1 `label`
 
@@ -2385,9 +2420,12 @@ where kst puts a new legend, at the top left of its plot).
 A plot has at most one legend (it is the same thing as `show_legend`).
 
 - `object.create {type: "legend", props: {plot: "P1", ...}}` shows the
-  plot's legend and returns its handle. If the plot already shows one →
-  `invalid_params` with `data.handle` naming it. `replace: true` instead
-  reconfigures the existing one.
+  plot's legend and returns its handle. If the plot already shows one, that
+  legend is returned and the other props given are set on it (as
+  `object.create` of an already-open data source returns that source).
+  `replace` is not accepted for legends (→ `invalid_params`): there is
+  nothing to match by name. `describe` marks such a type with
+  `"replace": false`.
 - `object.delete` of a legend hides it (`show_legend` becomes false).
 - New plot property `legend`: handle or `null`, read-only.
 - `vertical` (default `true`): entries one under another, or side by side.
@@ -2403,10 +2441,11 @@ A plot has at most one legend (it is the same thing as `show_legend`).
 
 #### 13.2.4 `line`, `arrow`
 
-- `start`, `end`: points, fractions of the tab. They are the natural way
-  to create and move a line; `pos` moves it whole (keeping its length and
-  angle); `size` and `rotation` are read-only (they follow from
-  `start`/`end`).
+- `start`, `end`: points, fractions of the tab, **required** at creation.
+  `pos` moves a line whole (keeping its length and angle), but not at
+  creation: `pos` with `start`/`end` in `object.create`, or with either of
+  them in one `object.set` → `invalid_params`. `size` and `rotation` are
+  read-only (they follow from `start`/`end`).
 - The line is drawn with the `stroke_*` properties.
 - `arrow`: `start_head` (default `false`), `end_head` (default `true`),
   `start_head_size`, `end_head_size` (default `12`, in the dialog's units).
@@ -2418,7 +2457,8 @@ A plot has at most one legend (it is the same thing as `show_legend`).
   of dtype `u1`, section 9), in any format kst reads (PNG, JPEG, ... for
   `picture`; SVG for `svg`). Reading it gives the bytes kst keeps (PNG for a
   picture, the SVG itself for an svg). A file or bytes kst cannot read →
-  `invalid_params`.
+  `invalid_params`. `image` is `bulk` (section 5.6): an `object.get`
+  without `props` leaves it out.
 - The image is stored in the `.kst` file, as when inserted with the mouse;
   the file is not needed later.
 - `fixed_aspect` defaults to `true`. Without `size`, the item is 0.2 of the
@@ -2432,8 +2472,12 @@ zooming together.
 | property | type | default | meaning |
 |---|---|---|---|
 | `plots` | list<handle (plot)> | required, create-only | the plots it holds, at least one; all on the same tab, none already in a shared-axis box (→ `invalid_params`) |
-| `share_x` | bool | `true` | the plots share their x axis |
-| `share_y` | bool | `true` | the plots share their y axis |
+| `share_x` | bool | from the plots | the plots share their x axis |
+| `share_y` | bool | from the plots | the plots share their y axis |
+
+`share_x` and `share_y` both `false` → `invalid_params`: delete the box to
+break it. Given at creation, they are used as given; otherwise kst decides
+from the plots' ranges, as when the GUI makes a box.
 
 - At creation the box takes the rectangle around its plots and lays them
   out as the GUI does. `tab`, `pos` or `size` given at creation →
@@ -2491,15 +2535,29 @@ plugins have no configuration dialog).
   the file with the ASCII plugin, with the options applied **before** the
   first read. `type: "data_source"` still lets kst choose the plugin, with
   its saved options for that file.
+- A source that is not a file, such as an ssdb server, is named as its
+  plugin names it (`ssdb://host:port`); kst and the clients pass such a
+  name on as it is, where they make other names absolute paths. This also
+  holds for `data_source`.
+- A plugin missing from this kst (the ssdb plugin is optional) →
+  `data_source_error`; the type is still in `describe`.
 - If the file is already open, `object.create` returns that source (as
-  before) and applies any options given, as setting them would.
+  before) and applies any options given, as setting them would. If it is
+  open with another plugin (`object.create {type: "ascii_source"}` for a
+  file kst reads as a dirfile) → `invalid_params`, `data.source_type`
+  naming that plugin.
 - **Setting an option** is the configuration dialog's *OK*: the source is
   re-read, and the vectors, scalars and matrices that read it are reloaded
-  (fields may appear or vanish).
-- Options are saved as the dialog saves them: an ASCII source's in the
-  `.kst` file and in kst's settings for that file (so the next open of the
-  file uses them); an ssdb source's in kst's settings for that server
-  address (not in the `.kst` file).
+  (fields may appear or vanish). Exception, as in the dialog: ssdb's
+  `cache_budget_mb` is stored but applies at the next reload (a
+  `frame_rate` change, `session.data_range {action: "reload"}`, or
+  reopening).
+- **Options are sticky**, as the dialog makes them: they are saved in the
+  `.kst` file, and written to kst's settings for that file (ASCII) or
+  server address (ssdb), so the next open of the file or server, in a
+  script or in the GUI, uses them. Creating a source with options counts
+  as setting them. Opening a `.kst` file never writes kst's settings (the
+  options in the file apply to that session only), as before.
 
 `ascii_source` options (the dialog's labels in brackets; line numbers count
 from 1, as the dialog shows them):
@@ -2534,7 +2592,7 @@ Defaults are the plugin's own; `describe` gives them.
 | property | type | meaning |
 |---|---|---|
 | `frame_rate` | float | Hz, > 0 (kst keeps it to 1 mHz); changing it reloads the source |
-| `cache_budget_mb` | int | 16 to 1048576; applies at the next reload |
+| `cache_budget_mb` | int | 16 to 1048576; setting it does not reload: applies at the next reload |
 
 ### 13.6 The data range: `session.data_range`
 
@@ -2558,8 +2616,10 @@ It changes data objects, so it waits at the execution gate (section 6.3).
   every 100 ms: `view.range_changed` (12.2.2) is unchanged on the wire,
   still merged per plot and sent at most every 100 ms.
 - **Unknown top-level elements in a `.kst` file are skipped** with a warning
-  in the log, instead of making the file "malformed", so files written by
-  a newer kst degrade gracefully (`<scripts>` and older kst: 12.4).
+  in the log (the whole element, with whatever it contains), instead of
+  making the file "malformed", so files written by a newer kst degrade
+  gracefully. This helps only kst 3.3 and newer: 3.2.1 still stops at
+  `<scripts>` (12.4).
 
 ### 13.8 Client libraries
 
@@ -2604,7 +2664,12 @@ await k.wait_closed()                   # until the connection closes
   `asyncio.run_coroutine_threadsafe` on the loop that was running when it
   was registered; registering one with no loop running → `RuntimeError`.
   In Jupyter a loop always runs, so handlers registered in a cell run
-  between and during later cells.
+  between and during later cells. An exception in an async handler is
+  logged (with its traceback) as soon as the handler ends, as for plain
+  handlers, not lost.
+- A watcher binds to an event loop only when first used asynchronously
+  (`async for`, `next_async`), on the loop running then, so a watcher made
+  before `asyncio.run()` works inside it. One watcher is used from one loop.
 - Blocking calls inside an async handler are allowed; they hold the loop
   for one round trip.
 - The reader thread stays: replies and events are still separated there,
@@ -2625,10 +2690,13 @@ k.reconnect(timeout=30, restart=False)  # restart=True: start kst again
    and only for a kst that pykst started, it starts kst again with the
    same arguments. It waits up to `timeout` seconds for the socket.
 2. It restores what the client had set up: the client name, `watch`
-   settings, actions (same ids, text, icons; the same Python handlers),
-   and open streams (sent `stream.open` again with the same fields; data
-   sent while kst was gone is lost). `@k.on(...)` callbacks live in Python
-   and keep working.
+   settings and actions (same ids, text, icons; the same Python
+   handlers). `@k.on(...)` callbacks live in Python and keep working. **Streams are
+   not reopened**: a stream has its own connection, usually fed from
+   another thread, and reopening starts a new run (11.2), which its
+   producer must know about. Its next `append` raises `ConnectionClosed`;
+   the program calls `s.reopen()` (the same fields and options) when it is
+   ready. Same in kstrs.
 3. Existing objects keep their handles. If kst opened the same `.kst`
    file, `P1`, `V3`, ... are the same objects again (short names are saved
    in the file); otherwise using one raises the usual `no_such_object`.
@@ -2636,9 +2704,12 @@ k.reconnect(timeout=30, restart=False)  # restart=True: start kst again
 4. `@k.on("disconnect")` callbacks run when the connection is lost;
    `@k.on("reconnect")` callbacks run after a reconnect, so the script can
    rebuild what it needs.
-5. `pykst.connect(..., auto_reconnect=True)` (default `False`): the first
-   call that finds the connection gone tries `reconnect()` once (without
-   `restart`) before raising `ConnectionClosed`.
+5. `pykst.connect(..., auto_reconnect=True)` (default `False`): a call
+   made when the connection is **already known to be gone** first tries
+   `reconnect()` once (without `restart`), then is sent. A request that
+   was in flight when the connection broke is never sent again (it may
+   have been carried out): it raises `ConnectionClosed`, and the next
+   call reconnects.
 
 #### 13.8.4 pykst: Jupyter display
 
@@ -2684,8 +2755,8 @@ plt.show()
 | `semilogx`, `semilogy`, `loglog` | `plot` with log axes |
 | `errorbar(x, y, yerr=, xerr=, fmt=)` | a curve with error vectors |
 | `hist(data, bins=10, range=)` | a histogram and its bar curve |
-| `imshow(array, cmap=, vmin=, vmax=)` | an editable matrix and its image (`cmap`: a kst palette name) |
-| `text(x, y, s)` | a label at data coordinates in the current plot (`lock_to_data`) |
+| `imshow(array, cmap=, vmin=, vmax=, origin="upper")` | an editable matrix and its image (`cmap`: a kst palette name). As in matplotlib, row 0 is at the **top** by default (pyplot flips the rows, since kst puts row 0 at `y_min`, section 8.1); `origin="lower"` keeps kst's order |
+| `text(x, y, s)` | a label in the current plot (`parent`) at data coordinates (`data_pos`) |
 | `xlabel`, `ylabel`, `title` | the plot's labels |
 | `xlim`, `ylim` | fixed ranges (no argument: read the range shown) |
 | `xscale`, `yscale` | `"linear"` or `"log"` |
@@ -2706,7 +2777,8 @@ anything else is reached through `gca()` and the full API.
   `data_range(DataRange, scale)`.
 - `reconnect(timeout, restart)`: as pykst's points 1–3 (client name,
   `watch_view`/`watch` settings and actions restored). Open `Stream`s must
-  be opened again by the program. No automatic reconnect.
+  be opened again by the program (`Stream::reopen`). No automatic
+  reconnect.
 - No async API (decided 2026-12-16): blocking only; programs that use an
   async runtime call kstrs from `spawn_blocking`.
 
@@ -2716,8 +2788,14 @@ anything else is reached through `gca()` and the full API.
   view items, shared-axis boxes (deleting one breaks it), the rest of the
   plot dialog's axis tab, right label, both normalize methods, ASCII and
   ssdb options, Python asyncio for events and waits (no async copy of the
-  generated API), `reconnect()`, `_repr_png_`, `pykst.pyplot`. View items
-  follow the mouse-drop parenting rule.
+  generated API), `reconnect()`, `_repr_png_`, `pykst.pyplot`.
+- *(decided 2026-12-16, by the user, after a review by another model)*
+  Parents are explicit (`parent`, read-write), not the GUI's drop rule
+  (13.1.2). Options set by a script are sticky, as the dialog makes them
+  (13.5). Also from that review: `data_pos`; legends return the existing
+  one instead of `replace`; `image` is bulk; `start`/`end` required;
+  streams not reopened by `reconnect()`; `auto_reconnect` never resends;
+  `imshow` defaults to `origin="upper"`.
 - *(decided 2026-12-16)* Out: generated matrices (an editable matrix does
   the same for scripts), layout boxes, kstrs async, the old Button and
   LineEdit (replaced by actions), options of other data sources (their

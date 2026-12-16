@@ -31,7 +31,7 @@
 namespace Kst {
 namespace Ipc {
 
-KSTAPP_EXPORT extern const char ProtocolVersion[];   // "0.6"
+KSTAPP_EXPORT extern const char ProtocolVersion[];   // "0.7"
 
 // Framing limits (section 2).
 constexpr qint64 MaxJsonLength = 64ll * 1024 * 1024;

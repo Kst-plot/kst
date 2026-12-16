@@ -53,7 +53,7 @@ class TestPykst(unittest.TestCase):
     # ---- connection
 
     def test_hello(self):
-        self.assertEqual(self.k.protocol_version, "0.6")
+        self.assertEqual(self.k.protocol_version, "0.7")
         self.assertTrue(self.k.kst_version)
         info = self.k.session_info()
         self.assertTrue(info["private"])
@@ -247,7 +247,7 @@ class TestPykst(unittest.TestCase):
 
     def test_describe(self):
         d = self.k.describe()
-        self.assertEqual(d["protocol_version"], "0.6")
+        self.assertEqual(d["protocol_version"], "0.7")
         for name in pykst.Client._classes:
             self.assertIn(name, d["types"])
 
@@ -482,6 +482,246 @@ def fake_kst(directory: str, name: str, version: str, exits: bool) -> str:
 
 
 @unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+def tiny_png(width: int, height: int) -> bytes:
+    """A solid red PNG, made without an imaging library."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    raw = b"".join(b"\x00" + b"\xff\x00\x00" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestViewItems(unittest.TestCase):
+    """Section 13.1-13.3: view items, shared-axis boxes, plot axis options."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="pykst-view-")
+        cls.k = pykst.start(kst=KST, headless=True, keep=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.k.close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.k.clear()
+
+    def sine_plot(self, **props):
+        k = self.k
+        x = k.editable_vector(values=np.linspace(0, 10, 101))
+        y = k.editable_vector(values=np.sin(np.linspace(0, 10, 101)))
+        p = k.plot(**props)
+        p.add(object=k.curve(x=x, y=y))
+        k.wait_for_data()
+        return p
+
+    def assertNear(self, a, b, places=3):
+        for u, v in zip(a, b):
+            self.assertAlmostEqual(u, v, places=places)
+
+    def test_label(self):
+        lab = self.k.label(text="Hello x^2", pos=(0.2, 0.1), font_size=14, bold=True)
+        self.assertIsInstance(lab, pykst.Label)
+        self.assertEqual(lab.text, "Hello x^2")
+        self.assertNear(lab.pos, (0.2, 0.1))
+        self.assertIsNone(lab.parent)
+        self.assertEqual(lab.font_size, 14)
+        self.assertTrue(lab.bold)
+        w, h = lab.size
+        self.assertTrue(0 < w < 1 and 0 < h < 1)
+        # A label's size follows its text.
+        with self.assertRaises(errors.InvalidParams):
+            lab._set("size", (0.5, 0.5))
+
+    def test_shapes(self):
+        k = self.k
+        b = k.box(pos=(0.8, 0.8), size=(0.1, 0.1), fill_color="red", stroke_width=2)
+        self.assertNear(b.size, (0.1, 0.1))
+        self.assertEqual(b.fill_color, "#ff0000")
+        self.assertEqual(b.stroke_width, 2)
+        e = k.ellipse()
+        self.assertNear(e.pos, (0.5, 0.5))
+        self.assertNear(e.size, (0.2, 0.2))
+        c = k.circle(diameter=0.05, pos=(0.5, 0.2))
+        self.assertAlmostEqual(c.diameter, 0.05, places=3)
+        a = k.arrow(start=(0.1, 0.9), end=(0.3, 0.7))
+        self.assertNear(a.start, (0.1, 0.9))
+        self.assertNear(a.end, (0.3, 0.7))
+        self.assertTrue(a.end_head)
+        self.assertFalse(a.start_head)
+        self.assertIsInstance(a, pykst.Arrow)
+        ln = k.line(start=(0.1, 0.1), end=(0.2, 0.2))
+        self.assertIsInstance(ln, pykst.Line)
+        self.assertNotIsInstance(ln, pykst.Arrow)
+        with self.assertRaises(errors.InvalidParams):
+            k.line(start=(0.1, 0.1), end=(0.2, 0.2), pos=(0.5, 0.5))
+
+    def test_pictures(self):
+        k = self.k
+        pic = k.picture(image=tiny_png(40, 20))
+        w, h = pic.size
+        self.assertAlmostEqual(w, 0.2, places=3)
+        self.assertTrue(pic.image.startswith(b"\x89PNG"))
+        svg = os.path.join(self.dir, "a.svg")
+        with open(svg, "w") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">'
+                    '<rect width="100" height="50" fill="green"/></svg>')
+        s = k.svg(image=svg)
+        self.assertIn(b"<svg", s.image)
+        # image is bulk: a plain read leaves it out.
+        self.assertNotIn("image", k._read("object.get", {"handle": s.handle})["props"])
+        with self.assertRaises(errors.InvalidParams):
+            k.picture(image=b"not an image")
+
+    def test_legend(self):
+        p = self.sine_plot()
+        lg = self.k.legend(plot=p, title="Legend")
+        self.assertEqual(p.legend.handle, lg.handle)
+        self.assertEqual(lg.parent.handle, p.handle)
+        # One per plot: creating it again returns it.
+        again = self.k.legend(plot=p, vertical=False)
+        self.assertEqual(again.handle, lg.handle)
+        self.assertFalse(lg.vertical)
+        lg.delete()
+        self.assertIsNone(p.legend)
+
+    def test_parent_and_data_pos(self):
+        k = self.k
+        p = self.sine_plot(pos=(0.5, 0.5), size=(0.8, 0.8))
+        lb = k.label(text="peak", parent=p, data_pos=(1.57, 0.5))
+        self.assertEqual(lb.parent.handle, p.handle)
+        self.assertTrue(lb.lock_to_data)
+        self.assertNear(lb.data_pos, (1.57, 0.5))
+        before = lb.pos
+        p.x_range = (0, 5)
+        k.wait_for_data()
+        self.assertNear(lb.data_pos, (1.57, 0.5))
+        self.assertNotAlmostEqual(lb.pos[0], before[0], places=3)
+        # Log axes map data to the plot too.
+        p.x_log = True
+        p.x_range = (0.5, 10)
+        k.wait_for_data()
+        self.assertNear(lb.data_pos, (1.57, 0.5))
+        # Moved onto the tab, it keeps its place and is no longer locked.
+        pos = lb.pos
+        lb.parent = None
+        self.assertIsNone(lb.parent)
+        self.assertFalse(lb.lock_to_data)
+        self.assertNear(lb.pos, pos)
+        with self.assertRaises(errors.InvalidParams):
+            lb.lock_to_data = True
+        with self.assertRaises(errors.InvalidParams):
+            k.label(text="x", parent=p, pos=(0.5, 0.5), data_pos=(1, 1))
+        # A box with a child: deleting it deletes the child.
+        b = k.box(pos=(0.2, 0.2), size=(0.2, 0.2))
+        inner = k.label(text="in", parent=b)
+        self.assertEqual(sorted(b.delete()), sorted([b.handle, inner.handle]))
+
+    def test_shared_axis_box(self):
+        k = self.k
+        p1 = k.plot(pos=(0.25, 0.25), size=(0.4, 0.3))
+        p2 = k.plot(pos=(0.25, 0.75), size=(0.4, 0.3))
+        sb = k.shared_axis_box(plots=[p1, p2], share_y=False)
+        self.assertEqual([p.handle for p in sb.plots], [p1.handle, p2.handle])
+        self.assertEqual(p1.shared_axis_box.handle, sb.handle)
+        self.assertEqual(p1.parent.handle, sb.handle)
+        self.assertTrue(sb.share_x)
+        self.assertFalse(sb.share_y)
+        with self.assertRaises(errors.InvalidParams):
+            sb.share_x = False   # both off
+        with self.assertRaises(errors.InvalidParams):
+            k.shared_axis_box(plots=[p1])   # already shared
+        self.assertEqual(sb.delete(), [sb.handle])
+        self.assertIsNone(p1.parent)
+        self.assertIsNone(p1.shared_axis_box)
+
+    def test_plot_axes(self):
+        p = self.sine_plot()
+        p.x_reversed = True
+        self.assertTrue(p.x_reversed)
+        p.x_time = True
+        p.x_time_interpretation = "ctime"
+        self.assertTrue(p.x_time)
+        p.x_major_ticks = "fine"
+        p.y_minor_ticks = 4
+        self.assertEqual(p.x_major_ticks, "fine")
+        self.assertEqual(p.y_minor_ticks, 4)
+        p.right_label = "R"
+        p.hide_top = True
+        self.assertEqual(p.right_label, "R")
+        self.assertTrue(p.hide_top)
+        with self.assertRaises(errors.InvalidParams):
+            p.x_timezone = "Not/AZone"
+        p.x_range = (0, 10)
+        p.y_range = (-1, 1)
+        p.normalize_x_to_y()
+        p.normalize_y_to_x()
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestSourceOptions(unittest.TestCase):
+    """Section 13.5, in a kst whose settings are in a scratch directory."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="pykst-options-")
+        old = os.environ.get("XDG_CONFIG_HOME")
+        os.environ["XDG_CONFIG_HOME"] = os.path.join(self.dir, "config")
+        try:
+            self.k = pykst.start(kst=KST, headless=True, keep=False)
+        finally:
+            if old is None:
+                del os.environ["XDG_CONFIG_HOME"]
+            else:
+                os.environ["XDG_CONFIG_HOME"] = old
+        self.file = os.path.join(self.dir, "a.csv")
+        with open(self.file, "w") as f:
+            f.write("# a comment\nx,y\n")
+            for i in range(10):
+                f.write(f"{i},{i * i}\n")
+
+    def tearDown(self):
+        self.k.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_ascii_options(self):
+        k = self.k
+        src = k.ascii_source(file=self.file, column_type="custom", column_delimiter=",",
+                             read_field_names=True, field_names_line=2, data_line=3)
+        self.assertIsInstance(src, pykst.AsciiSource)
+        self.assertIn("y", src.fields)
+        self.assertEqual(src.data_line, 3)
+        self.assertEqual(src.column_type, "custom")
+        y = k.data_vector(data_source=src, field="y")
+        k.wait_for_data()
+        self.assertEqual(list(y.values[:3]), [0, 1, 4])
+        # Setting an option reads the file again.
+        src.data_line = 5
+        k.wait_for_data()
+        self.assertEqual(list(y.values[:3]), [4, 9, 16])
+        with self.assertRaises(errors.InvalidParams):
+            src.data_line = 2   # the field names' line
+        self.assertEqual(src.data_line, 5)
+        # The same source, whichever type opens it.
+        self.assertEqual(k.data_source(file=self.file).handle, src.handle)
+        # Sticky: written to kst's settings for the file.
+        settings = os.path.join(self.dir, "config", "kst", "data.conf")
+        with open(settings) as f:
+            text = f.read()
+        self.assertIn("Data%20Start=4", text)
+
+    def test_wrong_plugin(self):
+        self.k.data_source(file=self.file)
+        with self.assertRaises(errors.InvalidParams) as e:
+            self.k.ssdb_source(file=self.file)   # open as an ASCII file
+        self.assertEqual(e.exception.data["source_type"], "ASCII file")
+
+
 class TestLive(unittest.TestCase):
     """Live updates (protocol section 10)."""
 

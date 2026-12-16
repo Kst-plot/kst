@@ -425,20 +425,9 @@ void LabelItem::updateDataRelativeRect( bool force) {
 void LabelItem::applyDataLockedDimensions() {
   PlotRenderItem *render_item = dynamic_cast<PlotRenderItem *>(parentViewItem());
   if (render_item) {
-    qreal parentWidth = render_item->width();
-    qreal parentHeight = render_item->height();
-    qreal parentX = render_item->rect().x();
-    qreal parentY = render_item->rect().y();
-    qreal parentDX = render_item->plotItem()->xMax() - render_item->plotItem()->xMin();
-    qreal parentDY = render_item->plotItem()->yMax() - render_item->plotItem()->yMin();
-
-    QPointF drP1 = _dataRelativeRect.topLeft();
-    QPointF drP2 = _dataRelativeRect.bottomRight();
-
-    QPointF P1(parentX + parentWidth*(drP1.x()-render_item->plotItem()->xMin())/parentDX,
-                       parentY + parentHeight*(render_item->plotItem()->yMax() - drP1.y())/parentDY);
-    QPointF P2(parentX + parentWidth*(drP2.x()-render_item->plotItem()->xMin())/parentDX,
-                       parentY + parentHeight*(render_item->plotItem()->yMax() - drP2.y())/parentDY);
+    // mapToPlot handles log and reversed axes.
+    QPointF P1 = render_item->plotItem()->mapToPlot(_dataRelativeRect.topLeft());
+    QPointF P2 = render_item->plotItem()->mapToPlot(_dataRelativeRect.bottomRight());
 
     qreal theta = atan2(P2.y() - P1.y(), P2.x() - P1.x());
     qreal height = rect().height();

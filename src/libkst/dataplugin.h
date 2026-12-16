@@ -100,6 +100,26 @@ class NonFileDataSourcePluginInterface {
     virtual bool isNonFileSource(const QString &identifier) const = 0;
 };
 
+// Optional capability for datasource plugins whose configuration dialog's
+// options scripts can read and set (devel-docs/ipc_protocol.md, section
+// 13.5).  Options are named as the IPC names them, e.g. "data_line".
+// Separate from DataSourcePluginInterface to preserve its plugin ABI.
+class ScriptOptionsDataSourcePluginInterface {
+  public:
+    virtual ~ScriptOptionsDataSourcePluginInterface() {}
+
+    // The options of an open source of this plugin.
+    virtual QVariantMap scriptOptions(DataSource *source) const = 0;
+
+    // Sets some options as the configuration dialog's OK does: they are
+    // written to cfg for this file (on top of the open source's options, or
+    // of those saved for the file when source is null), and the source, if
+    // any, re-reads the file.  Returns an error message, or "" on success
+    // (when nothing was changed).
+    virtual QString setScriptOptions(QSettings *cfg, const QString &file, DataSource *source,
+                                     const QVariantMap &options) const = 0;
+};
+
 // Additive capability: existing datasource/plugin layouts and vtables are unchanged.
 // Options are captured on the GUI thread. Only prepare() runs on a worker, and
 // must not access QSettings, widgets, ObjectStore or mutable plugin QObject state.
@@ -142,6 +162,7 @@ Q_DECLARE_INTERFACE(Kst::PluginInterface, "com.kst.PluginInterface/2.0")
 Q_DECLARE_INTERFACE(Kst::DataSourcePluginInterface, KST_DATASOURCE_IID)
 Q_DECLARE_INTERFACE(Kst::NonFileDataSourcePluginInterface, "com.kst.NonFileDataSourcePluginInterface/1.0")
 Q_DECLARE_INTERFACE(Kst::PreparedDataSourcePluginInterface, "com.kst.PreparedDataSourcePluginInterface/1.0")
+Q_DECLARE_INTERFACE(Kst::ScriptOptionsDataSourcePluginInterface, "com.kst.ScriptOptionsDataSourcePluginInterface/1.0")
 
 
 #endif

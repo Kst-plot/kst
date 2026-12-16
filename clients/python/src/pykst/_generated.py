@@ -15,7 +15,7 @@ from numpy.typing import ArrayLike
 from . import client as _client
 from .client import UNSET, KstObject
 
-PROTOCOL_VERSION = "0.6"
+PROTOCOL_VERSION = "0.7"
 
 
 class Object(KstObject):
@@ -148,6 +148,465 @@ class ActivityLevel(Plugin):
     def denoised(self) -> "Vector":
         """Output. Read-only."""
         return self._get("denoised")
+
+class ViewItem(Object):
+    """Anything drawn on a tab: plots, labels, legends, boxes, ...
+
+    Abstract: objects of its subtypes have it.
+    """
+    _type = "view_item"
+    _schema = {"tab": {"kind": "int"}, "parent": {"kind": "handle", "nullable": True, "of": "view_item"}, "pos": {"kind": "point"}, "size": {"kind": "size"}, "rotation": {"kind": "float"}, "fixed_aspect": {"kind": "bool"}, "lock_to_data": {"kind": "bool"}, "data_pos": {"kind": "point"}}
+
+    @property
+    def tab(self) -> int:
+        """The tab (index) it is on. Default at creation: the current tab. Set at creation only."""
+        return self._get("tab")
+
+    @property
+    def parent(self) -> Optional["ViewItem"]:
+        """The item it is inside (it moves and is deleted with it), or None: directly on the tab.
+        Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos
+        are available. Default: None.
+        """
+        return self._get("parent")
+
+    @parent.setter
+    def parent(self, value: Optional["ViewItem"]) -> None:
+        self._set("parent", value)
+
+    @property
+    def pos(self) -> Tuple[float, float]:
+        """Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside
+        another item).
+        """
+        return self._get("pos")
+
+    @pos.setter
+    def pos(self, value: Tuple[float, float]) -> None:
+        self._set("pos", value)
+
+    @property
+    def size(self) -> Tuple[float, float]:
+        """Width and height, as fractions of the tab (before rotation). Read-only for labels and
+        legends (it follows the text), circles (diameter), lines and arrows (start, end).
+        """
+        return self._get("size")
+
+    @size.setter
+    def size(self, value: Tuple[float, float]) -> None:
+        self._set("size", value)
+
+    @property
+    def rotation(self) -> float:
+        """Degrees, clockwise, about the item's centre. Default: 0."""
+        return self._get("rotation")
+
+    @rotation.setter
+    def rotation(self, value: float) -> None:
+        self._set("rotation", value)
+
+    @property
+    def fixed_aspect(self) -> bool:
+        """Keep the width/height ratio when the item is resized with the mouse."""
+        return self._get("fixed_aspect")
+
+    @fixed_aspect.setter
+    def fixed_aspect(self, value: bool) -> None:
+        self._set("fixed_aspect", value)
+
+    @property
+    def lock_to_data(self) -> bool:
+        """Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's
+        Lock Position to Data). Default: False.
+        """
+        return self._get("lock_to_data")
+
+    @lock_to_data.setter
+    def lock_to_data(self, value: bool) -> None:
+        self._set("lock_to_data", value)
+
+    @property
+    def data_pos(self) -> Tuple[float, float]:
+        """Inside a plot only: where the item is pinned, in the plot's data coordinates (None
+        elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left).
+        Setting it moves the item there and turns lock_to_data on.
+        """
+        return self._get("data_pos")
+
+    @data_pos.setter
+    def data_pos(self, value: Tuple[float, float]) -> None:
+        self._set("data_pos", value)
+
+class Line(ViewItem):
+    """A straight line from start to end, drawn with the stroke_* properties. pos moves it whole."""
+    _type = "line"
+    _schema = {"stroke_width": {"kind": "float"}, "stroke_color": {"kind": "color"}, "stroke_style": {"kind": "enum", "values": ["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "stroke_join": {"kind": "enum", "values": ["miter", "bevel", "round"]}, "stroke_cap": {"kind": "enum", "values": ["flat", "square", "round"]}, "start": {"kind": "point"}, "end": {"kind": "point"}}
+
+    @property
+    def stroke_width(self) -> float:
+        """Width of the outline (or of the line), in the dialog's units."""
+        return self._get("stroke_width")
+
+    @stroke_width.setter
+    def stroke_width(self, value: float) -> None:
+        self._set("stroke_width", value)
+
+    @property
+    def stroke_color(self) -> str:
+        """Colour of the outline (or of the line)."""
+        return self._get("stroke_color")
+
+    @stroke_color.setter
+    def stroke_color(self, value: str) -> None:
+        self._set("stroke_color", value)
+
+    @property
+    def stroke_style(self) -> Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
+        """Outline (or line) style; none draws no outline."""
+        return self._get("stroke_style")
+
+    @stroke_style.setter
+    def stroke_style(self, value: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]) -> None:
+        self._set("stroke_style", value)
+
+    @property
+    def stroke_join(self) -> Literal["miter", "bevel", "round"]:
+        """How outline corners are joined."""
+        return self._get("stroke_join")
+
+    @stroke_join.setter
+    def stroke_join(self, value: Literal["miter", "bevel", "round"]) -> None:
+        self._set("stroke_join", value)
+
+    @property
+    def stroke_cap(self) -> Literal["flat", "square", "round"]:
+        """How line ends are drawn."""
+        return self._get("stroke_cap")
+
+    @stroke_cap.setter
+    def stroke_cap(self, value: Literal["flat", "square", "round"]) -> None:
+        self._set("stroke_cap", value)
+
+    @property
+    def start(self) -> Tuple[float, float]:
+        """One end, as fractions of the tab."""
+        return self._get("start")
+
+    @start.setter
+    def start(self, value: Tuple[float, float]) -> None:
+        self._set("start", value)
+
+    @property
+    def end(self) -> Tuple[float, float]:
+        """The other end, as fractions of the tab."""
+        return self._get("end")
+
+    @end.setter
+    def end(self, value: Tuple[float, float]) -> None:
+        self._set("end", value)
+
+class Arrow(Line):
+    """A line with arrow heads."""
+    _type = "arrow"
+    _schema = {"start_head": {"kind": "bool"}, "end_head": {"kind": "bool"}, "start_head_size": {"kind": "float"}, "end_head_size": {"kind": "float"}}
+
+    @property
+    def start_head(self) -> bool:
+        """A head at start. Default: False."""
+        return self._get("start_head")
+
+    @start_head.setter
+    def start_head(self, value: bool) -> None:
+        self._set("start_head", value)
+
+    @property
+    def end_head(self) -> bool:
+        """A head at end. Default: True."""
+        return self._get("end_head")
+
+    @end_head.setter
+    def end_head(self, value: bool) -> None:
+        self._set("end_head", value)
+
+    @property
+    def start_head_size(self) -> float:
+        """Size of the head, in the dialog's units. Default: 12."""
+        return self._get("start_head_size")
+
+    @start_head_size.setter
+    def start_head_size(self, value: float) -> None:
+        self._set("start_head_size", value)
+
+    @property
+    def end_head_size(self) -> float:
+        """Size of the head, in the dialog's units. Default: 12."""
+        return self._get("end_head_size")
+
+    @end_head_size.setter
+    def end_head_size(self, value: float) -> None:
+        self._set("end_head_size", value)
+
+class DataSource(Object):
+    """A data file (or other source) opened by one of kst's data source plugins, with its default
+    configuration. kst keeps one per file.
+    """
+    _type = "data_source"
+    _schema = {"file": {"kind": "path"}, "source_type": {"kind": "string"}, "fields": {"items": {"kind": "string"}, "kind": "list"}, "scalars": {"items": {"kind": "string"}, "kind": "list"}, "strings": {"items": {"kind": "string"}, "kind": "list"}, "matrices": {"items": {"kind": "string"}, "kind": "list"}, "frame_count": {"kind": "int"}}
+
+    @property
+    def file(self) -> str:
+        """The file, on kst's machine. Set at creation only."""
+        return self._get("file")
+
+    @property
+    def source_type(self) -> str:
+        """The data source plugin that reads it. Read-only."""
+        return self._get("source_type")
+
+    @property
+    def fields(self) -> List[str]:
+        """Vector fields. Read-only."""
+        return self._get("fields")
+
+    @property
+    def scalars(self) -> List[str]:
+        """Scalar fields. Read-only."""
+        return self._get("scalars")
+
+    @property
+    def strings(self) -> List[str]:
+        """String fields. Read-only."""
+        return self._get("strings")
+
+    @property
+    def matrices(self) -> List[str]:
+        """Matrix fields. Read-only."""
+        return self._get("matrices")
+
+    @property
+    def frame_count(self) -> int:
+        """Frames in the source (of its INDEX field, or else its first field). Read-only."""
+        return self._get("frame_count")
+
+    def field_info(self, *, field: str) -> Any:
+        """Frame count and samples per frame of a vector field."""
+        return self._call_method("field_info", {"field": field})
+
+class AsciiSource(DataSource):
+    """A data file read by the ASCII plugin, with the options of its configuration dialog. Setting
+    options is the dialog's OK: the file is read again, and kst keeps them for the file (in the
+    session and in kst's settings). Line numbers count from 1.
+    """
+    _type = "ascii_source"
+    _schema = {"comment_delimiters": {"kind": "string"}, "data_line": {"kind": "int"}, "read_field_names": {"kind": "bool"}, "field_names_line": {"kind": "int"}, "read_units": {"kind": "bool"}, "units_line": {"kind": "int"}, "column_type": {"kind": "enum", "values": ["whitespace", "fixed", "custom"]}, "column_delimiter": {"kind": "string"}, "column_width": {"kind": "int"}, "column_width_is_const": {"kind": "bool"}, "decimal_separator": {"kind": "enum", "values": ["dot", "comma"]}, "nan_value": {"kind": "enum", "values": ["zero", "nan", "previous"]}, "index_field": {"kind": "string"}, "index_interpretation": {"kind": "enum", "values": ["none", "ctime", "seconds", "formatted_time", "fixed_rate"]}, "time_format": {"kind": "string"}, "data_rate": {"kind": "float"}, "time_offset": {"kind": "enum", "values": ["date_time", "file_date", "relative"]}, "date_time_offset": {"kind": "string"}, "relative_offset": {"kind": "float"}, "update_type": {"kind": "enum", "values": ["timer", "file", "none"]}, "limit_file_buffer": {"kind": "bool"}, "file_buffer_mb": {"kind": "int"}, "use_threads": {"kind": "bool"}}
+
+    @property
+    def comment_delimiters(self) -> str:
+        """Characters that start a comment."""
+        return self._get("comment_delimiters")
+
+    @comment_delimiters.setter
+    def comment_delimiters(self, value: str) -> None:
+        self._set("comment_delimiters", value)
+
+    @property
+    def data_line(self) -> int:
+        """The line the data starts on."""
+        return self._get("data_line")
+
+    @data_line.setter
+    def data_line(self, value: int) -> None:
+        self._set("data_line", value)
+
+    @property
+    def read_field_names(self) -> bool:
+        """Read field names from field_names_line."""
+        return self._get("read_field_names")
+
+    @read_field_names.setter
+    def read_field_names(self, value: bool) -> None:
+        self._set("read_field_names", value)
+
+    @property
+    def field_names_line(self) -> int:
+        """The line holding the field names."""
+        return self._get("field_names_line")
+
+    @field_names_line.setter
+    def field_names_line(self, value: int) -> None:
+        self._set("field_names_line", value)
+
+    @property
+    def read_units(self) -> bool:
+        """Read units from units_line."""
+        return self._get("read_units")
+
+    @read_units.setter
+    def read_units(self, value: bool) -> None:
+        self._set("read_units", value)
+
+    @property
+    def units_line(self) -> int:
+        """The line holding the units."""
+        return self._get("units_line")
+
+    @units_line.setter
+    def units_line(self, value: int) -> None:
+        self._set("units_line", value)
+
+    @property
+    def column_type(self) -> Literal["whitespace", "fixed", "custom"]:
+        """How columns are separated: whitespace, fixed width (column_width) or a delimiter
+        (column_delimiter).
+        """
+        return self._get("column_type")
+
+    @column_type.setter
+    def column_type(self, value: Literal["whitespace", "fixed", "custom"]) -> None:
+        self._set("column_type", value)
+
+    @property
+    def column_delimiter(self) -> str:
+        """The delimiter, for column_type custom."""
+        return self._get("column_delimiter")
+
+    @column_delimiter.setter
+    def column_delimiter(self, value: str) -> None:
+        self._set("column_delimiter", value)
+
+    @property
+    def column_width(self) -> int:
+        """Characters per column, for column_type fixed."""
+        return self._get("column_width")
+
+    @column_width.setter
+    def column_width(self, value: int) -> None:
+        self._set("column_width", value)
+
+    @property
+    def column_width_is_const(self) -> bool:
+        """Each column has its own constant width."""
+        return self._get("column_width_is_const")
+
+    @column_width_is_const.setter
+    def column_width_is_const(self, value: bool) -> None:
+        self._set("column_width_is_const", value)
+
+    @property
+    def decimal_separator(self) -> Literal["dot", "comma"]:
+        return self._get("decimal_separator")
+
+    @decimal_separator.setter
+    def decimal_separator(self, value: Literal["dot", "comma"]) -> None:
+        self._set("decimal_separator", value)
+
+    @property
+    def nan_value(self) -> Literal["zero", "nan", "previous"]:
+        """What an empty value reads as."""
+        return self._get("nan_value")
+
+    @nan_value.setter
+    def nan_value(self, value: Literal["zero", "nan", "previous"]) -> None:
+        self._set("nan_value", value)
+
+    @property
+    def index_field(self) -> str:
+        """The field used as the X axis (INDEX)."""
+        return self._get("index_field")
+
+    @index_field.setter
+    def index_field(self, value: str) -> None:
+        self._set("index_field", value)
+
+    @property
+    def index_interpretation(self) -> Literal["none", "ctime", "seconds", "formatted_time", "fixed_rate"]:
+        """How index_field is read as time."""
+        return self._get("index_interpretation")
+
+    @index_interpretation.setter
+    def index_interpretation(self, value: Literal["none", "ctime", "seconds", "formatted_time", "fixed_rate"]) -> None:
+        self._set("index_interpretation", value)
+
+    @property
+    def time_format(self) -> str:
+        """The time format, for formatted_time."""
+        return self._get("time_format")
+
+    @time_format.setter
+    def time_format(self, value: str) -> None:
+        self._set("time_format", value)
+
+    @property
+    def data_rate(self) -> float:
+        """Samples per second, for fixed_rate."""
+        return self._get("data_rate")
+
+    @data_rate.setter
+    def data_rate(self, value: float) -> None:
+        self._set("data_rate", value)
+
+    @property
+    def time_offset(self) -> Literal["date_time", "file_date", "relative"]:
+        """Where time starts, for seconds and fixed_rate."""
+        return self._get("time_offset")
+
+    @time_offset.setter
+    def time_offset(self, value: Literal["date_time", "file_date", "relative"]) -> None:
+        self._set("time_offset", value)
+
+    @property
+    def date_time_offset(self) -> str:
+        """The start, for time_offset date_time: ISO 8601, UTC."""
+        return self._get("date_time_offset")
+
+    @date_time_offset.setter
+    def date_time_offset(self, value: str) -> None:
+        self._set("date_time_offset", value)
+
+    @property
+    def relative_offset(self) -> float:
+        """Seconds, for time_offset relative."""
+        return self._get("relative_offset")
+
+    @relative_offset.setter
+    def relative_offset(self, value: float) -> None:
+        self._set("relative_offset", value)
+
+    @property
+    def update_type(self) -> Literal["timer", "file", "none"]:
+        """How kst notices the file growing: on change (file), by timer, or not at all."""
+        return self._get("update_type")
+
+    @update_type.setter
+    def update_type(self, value: Literal["timer", "file", "none"]) -> None:
+        self._set("update_type", value)
+
+    @property
+    def limit_file_buffer(self) -> bool:
+        """Limit the read buffer to file_buffer_mb."""
+        return self._get("limit_file_buffer")
+
+    @limit_file_buffer.setter
+    def limit_file_buffer(self, value: bool) -> None:
+        self._set("limit_file_buffer", value)
+
+    @property
+    def file_buffer_mb(self) -> int:
+        """The read buffer's size, MB."""
+        return self._get("file_buffer_mb")
+
+    @file_buffer_mb.setter
+    def file_buffer_mb(self, value: int) -> None:
+        self._set("file_buffer_mb", value)
+
+    @property
+    def use_threads(self) -> bool:
+        """Parse with several threads."""
+        return self._get("use_threads")
+
+    @use_threads.setter
+    def use_threads(self, value: bool) -> None:
+        self._set("use_threads", value)
 
 class AutoCorrelation(Plugin):
     """Generates the auto-correlation of a vector."""
@@ -317,6 +776,76 @@ class Bin(Plugin):
         """Output. Read-only."""
         return self._get("bins")
 
+class Box(ViewItem):
+    """A rectangle. Default: 0.2 by 0.2 of the tab, centred."""
+    _type = "box"
+    _schema = {"fill_color": {"kind": "color"}, "fill_style": {"kind": "enum", "values": ["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]}, "stroke_width": {"kind": "float"}, "stroke_color": {"kind": "color"}, "stroke_style": {"kind": "enum", "values": ["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "stroke_join": {"kind": "enum", "values": ["miter", "bevel", "round"]}, "stroke_cap": {"kind": "enum", "values": ["flat", "square", "round"]}}
+
+    @property
+    def fill_color(self) -> str:
+        """Fill colour. Default: kst's default for this kind of item."""
+        return self._get("fill_color")
+
+    @fill_color.setter
+    def fill_color(self, value: str) -> None:
+        self._set("fill_color", value)
+
+    @property
+    def fill_style(self) -> Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]:
+        """Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind
+        of item.
+        """
+        return self._get("fill_style")
+
+    @fill_style.setter
+    def fill_style(self, value: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]) -> None:
+        self._set("fill_style", value)
+
+    @property
+    def stroke_width(self) -> float:
+        """Width of the outline (or of the line), in the dialog's units."""
+        return self._get("stroke_width")
+
+    @stroke_width.setter
+    def stroke_width(self, value: float) -> None:
+        self._set("stroke_width", value)
+
+    @property
+    def stroke_color(self) -> str:
+        """Colour of the outline (or of the line)."""
+        return self._get("stroke_color")
+
+    @stroke_color.setter
+    def stroke_color(self, value: str) -> None:
+        self._set("stroke_color", value)
+
+    @property
+    def stroke_style(self) -> Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
+        """Outline (or line) style; none draws no outline."""
+        return self._get("stroke_style")
+
+    @stroke_style.setter
+    def stroke_style(self, value: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]) -> None:
+        self._set("stroke_style", value)
+
+    @property
+    def stroke_join(self) -> Literal["miter", "bevel", "round"]:
+        """How outline corners are joined."""
+        return self._get("stroke_join")
+
+    @stroke_join.setter
+    def stroke_join(self, value: Literal["miter", "bevel", "round"]) -> None:
+        self._set("stroke_join", value)
+
+    @property
+    def stroke_cap(self) -> Literal["flat", "square", "round"]:
+        """How line ends are drawn."""
+        return self._get("stroke_cap")
+
+    @stroke_cap.setter
+    def stroke_cap(self, value: Literal["flat", "square", "round"]) -> None:
+        self._set("stroke_cap", value)
+
 class BoxcarHighPassFilter(Filter):
     """Computes the boxcar highpass of the input vector."""
     _type = "boxcar_high_pass_filter"
@@ -442,6 +971,87 @@ class Chop(Plugin):
     def index(self) -> "Vector":
         """Output. Read-only."""
         return self._get("index")
+
+class Circle(ViewItem):
+    """A circle (round on screen whatever the tab's shape). Default: diameter 0.1, centred on the
+    tab.
+    """
+    _type = "circle"
+    _schema = {"fill_color": {"kind": "color"}, "fill_style": {"kind": "enum", "values": ["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]}, "stroke_width": {"kind": "float"}, "stroke_color": {"kind": "color"}, "stroke_style": {"kind": "enum", "values": ["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "stroke_join": {"kind": "enum", "values": ["miter", "bevel", "round"]}, "stroke_cap": {"kind": "enum", "values": ["flat", "square", "round"]}, "diameter": {"kind": "float"}}
+
+    @property
+    def fill_color(self) -> str:
+        """Fill colour. Default: kst's default for this kind of item."""
+        return self._get("fill_color")
+
+    @fill_color.setter
+    def fill_color(self, value: str) -> None:
+        self._set("fill_color", value)
+
+    @property
+    def fill_style(self) -> Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]:
+        """Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind
+        of item.
+        """
+        return self._get("fill_style")
+
+    @fill_style.setter
+    def fill_style(self, value: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]) -> None:
+        self._set("fill_style", value)
+
+    @property
+    def stroke_width(self) -> float:
+        """Width of the outline (or of the line), in the dialog's units."""
+        return self._get("stroke_width")
+
+    @stroke_width.setter
+    def stroke_width(self, value: float) -> None:
+        self._set("stroke_width", value)
+
+    @property
+    def stroke_color(self) -> str:
+        """Colour of the outline (or of the line)."""
+        return self._get("stroke_color")
+
+    @stroke_color.setter
+    def stroke_color(self, value: str) -> None:
+        self._set("stroke_color", value)
+
+    @property
+    def stroke_style(self) -> Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
+        """Outline (or line) style; none draws no outline."""
+        return self._get("stroke_style")
+
+    @stroke_style.setter
+    def stroke_style(self, value: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]) -> None:
+        self._set("stroke_style", value)
+
+    @property
+    def stroke_join(self) -> Literal["miter", "bevel", "round"]:
+        """How outline corners are joined."""
+        return self._get("stroke_join")
+
+    @stroke_join.setter
+    def stroke_join(self, value: Literal["miter", "bevel", "round"]) -> None:
+        self._set("stroke_join", value)
+
+    @property
+    def stroke_cap(self) -> Literal["flat", "square", "round"]:
+        """How line ends are drawn."""
+        return self._get("stroke_cap")
+
+    @stroke_cap.setter
+    def stroke_cap(self, value: Literal["flat", "square", "round"]) -> None:
+        self._set("stroke_cap", value)
+
+    @property
+    def diameter(self) -> float:
+        """As a fraction of the tab's width. Default: 0.1."""
+        return self._get("diameter")
+
+    @diameter.setter
+    def diameter(self, value: float) -> None:
+        self._set("diameter", value)
 
 class Convolve(Plugin):
     """Generates the convolution of one vector with another."""
@@ -627,7 +1237,7 @@ class Relation(Object):
 class Curve(Relation):
     """y against x, with optional error bars."""
     _type = "curve"
-    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_error": {"kind": "handle", "nullable": True, "of": "vector"}, "y_error": {"kind": "handle", "nullable": True, "of": "vector"}, "x_minus_error": {"kind": "handle", "nullable": True, "of": "vector"}, "y_minus_error": {"kind": "handle", "nullable": True, "of": "vector"}, "color": {"kind": "color"}, "line_width": {"kind": "float"}, "line_style": {"kind": "enum", "values": ["solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "has_lines": {"kind": "bool"}, "has_points": {"kind": "bool"}, "point_type": {"kind": "int"}, "point_size": {"kind": "float"}, "point_density": {"kind": "int"}, "has_bars": {"kind": "bool"}, "bar_fill_color": {"kind": "color"}, "has_head": {"kind": "bool"}, "head_color": {"kind": "color"}}
+    _schema = {"x": {"kind": "handle", "of": "vector"}, "y": {"kind": "handle", "of": "vector"}, "x_error": {"kind": "handle", "nullable": True, "of": "vector"}, "y_error": {"kind": "handle", "nullable": True, "of": "vector"}, "x_minus_error": {"kind": "handle", "nullable": True, "of": "vector"}, "y_minus_error": {"kind": "handle", "nullable": True, "of": "vector"}, "color": {"kind": "color"}, "line_width": {"kind": "float"}, "line_style": {"kind": "enum", "values": ["solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "has_lines": {"kind": "bool"}, "has_points": {"kind": "bool"}, "point_type": {"kind": "int"}, "point_size": {"kind": "float"}, "point_density": {"kind": "int"}, "has_bars": {"kind": "bool"}, "bar_fill_color": {"kind": "color"}, "has_head": {"kind": "bool"}, "head_color": {"kind": "color"}, "head_type": {"kind": "int"}}
 
     @property
     def x(self) -> "Vector":
@@ -798,6 +1408,15 @@ class Curve(Relation):
     @head_color.setter
     def head_color(self, value: str) -> None:
         self._set("head_color", value)
+
+    @property
+    def head_type(self) -> int:
+        """The head mark's symbol: as point_type."""
+        return self._get("head_type")
+
+    @head_type.setter
+    def head_type(self, value: int) -> None:
+        self._set("head_type", value)
 
     def data(self, *, errors: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET) -> Any:
         """The curve's samples inside x_range and/or y_range (all without either), in their order:
@@ -992,52 +1611,6 @@ class DataScalar(Scalar):
     @field.setter
     def field(self, value: str) -> None:
         self._set("field", value)
-
-class DataSource(Object):
-    """A data file (or other source) opened by one of kst's data source plugins, with its default
-    configuration. kst keeps one per file.
-    """
-    _type = "data_source"
-    _schema = {"file": {"kind": "path"}, "source_type": {"kind": "string"}, "fields": {"items": {"kind": "string"}, "kind": "list"}, "scalars": {"items": {"kind": "string"}, "kind": "list"}, "strings": {"items": {"kind": "string"}, "kind": "list"}, "matrices": {"items": {"kind": "string"}, "kind": "list"}, "frame_count": {"kind": "int"}}
-
-    @property
-    def file(self) -> str:
-        """The file, on kst's machine. Set at creation only."""
-        return self._get("file")
-
-    @property
-    def source_type(self) -> str:
-        """The data source plugin that reads it. Read-only."""
-        return self._get("source_type")
-
-    @property
-    def fields(self) -> List[str]:
-        """Vector fields. Read-only."""
-        return self._get("fields")
-
-    @property
-    def scalars(self) -> List[str]:
-        """Scalar fields. Read-only."""
-        return self._get("scalars")
-
-    @property
-    def strings(self) -> List[str]:
-        """String fields. Read-only."""
-        return self._get("strings")
-
-    @property
-    def matrices(self) -> List[str]:
-        """Matrix fields. Read-only."""
-        return self._get("matrices")
-
-    @property
-    def frame_count(self) -> int:
-        """Frames in the source (of its INDEX field, or else its first field). Read-only."""
-        return self._get("frame_count")
-
-    def field_info(self, *, field: str) -> Any:
-        """Frame count and samples per frame of a vector field."""
-        return self._call_method("field_info", {"field": field})
 
 class String(Object):
     """A string. Created ones are editable; others are read-only."""
@@ -1438,6 +2011,76 @@ class EffectiveBandwidth(Plugin):
     def effective_bandwidth(self) -> "Scalar":
         """Output. Read-only."""
         return self._get("effective_bandwidth")
+
+class Ellipse(ViewItem):
+    """An ellipse. Default: 0.2 by 0.2 of the tab, centred."""
+    _type = "ellipse"
+    _schema = {"fill_color": {"kind": "color"}, "fill_style": {"kind": "enum", "values": ["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]}, "stroke_width": {"kind": "float"}, "stroke_color": {"kind": "color"}, "stroke_style": {"kind": "enum", "values": ["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "stroke_join": {"kind": "enum", "values": ["miter", "bevel", "round"]}, "stroke_cap": {"kind": "enum", "values": ["flat", "square", "round"]}}
+
+    @property
+    def fill_color(self) -> str:
+        """Fill colour. Default: kst's default for this kind of item."""
+        return self._get("fill_color")
+
+    @fill_color.setter
+    def fill_color(self, value: str) -> None:
+        self._set("fill_color", value)
+
+    @property
+    def fill_style(self) -> Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]:
+        """Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind
+        of item.
+        """
+        return self._get("fill_style")
+
+    @fill_style.setter
+    def fill_style(self, value: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]) -> None:
+        self._set("fill_style", value)
+
+    @property
+    def stroke_width(self) -> float:
+        """Width of the outline (or of the line), in the dialog's units."""
+        return self._get("stroke_width")
+
+    @stroke_width.setter
+    def stroke_width(self, value: float) -> None:
+        self._set("stroke_width", value)
+
+    @property
+    def stroke_color(self) -> str:
+        """Colour of the outline (or of the line)."""
+        return self._get("stroke_color")
+
+    @stroke_color.setter
+    def stroke_color(self, value: str) -> None:
+        self._set("stroke_color", value)
+
+    @property
+    def stroke_style(self) -> Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
+        """Outline (or line) style; none draws no outline."""
+        return self._get("stroke_style")
+
+    @stroke_style.setter
+    def stroke_style(self, value: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]) -> None:
+        self._set("stroke_style", value)
+
+    @property
+    def stroke_join(self) -> Literal["miter", "bevel", "round"]:
+        """How outline corners are joined."""
+        return self._get("stroke_join")
+
+    @stroke_join.setter
+    def stroke_join(self, value: Literal["miter", "bevel", "round"]) -> None:
+        self._set("stroke_join", value)
+
+    @property
+    def stroke_cap(self) -> Literal["flat", "square", "round"]:
+        """How line ends are drawn."""
+        return self._get("stroke_cap")
+
+    @stroke_cap.setter
+    def stroke_cap(self, value: Literal["flat", "square", "round"]) -> None:
+        self._set("stroke_cap", value)
 
 class Equation(DataObject):
     """y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in
@@ -2653,6 +3296,303 @@ class KneeFrequencyFit(Fit):
         """Output: the fitted parameters, in the order of parameter_names. Read-only."""
         return self._get("parameters")
 
+class Label(ViewItem):
+    """Text on a tab, in kst's label syntax. Its size follows the text and the font."""
+    _type = "label"
+    _schema = {"fill_color": {"kind": "color"}, "fill_style": {"kind": "enum", "values": ["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]}, "stroke_width": {"kind": "float"}, "stroke_color": {"kind": "color"}, "stroke_style": {"kind": "enum", "values": ["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "stroke_join": {"kind": "enum", "values": ["miter", "bevel", "round"]}, "stroke_cap": {"kind": "enum", "values": ["flat", "square", "round"]}, "text": {"kind": "string"}, "font_family": {"kind": "string"}, "font_size": {"kind": "float"}, "font_color": {"kind": "color"}, "bold": {"kind": "bool"}, "italic": {"kind": "bool"}, "fix_left": {"kind": "bool"}}
+
+    @property
+    def fill_color(self) -> str:
+        """Fill colour. Default: kst's default for this kind of item."""
+        return self._get("fill_color")
+
+    @fill_color.setter
+    def fill_color(self, value: str) -> None:
+        self._set("fill_color", value)
+
+    @property
+    def fill_style(self) -> Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]:
+        """Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind
+        of item.
+        """
+        return self._get("fill_style")
+
+    @fill_style.setter
+    def fill_style(self, value: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]) -> None:
+        self._set("fill_style", value)
+
+    @property
+    def stroke_width(self) -> float:
+        """Width of the outline (or of the line), in the dialog's units."""
+        return self._get("stroke_width")
+
+    @stroke_width.setter
+    def stroke_width(self, value: float) -> None:
+        self._set("stroke_width", value)
+
+    @property
+    def stroke_color(self) -> str:
+        """Colour of the outline (or of the line)."""
+        return self._get("stroke_color")
+
+    @stroke_color.setter
+    def stroke_color(self, value: str) -> None:
+        self._set("stroke_color", value)
+
+    @property
+    def stroke_style(self) -> Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
+        """Outline (or line) style; none draws no outline."""
+        return self._get("stroke_style")
+
+    @stroke_style.setter
+    def stroke_style(self, value: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]) -> None:
+        self._set("stroke_style", value)
+
+    @property
+    def stroke_join(self) -> Literal["miter", "bevel", "round"]:
+        """How outline corners are joined."""
+        return self._get("stroke_join")
+
+    @stroke_join.setter
+    def stroke_join(self, value: Literal["miter", "bevel", "round"]) -> None:
+        self._set("stroke_join", value)
+
+    @property
+    def stroke_cap(self) -> Literal["flat", "square", "round"]:
+        """How line ends are drawn."""
+        return self._get("stroke_cap")
+
+    @stroke_cap.setter
+    def stroke_cap(self, value: Literal["flat", "square", "round"]) -> None:
+        self._set("stroke_cap", value)
+
+    @property
+    def text(self) -> str:
+        """The text, as typed in the label dialog: x^2, \\alpha, \\textbf{...}, and references such
+        as [V1:Max] to scalars, strings and vector statistics, which update with the data.
+        """
+        return self._get("text")
+
+    @text.setter
+    def text(self, value: str) -> None:
+        self._set("text", value)
+
+    @property
+    def font_family(self) -> str:
+        """Font family of the text; "" = kst's default font."""
+        return self._get("font_family")
+
+    @font_family.setter
+    def font_family(self, value: str) -> None:
+        self._set("font_family", value)
+
+    @property
+    def font_size(self) -> float:
+        """Font size of the text, in points as in the dialog (kst scales fonts with the window
+        size).
+        """
+        return self._get("font_size")
+
+    @font_size.setter
+    def font_size(self, value: float) -> None:
+        self._set("font_size", value)
+
+    @property
+    def font_color(self) -> str:
+        """Text colour of the text."""
+        return self._get("font_color")
+
+    @font_color.setter
+    def font_color(self, value: str) -> None:
+        self._set("font_color", value)
+
+    @property
+    def bold(self) -> bool:
+        """Bold text."""
+        return self._get("bold")
+
+    @bold.setter
+    def bold(self, value: bool) -> None:
+        self._set("bold", value)
+
+    @property
+    def italic(self) -> bool:
+        """Italic text."""
+        return self._get("italic")
+
+    @italic.setter
+    def italic(self, value: bool) -> None:
+        self._set("italic", value)
+
+    @property
+    def fix_left(self) -> bool:
+        """When the text changes, keep the left edge in place (otherwise the right edge)."""
+        return self._get("fix_left")
+
+    @fix_left.setter
+    def fix_left(self, value: bool) -> None:
+        self._set("fix_left", value)
+
+class Legend(ViewItem):
+    """A plot's legend; a plot has at most one (creating it on a plot that has one returns that
+    one). Deleting it hides it.
+    """
+    _type = "legend"
+    _schema = {"plot": {"kind": "handle", "of": "plot"}, "fill_color": {"kind": "color"}, "fill_style": {"kind": "enum", "values": ["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]}, "stroke_width": {"kind": "float"}, "stroke_color": {"kind": "color"}, "stroke_style": {"kind": "enum", "values": ["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "stroke_join": {"kind": "enum", "values": ["miter", "bevel", "round"]}, "stroke_cap": {"kind": "enum", "values": ["flat", "square", "round"]}, "title": {"kind": "string"}, "vertical": {"kind": "bool"}, "auto_contents": {"kind": "bool"}, "relations": {"items": {"kind": "handle", "of": "relation"}, "kind": "list"}, "font_family": {"kind": "string"}, "font_size": {"kind": "float"}, "font_color": {"kind": "color"}, "bold": {"kind": "bool"}, "italic": {"kind": "bool"}}
+
+    @property
+    def plot(self) -> "Plot":
+        """The plot whose legend it is. Set at creation only."""
+        return self._get("plot")
+
+    @property
+    def fill_color(self) -> str:
+        """Fill colour. Default: kst's default for this kind of item."""
+        return self._get("fill_color")
+
+    @fill_color.setter
+    def fill_color(self, value: str) -> None:
+        self._set("fill_color", value)
+
+    @property
+    def fill_style(self) -> Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]:
+        """Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind
+        of item.
+        """
+        return self._get("fill_style")
+
+    @fill_style.setter
+    def fill_style(self, value: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]) -> None:
+        self._set("fill_style", value)
+
+    @property
+    def stroke_width(self) -> float:
+        """Width of the outline (or of the line), in the dialog's units."""
+        return self._get("stroke_width")
+
+    @stroke_width.setter
+    def stroke_width(self, value: float) -> None:
+        self._set("stroke_width", value)
+
+    @property
+    def stroke_color(self) -> str:
+        """Colour of the outline (or of the line)."""
+        return self._get("stroke_color")
+
+    @stroke_color.setter
+    def stroke_color(self, value: str) -> None:
+        self._set("stroke_color", value)
+
+    @property
+    def stroke_style(self) -> Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
+        """Outline (or line) style; none draws no outline."""
+        return self._get("stroke_style")
+
+    @stroke_style.setter
+    def stroke_style(self, value: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]) -> None:
+        self._set("stroke_style", value)
+
+    @property
+    def stroke_join(self) -> Literal["miter", "bevel", "round"]:
+        """How outline corners are joined."""
+        return self._get("stroke_join")
+
+    @stroke_join.setter
+    def stroke_join(self, value: Literal["miter", "bevel", "round"]) -> None:
+        self._set("stroke_join", value)
+
+    @property
+    def stroke_cap(self) -> Literal["flat", "square", "round"]:
+        """How line ends are drawn."""
+        return self._get("stroke_cap")
+
+    @stroke_cap.setter
+    def stroke_cap(self, value: Literal["flat", "square", "round"]) -> None:
+        self._set("stroke_cap", value)
+
+    @property
+    def title(self) -> str:
+        """A title above the entries; "" = none. Default: ""."""
+        return self._get("title")
+
+    @title.setter
+    def title(self, value: str) -> None:
+        self._set("title", value)
+
+    @property
+    def vertical(self) -> bool:
+        """Entries one under another (otherwise side by side). Default: True."""
+        return self._get("vertical")
+
+    @vertical.setter
+    def vertical(self, value: bool) -> None:
+        self._set("vertical", value)
+
+    @property
+    def auto_contents(self) -> bool:
+        """List every curve and image in the plot. Setting relations turns it off. Default: True."""
+        return self._get("auto_contents")
+
+    @auto_contents.setter
+    def auto_contents(self, value: bool) -> None:
+        self._set("auto_contents", value)
+
+    @property
+    def relations(self) -> List["Relation"]:
+        """The curves and images listed, in order (with auto_contents, the plot's)."""
+        return self._get("relations")
+
+    @relations.setter
+    def relations(self, value: List["Relation"]) -> None:
+        self._set("relations", value)
+
+    @property
+    def font_family(self) -> str:
+        """Font family of the entries; "" = kst's default font."""
+        return self._get("font_family")
+
+    @font_family.setter
+    def font_family(self, value: str) -> None:
+        self._set("font_family", value)
+
+    @property
+    def font_size(self) -> float:
+        """Font size of the entries, in points as in the dialog (kst scales fonts with the window
+        size).
+        """
+        return self._get("font_size")
+
+    @font_size.setter
+    def font_size(self, value: float) -> None:
+        self._set("font_size", value)
+
+    @property
+    def font_color(self) -> str:
+        """Text colour of the entries."""
+        return self._get("font_color")
+
+    @font_color.setter
+    def font_color(self, value: str) -> None:
+        self._set("font_color", value)
+
+    @property
+    def bold(self) -> bool:
+        """Bold text."""
+        return self._get("bold")
+
+    @bold.setter
+    def bold(self, value: bool) -> None:
+        self._set("bold", value)
+
+    @property
+    def italic(self) -> bool:
+        """Italic text."""
+        return self._get("italic")
+
+    @italic.setter
+    def italic(self, value: bool) -> None:
+        self._set("italic", value)
+
 class LineFit(Plugin):
     """Generates a line of best fit for a set of data."""
     _type = "line_fit"
@@ -3198,41 +4138,26 @@ class Phase(Plugin):
         """Output: data, ordered by phase. Read-only."""
         return self._get("data_out")
 
-class ViewItem(Object):
-    """Anything drawn on a tab: plots, labels, legends, boxes, ...
-
-    Abstract: objects of its subtypes have it.
+class Picture(ViewItem):
+    """A bitmap picture (PNG, JPEG, ...), stored in the session. Default: 0.2 of the tab wide,
+    centred.
     """
-    _type = "view_item"
-    _schema = {"tab": {"kind": "int"}, "pos": {"kind": "point"}, "size": {"kind": "size"}}
+    _type = "picture"
+    _schema = {"image": {"kind": "image"}}
 
     @property
-    def tab(self) -> int:
-        """The tab (index) it is on. Default at creation: the current tab. Set at creation only."""
-        return self._get("tab")
+    def image(self) -> bytes:
+        """The image: a path on kst's machine, or the file's bytes. Reading it gives PNG bytes."""
+        return self._get("image")
 
-    @property
-    def pos(self) -> Tuple[float, float]:
-        """Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right."""
-        return self._get("pos")
-
-    @pos.setter
-    def pos(self, value: Tuple[float, float]) -> None:
-        self._set("pos", value)
-
-    @property
-    def size(self) -> Tuple[float, float]:
-        """Width and height, as fractions of the tab."""
-        return self._get("size")
-
-    @size.setter
-    def size(self, value: Tuple[float, float]) -> None:
-        self._set("size", value)
+    @image.setter
+    def image(self, value: Union[str, os.PathLike, bytes]) -> None:
+        self._set("image", value)
 
 class Plot(ViewItem):
     """A plot. Without pos and size at creation it joins the tab's automatic layout."""
     _type = "plot"
-    _schema = {"title": {"kind": "string"}, "x_label": {"kind": "string"}, "y_label": {"kind": "string"}, "x_log": {"kind": "bool"}, "y_log": {"kind": "bool"}, "x_range": {"kind": "range"}, "y_range": {"kind": "range"}, "x_zoom_mode": {"kind": "enum", "values": ["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"]}, "y_zoom_mode": {"kind": "enum", "values": ["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"]}, "show_legend": {"kind": "bool"}, "relations": {"items": {"kind": "handle", "of": "relation"}, "kind": "list"}}
+    _schema = {"title": {"kind": "string"}, "x_label": {"kind": "string"}, "y_label": {"kind": "string"}, "x_log": {"kind": "bool"}, "y_log": {"kind": "bool"}, "x_range": {"kind": "range"}, "y_range": {"kind": "range"}, "x_zoom_mode": {"kind": "enum", "values": ["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"]}, "y_zoom_mode": {"kind": "enum", "values": ["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"]}, "show_legend": {"kind": "bool"}, "relations": {"items": {"kind": "handle", "of": "relation"}, "kind": "list"}, "right_label": {"kind": "string"}, "font_family": {"kind": "string"}, "font_size": {"kind": "float"}, "font_color": {"kind": "color"}, "bold": {"kind": "bool"}, "italic": {"kind": "bool"}, "fill_color": {"kind": "color"}, "fill_style": {"kind": "enum", "values": ["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]}, "stroke_width": {"kind": "float"}, "stroke_color": {"kind": "color"}, "stroke_style": {"kind": "enum", "values": ["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]}, "stroke_join": {"kind": "enum", "values": ["miter", "bevel", "round"]}, "stroke_cap": {"kind": "enum", "values": ["flat", "square", "round"]}, "x_reversed": {"kind": "bool"}, "x_time": {"kind": "bool"}, "x_time_interpretation": {"kind": "enum", "values": ["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"]}, "x_time_display": {"kind": "enum", "values": ["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"]}, "x_time_format": {"kind": "string"}, "x_timezone": {"kind": "string"}, "x_base_offset": {"kind": "enum", "values": ["auto", "on", "off"]}, "x_label_rotation": {"kind": "int"}, "x_major_ticks": {"kind": "enum", "values": ["coarse", "normal", "fine", "very_fine"]}, "x_minor_ticks": {"kind": "int"}, "x_major_grid": {"kind": "bool"}, "x_minor_grid": {"kind": "bool"}, "x_major_grid_color": {"kind": "color"}, "x_minor_grid_color": {"kind": "color"}, "y_reversed": {"kind": "bool"}, "y_time": {"kind": "bool"}, "y_time_interpretation": {"kind": "enum", "values": ["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"]}, "y_time_display": {"kind": "enum", "values": ["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"]}, "y_time_format": {"kind": "string"}, "y_timezone": {"kind": "string"}, "y_base_offset": {"kind": "enum", "values": ["auto", "on", "off"]}, "y_label_rotation": {"kind": "int"}, "y_major_ticks": {"kind": "enum", "values": ["coarse", "normal", "fine", "very_fine"]}, "y_minor_ticks": {"kind": "int"}, "y_major_grid": {"kind": "bool"}, "y_minor_grid": {"kind": "bool"}, "y_major_grid_color": {"kind": "color"}, "y_minor_grid_color": {"kind": "color"}, "hide_top": {"kind": "bool"}, "hide_bottom": {"kind": "bool"}, "hide_left": {"kind": "bool"}, "hide_right": {"kind": "bool"}, "legend": {"kind": "handle", "nullable": True, "of": "legend"}, "shared_axis_box": {"kind": "handle", "nullable": True, "of": "shared_axis_box"}}
 
     @property
     def title(self) -> str:
@@ -3333,6 +4258,435 @@ class Plot(ViewItem):
         """The curves and images it shows. Read-only."""
         return self._get("relations")
 
+    @property
+    def right_label(self) -> str:
+        """The label on the right; "" = automatic. Default: ""."""
+        return self._get("right_label")
+
+    @right_label.setter
+    def right_label(self, value: str) -> None:
+        self._set("right_label", value)
+
+    @property
+    def font_family(self) -> str:
+        """Font family of the plot's labels (those that use the plot's font); "" = kst's default
+        font.
+        """
+        return self._get("font_family")
+
+    @font_family.setter
+    def font_family(self, value: str) -> None:
+        self._set("font_family", value)
+
+    @property
+    def font_size(self) -> float:
+        """Font size of the plot's labels (those that use the plot's font), in points as in the
+        dialog (kst scales fonts with the window size).
+        """
+        return self._get("font_size")
+
+    @font_size.setter
+    def font_size(self, value: float) -> None:
+        self._set("font_size", value)
+
+    @property
+    def font_color(self) -> str:
+        """Text colour of the plot's labels (those that use the plot's font)."""
+        return self._get("font_color")
+
+    @font_color.setter
+    def font_color(self, value: str) -> None:
+        self._set("font_color", value)
+
+    @property
+    def bold(self) -> bool:
+        """Bold text."""
+        return self._get("bold")
+
+    @bold.setter
+    def bold(self, value: bool) -> None:
+        self._set("bold", value)
+
+    @property
+    def italic(self) -> bool:
+        """Italic text."""
+        return self._get("italic")
+
+    @italic.setter
+    def italic(self, value: bool) -> None:
+        self._set("italic", value)
+
+    @property
+    def fill_color(self) -> str:
+        """Fill colour. Default: kst's default for this kind of item."""
+        return self._get("fill_color")
+
+    @fill_color.setter
+    def fill_color(self, value: str) -> None:
+        self._set("fill_color", value)
+
+    @property
+    def fill_style(self) -> Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]:
+        """Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind
+        of item.
+        """
+        return self._get("fill_style")
+
+    @fill_style.setter
+    def fill_style(self, value: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"]) -> None:
+        self._set("fill_style", value)
+
+    @property
+    def stroke_width(self) -> float:
+        """Width of the outline (or of the line), in the dialog's units."""
+        return self._get("stroke_width")
+
+    @stroke_width.setter
+    def stroke_width(self, value: float) -> None:
+        self._set("stroke_width", value)
+
+    @property
+    def stroke_color(self) -> str:
+        """Colour of the outline (or of the line)."""
+        return self._get("stroke_color")
+
+    @stroke_color.setter
+    def stroke_color(self, value: str) -> None:
+        self._set("stroke_color", value)
+
+    @property
+    def stroke_style(self) -> Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]:
+        """Outline (or line) style; none draws no outline."""
+        return self._get("stroke_style")
+
+    @stroke_style.setter
+    def stroke_style(self, value: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"]) -> None:
+        self._set("stroke_style", value)
+
+    @property
+    def stroke_join(self) -> Literal["miter", "bevel", "round"]:
+        """How outline corners are joined."""
+        return self._get("stroke_join")
+
+    @stroke_join.setter
+    def stroke_join(self, value: Literal["miter", "bevel", "round"]) -> None:
+        self._set("stroke_join", value)
+
+    @property
+    def stroke_cap(self) -> Literal["flat", "square", "round"]:
+        """How line ends are drawn."""
+        return self._get("stroke_cap")
+
+    @stroke_cap.setter
+    def stroke_cap(self, value: Literal["flat", "square", "round"]) -> None:
+        self._set("stroke_cap", value)
+
+    @property
+    def x_reversed(self) -> bool:
+        """The axis runs from high to low (Reversed). Default: False."""
+        return self._get("x_reversed")
+
+    @x_reversed.setter
+    def x_reversed(self, value: bool) -> None:
+        self._set("x_reversed", value)
+
+    @property
+    def x_time(self) -> bool:
+        """Show the numbers as times (Interpret as), using x_time_interpretation and
+        x_time_display. Default: False.
+        """
+        return self._get("x_time")
+
+    @x_time.setter
+    def x_time(self, value: bool) -> None:
+        self._set("x_time", value)
+
+    @property
+    def x_time_interpretation(self) -> Literal["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"]:
+        """What the numbers are: year, ctime (seconds since 1970, UTC), jd, mjd, rjd (Julian
+        dates), ait (TAI seconds), excel (days since 1900).
+        """
+        return self._get("x_time_interpretation")
+
+    @x_time_interpretation.setter
+    def x_time_interpretation(self, value: Literal["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"]) -> None:
+        self._set("x_time_interpretation", value)
+
+    @property
+    def x_time_display(self) -> Literal["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"]:
+        """How times are shown; custom uses x_time_format."""
+        return self._get("x_time_display")
+
+    @x_time_display.setter
+    def x_time_display(self, value: Literal["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"]) -> None:
+        self._set("x_time_display", value)
+
+    @property
+    def x_time_format(self) -> str:
+        """Qt date/time format (e.g. "hh:mm:ss"), for x_time_display custom."""
+        return self._get("x_time_format")
+
+    @x_time_format.setter
+    def x_time_format(self, value: str) -> None:
+        self._set("x_time_format", value)
+
+    @property
+    def x_timezone(self) -> str:
+        """Time zone times are shown in: an IANA name ("Europe/Paris") or "UTC"."""
+        return self._get("x_timezone")
+
+    @x_timezone.setter
+    def x_timezone(self, value: str) -> None:
+        self._set("x_timezone", value)
+
+    @property
+    def x_base_offset(self) -> Literal["auto", "on", "off"]:
+        """Base / offset mode of the tick labels: auto (when they would be too long), on, off."""
+        return self._get("x_base_offset")
+
+    @x_base_offset.setter
+    def x_base_offset(self, value: Literal["auto", "on", "off"]) -> None:
+        self._set("x_base_offset", value)
+
+    @property
+    def x_label_rotation(self) -> int:
+        """Rotation of the tick labels, degrees."""
+        return self._get("x_label_rotation")
+
+    @x_label_rotation.setter
+    def x_label_rotation(self, value: int) -> None:
+        self._set("x_label_rotation", value)
+
+    @property
+    def x_major_ticks(self) -> Literal["coarse", "normal", "fine", "very_fine"]:
+        """Spacing of the major ticks."""
+        return self._get("x_major_ticks")
+
+    @x_major_ticks.setter
+    def x_major_ticks(self, value: Literal["coarse", "normal", "fine", "very_fine"]) -> None:
+        self._set("x_major_ticks", value)
+
+    @property
+    def x_minor_ticks(self) -> int:
+        """Minor ticks between major ones; -1 = automatic. Default: -1."""
+        return self._get("x_minor_ticks")
+
+    @x_minor_ticks.setter
+    def x_minor_ticks(self, value: int) -> None:
+        self._set("x_minor_ticks", value)
+
+    @property
+    def x_major_grid(self) -> bool:
+        """Draw grid lines at the major ticks."""
+        return self._get("x_major_grid")
+
+    @x_major_grid.setter
+    def x_major_grid(self, value: bool) -> None:
+        self._set("x_major_grid", value)
+
+    @property
+    def x_minor_grid(self) -> bool:
+        """Draw grid lines at the minor ticks."""
+        return self._get("x_minor_grid")
+
+    @x_minor_grid.setter
+    def x_minor_grid(self, value: bool) -> None:
+        self._set("x_minor_grid", value)
+
+    @property
+    def x_major_grid_color(self) -> str:
+        """Colour of the major grid lines."""
+        return self._get("x_major_grid_color")
+
+    @x_major_grid_color.setter
+    def x_major_grid_color(self, value: str) -> None:
+        self._set("x_major_grid_color", value)
+
+    @property
+    def x_minor_grid_color(self) -> str:
+        """Colour of the minor grid lines."""
+        return self._get("x_minor_grid_color")
+
+    @x_minor_grid_color.setter
+    def x_minor_grid_color(self, value: str) -> None:
+        self._set("x_minor_grid_color", value)
+
+    @property
+    def y_reversed(self) -> bool:
+        """The axis runs from high to low (Reversed). Default: False."""
+        return self._get("y_reversed")
+
+    @y_reversed.setter
+    def y_reversed(self, value: bool) -> None:
+        self._set("y_reversed", value)
+
+    @property
+    def y_time(self) -> bool:
+        """Show the numbers as times (Interpret as), using y_time_interpretation and
+        y_time_display. Default: False.
+        """
+        return self._get("y_time")
+
+    @y_time.setter
+    def y_time(self, value: bool) -> None:
+        self._set("y_time", value)
+
+    @property
+    def y_time_interpretation(self) -> Literal["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"]:
+        """What the numbers are: year, ctime (seconds since 1970, UTC), jd, mjd, rjd (Julian
+        dates), ait (TAI seconds), excel (days since 1900).
+        """
+        return self._get("y_time_interpretation")
+
+    @y_time_interpretation.setter
+    def y_time_interpretation(self, value: Literal["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"]) -> None:
+        self._set("y_time_interpretation", value)
+
+    @property
+    def y_time_display(self) -> Literal["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"]:
+        """How times are shown; custom uses y_time_format."""
+        return self._get("y_time_display")
+
+    @y_time_display.setter
+    def y_time_display(self, value: Literal["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"]) -> None:
+        self._set("y_time_display", value)
+
+    @property
+    def y_time_format(self) -> str:
+        """Qt date/time format (e.g. "hh:mm:ss"), for y_time_display custom."""
+        return self._get("y_time_format")
+
+    @y_time_format.setter
+    def y_time_format(self, value: str) -> None:
+        self._set("y_time_format", value)
+
+    @property
+    def y_timezone(self) -> str:
+        """Time zone times are shown in: an IANA name ("Europe/Paris") or "UTC"."""
+        return self._get("y_timezone")
+
+    @y_timezone.setter
+    def y_timezone(self, value: str) -> None:
+        self._set("y_timezone", value)
+
+    @property
+    def y_base_offset(self) -> Literal["auto", "on", "off"]:
+        """Base / offset mode of the tick labels: auto (when they would be too long), on, off."""
+        return self._get("y_base_offset")
+
+    @y_base_offset.setter
+    def y_base_offset(self, value: Literal["auto", "on", "off"]) -> None:
+        self._set("y_base_offset", value)
+
+    @property
+    def y_label_rotation(self) -> int:
+        """Rotation of the tick labels, degrees."""
+        return self._get("y_label_rotation")
+
+    @y_label_rotation.setter
+    def y_label_rotation(self, value: int) -> None:
+        self._set("y_label_rotation", value)
+
+    @property
+    def y_major_ticks(self) -> Literal["coarse", "normal", "fine", "very_fine"]:
+        """Spacing of the major ticks."""
+        return self._get("y_major_ticks")
+
+    @y_major_ticks.setter
+    def y_major_ticks(self, value: Literal["coarse", "normal", "fine", "very_fine"]) -> None:
+        self._set("y_major_ticks", value)
+
+    @property
+    def y_minor_ticks(self) -> int:
+        """Minor ticks between major ones; -1 = automatic. Default: -1."""
+        return self._get("y_minor_ticks")
+
+    @y_minor_ticks.setter
+    def y_minor_ticks(self, value: int) -> None:
+        self._set("y_minor_ticks", value)
+
+    @property
+    def y_major_grid(self) -> bool:
+        """Draw grid lines at the major ticks."""
+        return self._get("y_major_grid")
+
+    @y_major_grid.setter
+    def y_major_grid(self, value: bool) -> None:
+        self._set("y_major_grid", value)
+
+    @property
+    def y_minor_grid(self) -> bool:
+        """Draw grid lines at the minor ticks."""
+        return self._get("y_minor_grid")
+
+    @y_minor_grid.setter
+    def y_minor_grid(self, value: bool) -> None:
+        self._set("y_minor_grid", value)
+
+    @property
+    def y_major_grid_color(self) -> str:
+        """Colour of the major grid lines."""
+        return self._get("y_major_grid_color")
+
+    @y_major_grid_color.setter
+    def y_major_grid_color(self, value: str) -> None:
+        self._set("y_major_grid_color", value)
+
+    @property
+    def y_minor_grid_color(self) -> str:
+        """Colour of the minor grid lines."""
+        return self._get("y_minor_grid_color")
+
+    @y_minor_grid_color.setter
+    def y_minor_grid_color(self, value: str) -> None:
+        self._set("y_minor_grid_color", value)
+
+    @property
+    def hide_top(self) -> bool:
+        """Hide the margin and labels on the top (Hide Margins and Labels). Default: False."""
+        return self._get("hide_top")
+
+    @hide_top.setter
+    def hide_top(self, value: bool) -> None:
+        self._set("hide_top", value)
+
+    @property
+    def hide_bottom(self) -> bool:
+        """Hide the margin and labels on the bottom (Hide Margins and Labels). Default: False."""
+        return self._get("hide_bottom")
+
+    @hide_bottom.setter
+    def hide_bottom(self, value: bool) -> None:
+        self._set("hide_bottom", value)
+
+    @property
+    def hide_left(self) -> bool:
+        """Hide the margin and labels on the left (Hide Margins and Labels). Default: False."""
+        return self._get("hide_left")
+
+    @hide_left.setter
+    def hide_left(self, value: bool) -> None:
+        self._set("hide_left", value)
+
+    @property
+    def hide_right(self) -> bool:
+        """Hide the margin and labels on the right (Hide Margins and Labels). Default: False."""
+        return self._get("hide_right")
+
+    @hide_right.setter
+    def hide_right(self, value: bool) -> None:
+        self._set("hide_right", value)
+
+    @property
+    def legend(self) -> Optional["Legend"]:
+        """Its legend, or None (create one with a legend object, or show_legend). Read-only."""
+        return self._get("legend")
+
+    @property
+    def shared_axis_box(self) -> Optional["SharedAxisBox"]:
+        """The shared-axis box holding it, or None. Read-only."""
+        return self._get("shared_axis_box")
+
     def add(self, *, object: "Relation") -> None:
         """Show a curve or image in this plot."""
         self._call_method("add", {"object": object})
@@ -3340,6 +4694,18 @@ class Plot(ViewItem):
     def auto_zoom(self) -> None:
         """Zoom to show all the data (both axes become auto)."""
         self._call_method("auto_zoom", {})
+
+    def normalize_x_to_y(self) -> None:
+        """Zoom the x axis so that a unit on it is as long as on the y axis (Normalize X Axis to Y
+        Axis).
+        """
+        self._call_method("normalize_x_to_y", {})
+
+    def normalize_y_to_x(self) -> None:
+        """Zoom the y axis so that a unit on it is as long as on the x axis (Normalize Y Axis to X
+        Axis).
+        """
+        self._call_method("normalize_y_to_x", {})
 
     def remove(self, *, object: "Relation") -> None:
         """Stop showing a curve or image in this plot (it is not deleted)."""
@@ -3467,6 +4833,38 @@ class PolynomialWeightedFit(Fit):
     def reduced_chi2(self) -> "Scalar":
         """Output: chi squared per degree of freedom. Read-only."""
         return self._get("reduced_chi2")
+
+class SharedAxisBox(ViewItem):
+    """Plots stacked so that they share their axes and zoom together (Create Shared Axis Box). It
+    takes the rectangle around its plots. Deleting it breaks it: the plots stay.
+    """
+    _type = "shared_axis_box"
+    _schema = {"plots": {"items": {"kind": "handle", "of": "plot"}, "kind": "list"}, "share_x": {"kind": "bool"}, "share_y": {"kind": "bool"}}
+
+    @property
+    def plots(self) -> List["Plot"]:
+        """The plots it holds: at least one, all on the same tab and with the same parent, none in
+        another shared-axis box. Set at creation only.
+        """
+        return self._get("plots")
+
+    @property
+    def share_x(self) -> bool:
+        """The plots share their x axis. Not given at creation: as the plots' ranges suggest."""
+        return self._get("share_x")
+
+    @share_x.setter
+    def share_x(self, value: bool) -> None:
+        self._set("share_x", value)
+
+    @property
+    def share_y(self) -> bool:
+        """The plots share their y axis. Not given at creation: as the plots' ranges suggest."""
+        return self._get("share_y")
+
+    @share_y.setter
+    def share_y(self, value: bool) -> None:
+        self._set("share_y", value)
 
 class Shift(Filter):
     """Shifts (and truncates) a vector."""
@@ -3877,6 +5275,31 @@ class Spectrum(DataObject):
         """Output: the spectrum. Read-only."""
         return self._get("spectrum")
 
+class SsdbSource(DataSource):
+    """A telemetry server read by the ssdb plugin (file ssdb://host:port), with the options of its
+    configuration dialog, kept for the server address.
+    """
+    _type = "ssdb_source"
+    _schema = {"frame_rate": {"kind": "float"}, "cache_budget_mb": {"kind": "int"}}
+
+    @property
+    def frame_rate(self) -> float:
+        """Frames per second, 0.001 to 1000000 (kept to 1 mHz). Changing it reloads the source."""
+        return self._get("frame_rate")
+
+    @frame_rate.setter
+    def frame_rate(self, value: float) -> None:
+        self._set("frame_rate", value)
+
+    @property
+    def cache_budget_mb(self) -> int:
+        """16 to 1048576 MB. Setting it does not reload the source: it applies at the next reload."""
+        return self._get("cache_budget_mb")
+
+    @cache_budget_mb.setter
+    def cache_budget_mb(self, value: int) -> None:
+        self._set("cache_budget_mb", value)
+
 class Statistics(Plugin):
     """Determines statistics for a given inputVector set."""
     _type = "statistics"
@@ -3935,6 +5358,20 @@ class Statistics(Plugin):
     def kurtosis(self) -> "Scalar":
         """Output. Read-only."""
         return self._get("kurtosis")
+
+class Svg(ViewItem):
+    """An SVG picture, stored in the session. Default: 0.2 of the tab wide, centred."""
+    _type = "svg"
+    _schema = {"image": {"kind": "image"}}
+
+    @property
+    def image(self) -> bytes:
+        """The SVG: a path on kst's machine, or the file's bytes. Reading it gives the SVG."""
+        return self._get("image")
+
+    @image.setter
+    def image(self, value: Union[str, os.PathLike, bytes]) -> None:
+        self._set("image", value)
 
 class SyncBin(Plugin):
     """Synchronously coadd vector Y into inputScalarBins defined by vector X.  Like a 1D map."""
@@ -4146,6 +5583,139 @@ class Client(_client.Client):
         """
         return self.create("activity_level", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "sampling": sampling, "window_width": window_width, "threshold": threshold})  # type: ignore[return-value]
 
+    def line(self, *, start: Tuple[float, float], end: Tuple[float, float], name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, replace: bool = False) -> Line:
+        """A straight line from start to end, drawn with the stroke_* properties. pos moves it
+        whole.
+
+        Args:
+            start: Required. One end, as fractions of the tab.
+            end: Required. The other end, as fractions of the tab.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("line", replace=replace, **{"start": start, "end": end, "name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap})  # type: ignore[return-value]
+
+    def arrow(self, *, start: Tuple[float, float], end: Tuple[float, float], name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, start_head: bool = UNSET, end_head: bool = UNSET, start_head_size: float = UNSET, end_head_size: float = UNSET, replace: bool = False) -> Arrow:
+        """A line with arrow heads.
+
+        Args:
+            start: Required. One end, as fractions of the tab.
+            end: Required. The other end, as fractions of the tab.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            start_head: A head at start. Default: False.
+            end_head: A head at end. Default: True.
+            start_head_size: Size of the head, in the dialog's units. Default: 12.
+            end_head_size: Size of the head, in the dialog's units. Default: 12.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("arrow", replace=replace, **{"start": start, "end": end, "name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap, "start_head": start_head, "end_head": end_head, "start_head_size": start_head_size, "end_head_size": end_head_size})  # type: ignore[return-value]
+
+    def data_source(self, *, file: Union[str, os.PathLike], name: str = UNSET, replace: bool = False) -> DataSource:
+        """A data file (or other source) opened by one of kst's data source plugins, with its
+        default configuration. kst keeps one per file.
+
+        Args:
+            file: Required. The file, on kst's machine. Set at creation only.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("data_source", replace=replace, **{"file": file, "name": name})  # type: ignore[return-value]
+
+    def ascii_source(self, *, file: Union[str, os.PathLike], name: str = UNSET, comment_delimiters: str = UNSET, data_line: int = UNSET, read_field_names: bool = UNSET, field_names_line: int = UNSET, read_units: bool = UNSET, units_line: int = UNSET, column_type: Literal["whitespace", "fixed", "custom"] = UNSET, column_delimiter: str = UNSET, column_width: int = UNSET, column_width_is_const: bool = UNSET, decimal_separator: Literal["dot", "comma"] = UNSET, nan_value: Literal["zero", "nan", "previous"] = UNSET, index_field: str = UNSET, index_interpretation: Literal["none", "ctime", "seconds", "formatted_time", "fixed_rate"] = UNSET, time_format: str = UNSET, data_rate: float = UNSET, time_offset: Literal["date_time", "file_date", "relative"] = UNSET, date_time_offset: str = UNSET, relative_offset: float = UNSET, update_type: Literal["timer", "file", "none"] = UNSET, limit_file_buffer: bool = UNSET, file_buffer_mb: int = UNSET, use_threads: bool = UNSET, replace: bool = False) -> AsciiSource:
+        """A data file read by the ASCII plugin, with the options of its configuration dialog.
+        Setting options is the dialog's OK: the file is read again, and kst keeps them for the
+        file (in the session and in kst's settings). Line numbers count from 1.
+
+        Args:
+            file: Required. The file, on kst's machine. Set at creation only.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            comment_delimiters: Characters that start a comment.
+            data_line: The line the data starts on.
+            read_field_names: Read field names from field_names_line.
+            field_names_line: The line holding the field names.
+            read_units: Read units from units_line.
+            units_line: The line holding the units.
+            column_type: How columns are separated: whitespace, fixed width (column_width) or a
+                delimiter (column_delimiter).
+            column_delimiter: The delimiter, for column_type custom.
+            column_width: Characters per column, for column_type fixed.
+            column_width_is_const: Each column has its own constant width.
+            decimal_separator: Literal["dot", "comma"].
+            nan_value: What an empty value reads as.
+            index_field: The field used as the X axis (INDEX).
+            index_interpretation: How index_field is read as time.
+            time_format: The time format, for formatted_time.
+            data_rate: Samples per second, for fixed_rate.
+            time_offset: Where time starts, for seconds and fixed_rate.
+            date_time_offset: The start, for time_offset date_time: ISO 8601, UTC.
+            relative_offset: Seconds, for time_offset relative.
+            update_type: How kst notices the file growing: on change (file), by timer, or not at
+                all.
+            limit_file_buffer: Limit the read buffer to file_buffer_mb.
+            file_buffer_mb: The read buffer's size, MB.
+            use_threads: Parse with several threads.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("ascii_source", replace=replace, **{"file": file, "name": name, "comment_delimiters": comment_delimiters, "data_line": data_line, "read_field_names": read_field_names, "field_names_line": field_names_line, "read_units": read_units, "units_line": units_line, "column_type": column_type, "column_delimiter": column_delimiter, "column_width": column_width, "column_width_is_const": column_width_is_const, "decimal_separator": decimal_separator, "nan_value": nan_value, "index_field": index_field, "index_interpretation": index_interpretation, "time_format": time_format, "data_rate": data_rate, "time_offset": time_offset, "date_time_offset": date_time_offset, "relative_offset": relative_offset, "update_type": update_type, "limit_file_buffer": limit_file_buffer, "file_buffer_mb": file_buffer_mb, "use_threads": use_threads})  # type: ignore[return-value]
+
     def auto_correlation(self, *, vector: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> AutoCorrelation:
         """Generates the auto-correlation of a vector.
 
@@ -4217,6 +5787,44 @@ class Client(_client.Client):
         """
         return self.create("bin", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "bin_size": bin_size})  # type: ignore[return-value]
 
+    def box(self, *, name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, fill_color: str = UNSET, fill_style: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, replace: bool = False) -> Box:
+        """A rectangle. Default: 0.2 by 0.2 of the tab, centred.
+
+        Args:
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            fill_color: Fill colour. Default: kst's default for this kind of item.
+            fill_style: Fill pattern: none, solid, or one of Qt's patterns. Default: kst's
+                default for this kind of item.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("box", replace=replace, **{"name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "fill_color": fill_color, "fill_style": fill_style, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap})  # type: ignore[return-value]
+
     def boxcar_high_pass_filter(self, *, vector: "Vector", samples: Union["Scalar", float], name: str = UNSET, stages: int = UNSET, sample_rate: float = UNSET, temporary: bool = False, replace: bool = False) -> BoxcarHighPassFilter:
         """Computes the boxcar highpass of the input vector.
 
@@ -4269,6 +5877,46 @@ class Client(_client.Client):
                 Default: False.
         """
         return self.create("chop", temporary=temporary, replace=replace, **{"vector": vector, "name": name})  # type: ignore[return-value]
+
+    def circle(self, *, name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, fill_color: str = UNSET, fill_style: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, diameter: float = UNSET, replace: bool = False) -> Circle:
+        """A circle (round on screen whatever the tab's shape). Default: diameter 0.1, centred on
+        the tab.
+
+        Args:
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            fill_color: Fill colour. Default: kst's default for this kind of item.
+            fill_style: Fill pattern: none, solid, or one of Qt's patterns. Default: kst's
+                default for this kind of item.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            diameter: As a fraction of the tab's width. Default: 0.1.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("circle", replace=replace, **{"name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "fill_color": fill_color, "fill_style": fill_style, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap, "diameter": diameter})  # type: ignore[return-value]
 
     def convolve(self, *, vector_one: "Vector", vector_two: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> Convolve:
         """Generates the convolution of one vector with another.
@@ -4351,7 +5999,7 @@ class Client(_client.Client):
         """
         return self.create("cumulative_sum", temporary=temporary, replace=replace, **{"vector": vector, "scale": scale, "name": name})  # type: ignore[return-value]
 
-    def curve(self, *, x: "Vector", y: "Vector", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, x_error: Optional["Vector"] = UNSET, y_error: Optional["Vector"] = UNSET, x_minus_error: Optional["Vector"] = UNSET, y_minus_error: Optional["Vector"] = UNSET, color: str = UNSET, line_width: float = UNSET, line_style: Literal["solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, has_lines: bool = UNSET, has_points: bool = UNSET, point_type: int = UNSET, point_size: float = UNSET, point_density: int = UNSET, has_bars: bool = UNSET, bar_fill_color: str = UNSET, has_head: bool = UNSET, head_color: str = UNSET, temporary: bool = False, replace: bool = False) -> Curve:
+    def curve(self, *, x: "Vector", y: "Vector", name: str = UNSET, ignore_in_auto_scale: bool = UNSET, x_error: Optional["Vector"] = UNSET, y_error: Optional["Vector"] = UNSET, x_minus_error: Optional["Vector"] = UNSET, y_minus_error: Optional["Vector"] = UNSET, color: str = UNSET, line_width: float = UNSET, line_style: Literal["solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, has_lines: bool = UNSET, has_points: bool = UNSET, point_type: int = UNSET, point_size: float = UNSET, point_density: int = UNSET, has_bars: bool = UNSET, bar_fill_color: str = UNSET, has_head: bool = UNSET, head_color: str = UNSET, head_type: int = UNSET, temporary: bool = False, replace: bool = False) -> Curve:
         """y against x, with optional error bars.
 
         Args:
@@ -4384,13 +6032,14 @@ class Client(_client.Client):
             bar_fill_color: Fill colour of the bars.
             has_head: Mark the last sample. Default: False.
             head_color: Colour of the head mark.
+            head_type: The head mark's symbol: as point_type.
             temporary: Owned by this connection: deleted when it closes, never saved; it becomes
                 permanent if something permanent uses it (or a plot shows it). Default: False.
             replace: If an object of this type is already named ``name``, set the given
                 properties on it instead of creating another (for results a script recomputes).
                 Default: False.
         """
-        return self.create("curve", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "x_error": x_error, "y_error": y_error, "x_minus_error": x_minus_error, "y_minus_error": y_minus_error, "color": color, "line_width": line_width, "line_style": line_style, "has_lines": has_lines, "has_points": has_points, "point_type": point_type, "point_size": point_size, "point_density": point_density, "has_bars": has_bars, "bar_fill_color": bar_fill_color, "has_head": has_head, "head_color": head_color})  # type: ignore[return-value]
+        return self.create("curve", temporary=temporary, replace=replace, **{"x": x, "y": y, "name": name, "ignore_in_auto_scale": ignore_in_auto_scale, "x_error": x_error, "y_error": y_error, "x_minus_error": x_minus_error, "y_minus_error": y_minus_error, "color": color, "line_width": line_width, "line_style": line_style, "has_lines": has_lines, "has_points": has_points, "point_type": point_type, "point_size": point_size, "point_density": point_density, "has_bars": has_bars, "bar_fill_color": bar_fill_color, "has_head": has_head, "head_color": head_color, "head_type": head_type})  # type: ignore[return-value]
 
     def data_matrix(self, *, data_source: "DataSource", field: str, name: str = UNSET, x_start: int = UNSET, y_start: int = UNSET, x_count: int = UNSET, y_count: int = UNSET, skip: int = UNSET, skip_average: bool = UNSET, frame: int = UNSET, temporary: bool = False, replace: bool = False) -> DataMatrix:
         """A matrix read from a matrix field of a data source.
@@ -4448,20 +6097,6 @@ class Client(_client.Client):
                 Default: False.
         """
         return self.create("data_scalar", temporary=temporary, replace=replace, **{"data_source": data_source, "field": field, "name": name, "value": value})  # type: ignore[return-value]
-
-    def data_source(self, *, file: Union[str, os.PathLike], name: str = UNSET, replace: bool = False) -> DataSource:
-        """A data file (or other source) opened by one of kst's data source plugins, with its
-        default configuration. kst keeps one per file.
-
-        Args:
-            file: Required. The file, on kst's machine. Set at creation only.
-            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
-                back on.
-            replace: If an object of this type is already named ``name``, set the given
-                properties on it instead of creating another (for results a script recomputes).
-                Default: False.
-        """
-        return self.create("data_source", replace=replace, **{"file": file, "name": name})  # type: ignore[return-value]
 
     def string(self, *, name: str = UNSET, value: str = UNSET, temporary: bool = False, replace: bool = False) -> String:
         """A string. Created ones are editable; others are read-only.
@@ -4624,6 +6259,44 @@ class Client(_client.Client):
                 Default: False.
         """
         return self.create("effective_bandwidth", temporary=temporary, replace=replace, **{"x": x, "y": y, "min_white_noise_frequency": min_white_noise_frequency, "sample_rate": sample_rate, "k": k, "name": name})  # type: ignore[return-value]
+
+    def ellipse(self, *, name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, fill_color: str = UNSET, fill_style: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, replace: bool = False) -> Ellipse:
+        """An ellipse. Default: 0.2 by 0.2 of the tab, centred.
+
+        Args:
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            fill_color: Fill colour. Default: kst's default for this kind of item.
+            fill_style: Fill pattern: none, solid, or one of Qt's patterns. Default: kst's
+                default for this kind of item.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("ellipse", replace=replace, **{"name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "fill_color": fill_color, "fill_style": fill_style, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap})  # type: ignore[return-value]
 
     def equation(self, *, equation: str, x: "Vector", name: str = UNSET, interpolate: bool = UNSET, temporary: bool = False, replace: bool = False) -> Equation:
         """y = f(x), evaluated at each sample of x. Vectors and scalars are referred to by name in
@@ -5040,6 +6713,103 @@ class Client(_client.Client):
         """
         return self.create("knee_frequency_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "max_red_noise_frequency": max_red_noise_frequency, "min_white_noise_frequency": min_white_noise_frequency, "white_noise_c": white_noise_c, "name": name})  # type: ignore[return-value]
 
+    def label(self, *, text: str, name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, fill_color: str = UNSET, fill_style: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, font_family: str = UNSET, font_size: float = UNSET, font_color: str = UNSET, bold: bool = UNSET, italic: bool = UNSET, fix_left: bool = UNSET, replace: bool = False) -> Label:
+        """Text on a tab, in kst's label syntax. Its size follows the text and the font.
+
+        Args:
+            text: Required. The text, as typed in the label dialog: x^2, \\alpha, \\textbf{...},
+                and references such as [V1:Max] to scalars, strings and vector statistics, which
+                update with the data.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            fill_color: Fill colour. Default: kst's default for this kind of item.
+            fill_style: Fill pattern: none, solid, or one of Qt's patterns. Default: kst's
+                default for this kind of item.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            font_family: Font family of the text; "" = kst's default font.
+            font_size: Font size of the text, in points as in the dialog (kst scales fonts with
+                the window size).
+            font_color: Text colour of the text.
+            bold: Bold text.
+            italic: Italic text.
+            fix_left: When the text changes, keep the left edge in place (otherwise the right
+                edge).
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("label", replace=replace, **{"text": text, "name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "fill_color": fill_color, "fill_style": fill_style, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap, "font_family": font_family, "font_size": font_size, "font_color": font_color, "bold": bold, "italic": italic, "fix_left": fix_left})  # type: ignore[return-value]
+
+    def legend(self, *, plot: "Plot", name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, fill_color: str = UNSET, fill_style: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, title: str = UNSET, vertical: bool = UNSET, auto_contents: bool = UNSET, relations: List["Relation"] = UNSET, font_family: str = UNSET, font_size: float = UNSET, font_color: str = UNSET, bold: bool = UNSET, italic: bool = UNSET) -> Legend:
+        """A plot's legend; a plot has at most one (creating it on a plot that has one returns that
+        one). Deleting it hides it.
+
+        Args:
+            plot: Required. The plot whose legend it is. Set at creation only.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            fill_color: Fill colour. Default: kst's default for this kind of item.
+            fill_style: Fill pattern: none, solid, or one of Qt's patterns. Default: kst's
+                default for this kind of item.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            title: A title above the entries; "" = none. Default: "".
+            vertical: Entries one under another (otherwise side by side). Default: True.
+            auto_contents: List every curve and image in the plot. Setting relations turns it
+                off. Default: True.
+            relations: The curves and images listed, in order (with auto_contents, the plot's).
+            font_family: Font family of the entries; "" = kst's default font.
+            font_size: Font size of the entries, in points as in the dialog (kst scales fonts
+                with the window size).
+            font_color: Text colour of the entries.
+            bold: Bold text.
+            italic: Italic text.
+        """
+        return self.create("legend", **{"plot": plot, "name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "fill_color": fill_color, "fill_style": fill_style, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap, "title": title, "vertical": vertical, "auto_contents": auto_contents, "relations": relations, "font_family": font_family, "font_size": font_size, "font_color": font_color, "bold": bold, "italic": italic})  # type: ignore[return-value]
+
     def line_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> LineFit:
         """Generates a line of best fit for a set of data.
 
@@ -5243,7 +7013,40 @@ class Client(_client.Client):
         """
         return self.create("phase", temporary=temporary, replace=replace, **{"time": time, "data": data, "period": period, "zero_phase": zero_phase, "name": name})  # type: ignore[return-value]
 
-    def plot(self, *, name: str = UNSET, tab: int = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, title: str = UNSET, x_label: str = UNSET, y_label: str = UNSET, x_log: bool = UNSET, y_log: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET, x_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, y_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, show_legend: bool = UNSET, replace: bool = False) -> Plot:
+    def picture(self, *, image: Union[str, os.PathLike, bytes], name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, replace: bool = False) -> Picture:
+        """A bitmap picture (PNG, JPEG, ...), stored in the session. Default: 0.2 of the tab wide,
+        centred.
+
+        Args:
+            image: Required. The image: a path on kst's machine, or the file's bytes. Reading it
+                gives PNG bytes.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("picture", replace=replace, **{"image": image, "name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos})  # type: ignore[return-value]
+
+    def plot(self, *, name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, title: str = UNSET, x_label: str = UNSET, y_label: str = UNSET, x_log: bool = UNSET, y_log: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET, x_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, y_zoom_mode: Literal["auto", "auto_border", "fixed", "spike_insensitive", "mean_centered"] = UNSET, show_legend: bool = UNSET, right_label: str = UNSET, font_family: str = UNSET, font_size: float = UNSET, font_color: str = UNSET, bold: bool = UNSET, italic: bool = UNSET, fill_color: str = UNSET, fill_style: Literal["none", "solid", "dense_1", "dense_2", "dense_3", "dense_4", "dense_5", "dense_6", "dense_7", "horizontal", "vertical", "cross", "b_diagonal", "f_diagonal", "diagonal_cross"] = UNSET, stroke_width: float = UNSET, stroke_color: str = UNSET, stroke_style: Literal["none", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"] = UNSET, stroke_join: Literal["miter", "bevel", "round"] = UNSET, stroke_cap: Literal["flat", "square", "round"] = UNSET, x_reversed: bool = UNSET, x_time: bool = UNSET, x_time_interpretation: Literal["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"] = UNSET, x_time_display: Literal["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"] = UNSET, x_time_format: str = UNSET, x_timezone: str = UNSET, x_base_offset: Literal["auto", "on", "off"] = UNSET, x_label_rotation: int = UNSET, x_major_ticks: Literal["coarse", "normal", "fine", "very_fine"] = UNSET, x_minor_ticks: int = UNSET, x_major_grid: bool = UNSET, x_minor_grid: bool = UNSET, x_major_grid_color: str = UNSET, x_minor_grid_color: str = UNSET, y_reversed: bool = UNSET, y_time: bool = UNSET, y_time_interpretation: Literal["year", "ctime", "jd", "mjd", "rjd", "ait", "excel"] = UNSET, y_time_display: Literal["year", "yyyy_mm_dd_hh_mm_ss", "dd_mm_yyyy_hh_mm_ss", "text_date", "local_date", "jd", "mjd", "rjd", "custom"] = UNSET, y_time_format: str = UNSET, y_timezone: str = UNSET, y_base_offset: Literal["auto", "on", "off"] = UNSET, y_label_rotation: int = UNSET, y_major_ticks: Literal["coarse", "normal", "fine", "very_fine"] = UNSET, y_minor_ticks: int = UNSET, y_major_grid: bool = UNSET, y_minor_grid: bool = UNSET, y_major_grid_color: str = UNSET, y_minor_grid_color: str = UNSET, hide_top: bool = UNSET, hide_bottom: bool = UNSET, hide_left: bool = UNSET, hide_right: bool = UNSET, replace: bool = False) -> Plot:
         """A plot. Without pos and size at creation it joins the tab's automatic layout.
 
         Args:
@@ -5251,8 +7054,22 @@ class Client(_client.Client):
                 back on.
             tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
                 only.
-            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right.
-            size: Width and height, as fractions of the tab.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
             title: "" = automatic. Default: "".
             x_label: "" = automatic. Default: "".
             y_label: "" = automatic. Default: "".
@@ -5269,11 +7086,69 @@ class Client(_client.Client):
                 margin), fixed (y_range), spike_insensitive, or mean_centered (fixed width,
                 centred on the mean).
             show_legend: Show a legend of the plot's curves. Default: False.
+            right_label: The label on the right; "" = automatic. Default: "".
+            font_family: Font family of the plot's labels (those that use the plot's font); "" =
+                kst's default font.
+            font_size: Font size of the plot's labels (those that use the plot's font), in
+                points as in the dialog (kst scales fonts with the window size).
+            font_color: Text colour of the plot's labels (those that use the plot's font).
+            bold: Bold text.
+            italic: Italic text.
+            fill_color: Fill colour. Default: kst's default for this kind of item.
+            fill_style: Fill pattern: none, solid, or one of Qt's patterns. Default: kst's
+                default for this kind of item.
+            stroke_width: Width of the outline (or of the line), in the dialog's units.
+            stroke_color: Colour of the outline (or of the line).
+            stroke_style: Outline (or line) style; none draws no outline.
+            stroke_join: How outline corners are joined.
+            stroke_cap: How line ends are drawn.
+            x_reversed: The axis runs from high to low (Reversed). Default: False.
+            x_time: Show the numbers as times (Interpret as), using x_time_interpretation and
+                x_time_display. Default: False.
+            x_time_interpretation: What the numbers are: year, ctime (seconds since 1970, UTC),
+                jd, mjd, rjd (Julian dates), ait (TAI seconds), excel (days since 1900).
+            x_time_display: How times are shown; custom uses x_time_format.
+            x_time_format: Qt date/time format (e.g. "hh:mm:ss"), for x_time_display custom.
+            x_timezone: Time zone times are shown in: an IANA name ("Europe/Paris") or "UTC".
+            x_base_offset: Base / offset mode of the tick labels: auto (when they would be too
+                long), on, off.
+            x_label_rotation: Rotation of the tick labels, degrees.
+            x_major_ticks: Spacing of the major ticks.
+            x_minor_ticks: Minor ticks between major ones; -1 = automatic. Default: -1.
+            x_major_grid: Draw grid lines at the major ticks.
+            x_minor_grid: Draw grid lines at the minor ticks.
+            x_major_grid_color: Colour of the major grid lines.
+            x_minor_grid_color: Colour of the minor grid lines.
+            y_reversed: The axis runs from high to low (Reversed). Default: False.
+            y_time: Show the numbers as times (Interpret as), using y_time_interpretation and
+                y_time_display. Default: False.
+            y_time_interpretation: What the numbers are: year, ctime (seconds since 1970, UTC),
+                jd, mjd, rjd (Julian dates), ait (TAI seconds), excel (days since 1900).
+            y_time_display: How times are shown; custom uses y_time_format.
+            y_time_format: Qt date/time format (e.g. "hh:mm:ss"), for y_time_display custom.
+            y_timezone: Time zone times are shown in: an IANA name ("Europe/Paris") or "UTC".
+            y_base_offset: Base / offset mode of the tick labels: auto (when they would be too
+                long), on, off.
+            y_label_rotation: Rotation of the tick labels, degrees.
+            y_major_ticks: Spacing of the major ticks.
+            y_minor_ticks: Minor ticks between major ones; -1 = automatic. Default: -1.
+            y_major_grid: Draw grid lines at the major ticks.
+            y_minor_grid: Draw grid lines at the minor ticks.
+            y_major_grid_color: Colour of the major grid lines.
+            y_minor_grid_color: Colour of the minor grid lines.
+            hide_top: Hide the margin and labels on the top (Hide Margins and Labels). Default:
+                False.
+            hide_bottom: Hide the margin and labels on the bottom (Hide Margins and Labels).
+                Default: False.
+            hide_left: Hide the margin and labels on the left (Hide Margins and Labels).
+                Default: False.
+            hide_right: Hide the margin and labels on the right (Hide Margins and Labels).
+                Default: False.
             replace: If an object of this type is already named ``name``, set the given
                 properties on it instead of creating another (for results a script recomputes).
                 Default: False.
         """
-        return self.create("plot", replace=replace, **{"name": name, "tab": tab, "pos": pos, "size": size, "title": title, "x_label": x_label, "y_label": y_label, "x_log": x_log, "y_log": y_log, "x_range": x_range, "y_range": y_range, "x_zoom_mode": x_zoom_mode, "y_zoom_mode": y_zoom_mode, "show_legend": show_legend})  # type: ignore[return-value]
+        return self.create("plot", replace=replace, **{"name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "title": title, "x_label": x_label, "y_label": y_label, "x_log": x_log, "y_log": y_log, "x_range": x_range, "y_range": y_range, "x_zoom_mode": x_zoom_mode, "y_zoom_mode": y_zoom_mode, "show_legend": show_legend, "right_label": right_label, "font_family": font_family, "font_size": font_size, "font_color": font_color, "bold": bold, "italic": italic, "fill_color": fill_color, "fill_style": fill_style, "stroke_width": stroke_width, "stroke_color": stroke_color, "stroke_style": stroke_style, "stroke_join": stroke_join, "stroke_cap": stroke_cap, "x_reversed": x_reversed, "x_time": x_time, "x_time_interpretation": x_time_interpretation, "x_time_display": x_time_display, "x_time_format": x_time_format, "x_timezone": x_timezone, "x_base_offset": x_base_offset, "x_label_rotation": x_label_rotation, "x_major_ticks": x_major_ticks, "x_minor_ticks": x_minor_ticks, "x_major_grid": x_major_grid, "x_minor_grid": x_minor_grid, "x_major_grid_color": x_major_grid_color, "x_minor_grid_color": x_minor_grid_color, "y_reversed": y_reversed, "y_time": y_time, "y_time_interpretation": y_time_interpretation, "y_time_display": y_time_display, "y_time_format": y_time_format, "y_timezone": y_timezone, "y_base_offset": y_base_offset, "y_label_rotation": y_label_rotation, "y_major_ticks": y_major_ticks, "y_minor_ticks": y_minor_ticks, "y_major_grid": y_major_grid, "y_minor_grid": y_minor_grid, "y_major_grid_color": y_major_grid_color, "y_minor_grid_color": y_minor_grid_color, "hide_top": hide_top, "hide_bottom": hide_bottom, "hide_left": hide_left, "hide_right": hide_right})  # type: ignore[return-value]
 
     def polynomial_fit(self, *, x: "Vector", y: "Vector", name: str = UNSET, order: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> PolynomialFit:
         """Generates a polynomial fit for a set of data.
@@ -5309,6 +7184,43 @@ class Client(_client.Client):
                 Default: False.
         """
         return self.create("polynomial_weighted_fit", temporary=temporary, replace=replace, **{"x": x, "y": y, "weights": weights, "name": name, "order": order})  # type: ignore[return-value]
+
+    def shared_axis_box(self, *, plots: List["Plot"], name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, share_x: bool = UNSET, share_y: bool = UNSET, replace: bool = False) -> SharedAxisBox:
+        """Plots stacked so that they share their axes and zoom together (Create Shared Axis Box).
+        It takes the rectangle around its plots. Deleting it breaks it: the plots stay.
+
+        Args:
+            plots: Required. The plots it holds: at least one, all on the same tab and with the
+                same parent, none in another shared-axis box. Set at creation only.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            share_x: The plots share their x axis. Not given at creation: as the plots' ranges
+                suggest.
+            share_y: The plots share their y axis. Not given at creation: as the plots' ranges
+                suggest.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("shared_axis_box", replace=replace, **{"plots": plots, "name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos, "share_x": share_x, "share_y": share_y})  # type: ignore[return-value]
 
     def shift(self, *, vector: "Vector", name: str = UNSET, dx: Union["Scalar", float] = UNSET, temporary: bool = False, replace: bool = False) -> Shift:
         """Shifts (and truncates) a vector.
@@ -5426,6 +7338,24 @@ class Client(_client.Client):
         """
         return self.create("spectrum", temporary=temporary, replace=replace, **{"vector": vector, "name": name, "sample_rate": sample_rate, "average": average, "fft_length_exponent": fft_length_exponent, "apodize": apodize, "apodize_function": apodize_function, "gaussian_sigma": gaussian_sigma, "remove_mean": remove_mean, "output": output, "vector_units": vector_units, "rate_units": rate_units})  # type: ignore[return-value]
 
+    def ssdb_source(self, *, file: Union[str, os.PathLike], name: str = UNSET, frame_rate: float = UNSET, cache_budget_mb: int = UNSET, replace: bool = False) -> SsdbSource:
+        """A telemetry server read by the ssdb plugin (file ssdb://host:port), with the options of
+        its configuration dialog, kept for the server address.
+
+        Args:
+            file: Required. The file, on kst's machine. Set at creation only.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            frame_rate: Frames per second, 0.001 to 1000000 (kept to 1 mHz). Changing it reloads
+                the source.
+            cache_budget_mb: 16 to 1048576 MB. Setting it does not reload the source: it applies
+                at the next reload.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("ssdb_source", replace=replace, **{"file": file, "name": name, "frame_rate": frame_rate, "cache_budget_mb": cache_budget_mb})  # type: ignore[return-value]
+
     def statistics(self, *, vector: "Vector", name: str = UNSET, temporary: bool = False, replace: bool = False) -> Statistics:
         """Determines statistics for a given inputVector set.
 
@@ -5440,6 +7370,38 @@ class Client(_client.Client):
                 Default: False.
         """
         return self.create("statistics", temporary=temporary, replace=replace, **{"vector": vector, "name": name})  # type: ignore[return-value]
+
+    def svg(self, *, image: Union[str, os.PathLike, bytes], name: str = UNSET, tab: int = UNSET, parent: Optional["ViewItem"] = UNSET, pos: Tuple[float, float] = UNSET, size: Tuple[float, float] = UNSET, rotation: float = UNSET, fixed_aspect: bool = UNSET, lock_to_data: bool = UNSET, data_pos: Tuple[float, float] = UNSET, replace: bool = False) -> Svg:
+        """An SVG picture, stored in the session. Default: 0.2 of the tab wide, centred.
+
+        Args:
+            image: Required. The SVG: a path on kst's machine, or the file's bytes. Reading it
+                gives the SVG.
+            name: Descriptive name. Setting it turns automatic naming off; setting "" turns it
+                back on.
+            tab: The tab (index) it is on. Default at creation: the current tab. Set at creation
+                only.
+            parent: The item it is inside (it moves and is deleted with it), or None: directly
+                on the tab. Setting it keeps the item's place on the tab. Inside a plot,
+                lock_to_data and data_pos are available. Default: None.
+            pos: Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also
+                inside another item).
+            size: Width and height, as fractions of the tab (before rotation). Read-only for
+                labels and legends (it follows the text), circles (diameter), lines and arrows
+                (start, end).
+            rotation: Degrees, clockwise, about the item's centre. Default: 0.
+            fixed_aspect: Keep the width/height ratio when the item is resized with the mouse.
+            lock_to_data: Inside a plot only: stay at the same data coordinates when the plot
+                zooms (the GUI's Lock Position to Data). Default: False.
+            data_pos: Inside a plot only: where the item is pinned, in the plot's data
+                coordinates (None elsewhere): its centre; a label's bottom-left corner (bottom-
+                right without fix_left). Setting it moves the item there and turns lock_to_data
+                on.
+            replace: If an object of this type is already named ``name``, set the given
+                properties on it instead of creating another (for results a script recomputes).
+                Default: False.
+        """
+        return self.create("svg", replace=replace, **{"image": image, "name": name, "tab": tab, "parent": parent, "pos": pos, "size": size, "rotation": rotation, "fixed_aspect": fixed_aspect, "lock_to_data": lock_to_data, "data_pos": data_pos})  # type: ignore[return-value]
 
     def sync_bin(self, *, x: "Vector", y: "Vector", num_bins: Union["Scalar", float], x_min: Union["Scalar", float], x_max: Union["Scalar", float], name: str = UNSET, temporary: bool = False, replace: bool = False) -> SyncBin:
         """Synchronously coadd vector Y into inputScalarBins defined by vector X.  Like a 1D map.
@@ -5519,14 +7481,21 @@ Client._classes = {
     "data_object": DataObject,
     "plugin": Plugin,
     "activity_level": ActivityLevel,
+    "view_item": ViewItem,
+    "line": Line,
+    "arrow": Arrow,
+    "data_source": DataSource,
+    "ascii_source": AsciiSource,
     "auto_correlation": AutoCorrelation,
     "filter": Filter,
     "band_pass_filter": BandPassFilter,
     "band_stop_filter": BandStopFilter,
     "bin": Bin,
+    "box": Box,
     "boxcar_high_pass_filter": BoxcarHighPassFilter,
     "boxcar_low_pass_filter": BoxcarLowPassFilter,
     "chop": Chop,
+    "circle": Circle,
     "convolve": Convolve,
     "cross_correlation": CrossCorrelation,
     "cross_spectrum": CrossSpectrum,
@@ -5538,7 +7507,6 @@ Client._classes = {
     "data_matrix": DataMatrix,
     "scalar": Scalar,
     "data_scalar": DataScalar,
-    "data_source": DataSource,
     "string": String,
     "data_string": DataString,
     "vector": Vector,
@@ -5549,6 +7517,7 @@ Client._classes = {
     "editable_matrix": EditableMatrix,
     "editable_vector": EditableVector,
     "effective_bandwidth": EffectiveBandwidth,
+    "ellipse": Ellipse,
     "equation": Equation,
     "event_monitor": EventMonitor,
     "exponential_filter": ExponentialFilter,
@@ -5573,6 +7542,8 @@ Client._classes = {
     "interpolation_polynomial": InterpolationPolynomial,
     "ipc_source": IpcSource,
     "knee_frequency_fit": KneeFrequencyFit,
+    "label": Label,
+    "legend": Legend,
     "line_fit": LineFit,
     "linear_fit": LinearFit,
     "linear_weighted_fit": LinearWeightedFit,
@@ -5585,16 +7556,19 @@ Client._classes = {
     "noise_addition": NoiseAddition,
     "periodogram": Periodogram,
     "phase": Phase,
-    "view_item": ViewItem,
+    "picture": Picture,
     "plot": Plot,
     "polynomial_fit": PolynomialFit,
     "polynomial_weighted_fit": PolynomialWeightedFit,
+    "shared_axis_box": SharedAxisBox,
     "shift": Shift,
     "sinusoid_fit": SinusoidFit,
     "sinusoid_weighted_fit": SinusoidWeightedFit,
     "spectrogram": Spectrogram,
     "spectrum": Spectrum,
+    "ssdb_source": SsdbSource,
     "statistics": Statistics,
+    "svg": Svg,
     "sync_bin": SyncBin,
     "unwind_filter": UnwindFilter,
     "vector_scalar": VectorScalar,
@@ -5606,14 +7580,21 @@ __all__ = [
     "DataObject",
     "Plugin",
     "ActivityLevel",
+    "ViewItem",
+    "Line",
+    "Arrow",
+    "DataSource",
+    "AsciiSource",
     "AutoCorrelation",
     "Filter",
     "BandPassFilter",
     "BandStopFilter",
     "Bin",
+    "Box",
     "BoxcarHighPassFilter",
     "BoxcarLowPassFilter",
     "Chop",
+    "Circle",
     "Convolve",
     "CrossCorrelation",
     "CrossSpectrum",
@@ -5625,7 +7606,6 @@ __all__ = [
     "DataMatrix",
     "Scalar",
     "DataScalar",
-    "DataSource",
     "String",
     "DataString",
     "Vector",
@@ -5636,6 +7616,7 @@ __all__ = [
     "EditableMatrix",
     "EditableVector",
     "EffectiveBandwidth",
+    "Ellipse",
     "Equation",
     "EventMonitor",
     "ExponentialFilter",
@@ -5660,6 +7641,8 @@ __all__ = [
     "InterpolationPolynomial",
     "IpcSource",
     "KneeFrequencyFit",
+    "Label",
+    "Legend",
     "LineFit",
     "LinearFit",
     "LinearWeightedFit",
@@ -5672,16 +7655,19 @@ __all__ = [
     "NoiseAddition",
     "Periodogram",
     "Phase",
-    "ViewItem",
+    "Picture",
     "Plot",
     "PolynomialFit",
     "PolynomialWeightedFit",
+    "SharedAxisBox",
     "Shift",
     "SinusoidFit",
     "SinusoidWeightedFit",
     "Spectrogram",
     "Spectrum",
+    "SsdbSource",
     "Statistics",
+    "Svg",
     "SyncBin",
     "UnwindFilter",
     "VectorScalar",

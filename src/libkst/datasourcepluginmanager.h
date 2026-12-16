@@ -64,6 +64,9 @@ class KSTCORE_EXPORT DataSourcePluginManager
     static bool sourceHasConfigWidget(const QString& filename, const QString& type = QString());
     static DataSourceConfigWidget *configWidgetForSource(const QString& filename, const QString& type = QString());
 
+    /** The plugin that provides this source type (DataSource::fileType()), or null. */
+    static SharedPtr<DataSourcePluginInterface> pluginProviding(const QString& type);
+
     static bool pluginHasConfigWidget(const QString& plugin);
     static DataSourceConfigWidget *configWidgetForPlugin(const QString& plugin);
 

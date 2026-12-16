@@ -174,9 +174,11 @@ class SsdbSource : public Kst::DataSource {
 
 class SsdbSourcePlugin : public QObject, public Kst::DataSourcePluginInterface,
                          public Kst::NonFileDataSourcePluginInterface,
-                         public Kst::PreparedDataSourcePluginInterface {
+                         public Kst::PreparedDataSourcePluginInterface,
+                         public Kst::ScriptOptionsDataSourcePluginInterface {
   Q_OBJECT
-  Q_INTERFACES(Kst::DataSourcePluginInterface Kst::NonFileDataSourcePluginInterface Kst::PreparedDataSourcePluginInterface)
+  Q_INTERFACES(Kst::DataSourcePluginInterface Kst::NonFileDataSourcePluginInterface Kst::PreparedDataSourcePluginInterface
+               Kst::ScriptOptionsDataSourcePluginInterface)
   Q_PLUGIN_METADATA(IID KST_DATASOURCE_IID)
   public:
     ~SsdbSourcePlugin() override = default;
@@ -194,6 +196,9 @@ class SsdbSourcePlugin : public QObject, public Kst::DataSourcePluginInterface,
     bool supportsTime(QSettings *, const QString &) const override;
     QStringList provides() const override;
     Kst::DataSourceConfigWidget *configWidget(QSettings *, const QString &) const override;
+    QVariantMap scriptOptions(Kst::DataSource *source) const override;
+    QString setScriptOptions(QSettings *cfg, const QString &file, Kst::DataSource *source,
+                             const QVariantMap &options) const override;
     Kst::PreparedDataSourceOptions prepareOptions(QSettings *, const QString &) const override;
     Kst::PreparedDataSourcePtr prepare(const Kst::PreparedDataSourceOptions &,
       const QString &, qint64, const std::atomic_bool &, QString &) const override;

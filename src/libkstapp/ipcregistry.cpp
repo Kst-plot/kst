@@ -29,6 +29,7 @@
 #include "tabwidget.h"
 #include "view.h"
 #include "viewitem.h"
+#include "ipcviewitems.h"
 
 #include <QSet>
 
@@ -53,6 +54,7 @@ static QString kindName(TypeDesc::Kind k) {
     case TypeDesc::Handle: return QStringLiteral("handle");
     case TypeDesc::List: return QStringLiteral("list");
     case TypeDesc::Array: return QStringLiteral("array");
+    case TypeDesc::Image: return QStringLiteral("image");
   }
   return QString();
 }
@@ -268,6 +270,9 @@ QJsonObject Registry::describeTypes(const QStringList &only) const {
     }
     if (!t.plugin.isEmpty()) {
       o.insert(QStringLiteral("plugin"), t.plugin);
+    }
+    if (t.noReplace) {
+      o.insert(QStringLiteral("replace"), false);   // object.create does not take replace (0.7)
     }
     QJsonObject props;
     QJsonArray order;   // JSON objects lose their key order
@@ -656,6 +661,29 @@ Value convert(Context &ctx, const TypeDesc &type, const QJsonValue &json,
     case TypeDesc::Array:
       convertArray(ctx, type.ndim, json, method, param, &v);
       break;
+    case TypeDesc::Image: {
+      // A path, or the file's bytes (dtype u1).
+      if (json.isString()) {
+        v.s = json.toString();
+        if (v.s.isEmpty()) bad(QStringLiteral("a path or an array of bytes"));
+        break;
+      }
+      if (!json.isArray() && !isBlobRef(json)) bad(QStringLiteral("a path or an array of bytes (dtype u1)"));
+      if (isBlobRef(json) && json.toObject().value(QStringLiteral("dtype")).toString() != QLatin1String("u1")) {
+        bad(QStringLiteral("a path or an array of bytes (dtype u1)"));
+      }
+      Value a;
+      convertArray(ctx, 1, json, method, param, &a);
+      v.bytes.resize(a.array.size());
+      for (qsizetype i = 0; i < a.array.size(); ++i) {
+        const double b = a.array.at(i);
+        if (!(b >= 0 && b <= 255) || b != std::floor(b)) {
+          bad(QStringLiteral("a path or an array of bytes (0 to 255)"));
+        }
+        v.bytes[i] = char(quint8(b));
+      }
+      break;
+    }
     case TypeDesc::List: {
       if (!json.isArray()) bad(QStringLiteral("a list"));
       const QJsonArray arr = json.toArray();
@@ -753,6 +781,31 @@ static QHash<QString, Value> validateProps(Context &ctx, const TypeInfo &type, c
   return values;
 }
 
+// The types' validate hooks (base first); target is null for a create.
+static void validateCombination(const TypeInfo &type, const Target &target, const QHash<QString, Value> &values,
+                                const QString &method, const QString &object) {
+  QList<const TypeInfo *> chain;
+  for (const TypeInfo *ty = &type; ty; ty = Registry::self().type(ty->inherits)) {
+    chain.prepend(ty);
+  }
+  for (const TypeInfo *ty : chain) {
+    if (!ty->validate) {
+      continue;
+    }
+    try {
+      ty->validate(target, values);
+    } catch (Error &e) {
+      if (!e.data.contains(QStringLiteral("method"))) {
+        e.data.insert(QStringLiteral("method"), method);
+      }
+      if (!object.isEmpty() && !e.data.contains(QStringLiteral("object"))) {
+        e.data.insert(QStringLiteral("object"), object);
+      }
+      throw;
+    }
+  }
+}
+
 // Applies validated props with their setters, in registry order, the way an
 // edit dialog's Apply does: under the object's write lock, then
 // registerChange().
@@ -847,6 +900,11 @@ QJsonObject create(Context &ctx, const QJsonObject &params) {
          QStringLiteral("%1: a %2 cannot be temporary").arg(method, typeName),
          errData(method, QStringLiteral("temporary")));
   }
+  if (replace && type->noReplace) {
+    fail(ErrorCode::InvalidParams,
+         QStringLiteral("%1: a %2 cannot be created with 'replace'").arg(method, typeName),
+         errData(method, QStringLiteral("replace")));
+  }
   if (replace) {
     bool found = false;
     QJsonObject r = replaceExisting(ctx, *type, props, method, &found);
@@ -855,6 +913,7 @@ QJsonObject create(Context &ctx, const QJsonObject &params) {
     }
   }
   const QHash<QString, Value> values = validateProps(ctx, *type, props, method, QString(), true);
+  validateCombination(*type, Target(), values, method, QString());
 
   ctx.createExtra = QJsonObject();
   Target t = type->create(ctx, values);
@@ -936,6 +995,7 @@ static QJsonObject replaceExisting(Context &ctx, const TypeInfo &type, const QJs
     settable.insert(it.key(), it.value());
   }
   const QHash<QString, Value> values = validateProps(ctx, type, settable, method, t.handle(), false);
+  validateCombination(type, t, values, method, t.handle());
   applyProps(ctx, type, t, values, method);
   check(type, t);
   *found = true;
@@ -997,6 +1057,7 @@ QJsonObject set(Context &ctx, const QJsonObject &params) {
   const TypeInfo &type = typeOfOrBase(t);
   const QJsonObject props = optionalObject(params, QStringLiteral("props"), method);
   const QHash<QString, Value> values = validateProps(ctx, type, props, method, t.handle(), false);
+  validateCombination(type, t, values, method, t.handle());
   applyProps(ctx, type, t, values, method);
   check(type, t);
   return QJsonObject();
@@ -1264,8 +1325,9 @@ QJsonObject remove(Context &ctx, const QJsonObject &params) {
   }
   QJsonArray deleted;
   if (t.item) {
-    deleted.append(t.handle());
-    t.item->remove();
+    for (const QString &h : deleteViewItem(t)) {
+      deleted.append(h);
+    }
   } else {
     PrimitivePtr p = kst_cast<Primitive>(t.object);
     if (p && p->provider()) {

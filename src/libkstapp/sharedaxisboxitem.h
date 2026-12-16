@@ -42,6 +42,9 @@ class SharedAxisBoxItem : public ViewItem
     void setXAxisShared(const bool shared);
 
     bool isYAxisShared() const { return _shareY; }
+    // Shares as given, instead of as the plots' ranges suggest when the box
+    // is first laid out (scripts: ipc_protocol.md, section 13.3).
+    void setSharing(bool x, bool y);
     void setYAxisShared(const bool shared);
 
     PlotAxis::ZoomMode xAxisZoomMode() const { return _xAxisZoomMode; }
@@ -64,6 +67,10 @@ class SharedAxisBoxItem : public ViewItem
   public Q_SLOTS:
     void breakShare();
     bool acceptItems();
+    // Takes these plots, as acceptItems() takes the plots under the box: for
+    // scripts, which name them (devel-docs/ipc_protocol.md, section 13.3).
+    // They must have the box's parent and be in no other shared-axis box.
+    bool acceptPlots(const QList<PlotItem*> &plots);
     void lockItems();
 
     void shareXAxis();

@@ -17,10 +17,11 @@
 #include "dataplugin.h"
 
 
-class AsciiPlugin : public QObject, public Kst::DataSourcePluginInterface
+class AsciiPlugin : public QObject, public Kst::DataSourcePluginInterface,
+                    public Kst::ScriptOptionsDataSourcePluginInterface
 {
     Q_OBJECT
-    Q_INTERFACES(Kst::DataSourcePluginInterface)
+    Q_INTERFACES(Kst::DataSourcePluginInterface Kst::ScriptOptionsDataSourcePluginInterface)
     Q_PLUGIN_METADATA(IID KST_DATASOURCE_IID)
 
   public:
@@ -68,6 +69,10 @@ class AsciiPlugin : public QObject, public Kst::DataSourcePluginInterface
     virtual QStringList provides() const;
 
     virtual Kst::DataSourceConfigWidget *configWidget(QSettings *cfg, const QString& filename) const;
+
+    QVariantMap scriptOptions(Kst::DataSource *source) const override;
+    QString setScriptOptions(QSettings *cfg, const QString &file, Kst::DataSource *source,
+                             const QVariantMap &options) const override;
 };
 
 

@@ -9,6 +9,7 @@ methods (``k.data_vector(...)``) are generated from kst's ``describe`` into
 from __future__ import annotations
 
 import os
+import re
 import threading
 from collections import namedtuple
 from typing import Any, Callable, Dict, List, Optional, Sequence, Type, Union
@@ -17,6 +18,9 @@ import numpy as np
 
 from . import errors
 from ._transport import Connection, decode_float, encode_float
+
+# A name with a URL scheme (ssdb://host:port): a data source that is not a file.
+_URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 
 if False:   # typing only
     from ._interaction import Action  # noqa: F401
@@ -513,6 +517,9 @@ class Client:
                 except (TypeError, ValueError):
                     raise errors.PykstError(f"kst takes arrays of numbers, not of {array.dtype}") from None
             return array
+        if kind == "image" and isinstance(value, (bytes, bytearray, memoryview)):
+            # The file's bytes, sent as a u1 blob (a path is sent as a string).
+            return np.frombuffer(bytes(value), dtype=np.uint8)
         if isinstance(value, np.ndarray):
             return value.item() if value.ndim == 0 else self._encode(desc, value.tolist())
         if kind == "handle" and (desc or {}).get("or_value") and isinstance(value, str):
@@ -524,10 +531,10 @@ class Client:
             return value._ref_or_handle()
         if value is None:
             return None
-        if kind == "path" or isinstance(value, os.PathLike):
+        if kind in ("path", "image") or isinstance(value, os.PathLike):
             path = os.fspath(value)
-            if isinstance(path, str) and path.startswith("IPC:"):
-                return path  # an IPC data source, not a file
+            if isinstance(path, str) and (path.startswith("IPC:") or _URL.match(path)):
+                return path  # an IPC data source or a server (ssdb://host:port), not a file
             # Relative to this script, not to kst's working directory.
             return os.path.abspath(path)
         if isinstance(value, bool) or isinstance(value, str):
@@ -555,6 +562,8 @@ class Client:
             return tuple(decode_float(v) for v in value)
         if kind == "list":
             return [self._decode(desc.get("items"), v) for v in value]
+        if kind == "image":
+            return np.asarray(value, dtype=np.uint8).tobytes()
         if kind == "object" and name in ("outputs", "inputs"):
             return {k: self._wrap(v) for k, v in value.items()}
         return value

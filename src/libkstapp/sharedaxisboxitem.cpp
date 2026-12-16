@@ -206,6 +206,35 @@ bool SharedAxisBoxItem::acceptItems() {
   return bReturn;
 }
 
+bool SharedAxisBoxItem::acceptPlots(const QList<PlotItem*> &plots) {
+  _loaded = true;
+  _sharedPlots.clear();
+  if (plots.isEmpty()) {
+    return false;
+  }
+  QRectF maxSize;
+  foreach (PlotItem *plotItem, plots) {
+    const QRectF r = QRectF(plotItem->mapToParent(plotItem->viewRect().topLeft()),
+                            plotItem->mapToParent(plotItem->viewRect().bottomRight())).normalized();
+    maxSize = maxSize.isNull() ? r : maxSize.united(r);
+  }
+  foreach (PlotItem *plotItem, plots) {
+    plotItem->setSharedAxisBox(this);
+    _sharedPlots << plotItem;
+    connect(plotItem, SIGNAL(breakShareTriggered()), this, SLOT(breakShare()));
+    connect(plotItem, SIGNAL(shareXAxisTriggered()), this, SLOT(shareXAxis()));
+    connect(plotItem, SIGNAL(shareYAxisTriggered()), this, SLOT(shareYAxis()));
+  }
+  storePen(QPen(Qt::white));
+  setBrush(Qt::white);
+  ViewGridLayout::updateProjections(this);
+  _dirty = true;
+  setPos(maxSize.topLeft());
+  setViewRect(QRectF(mapFromParent(maxSize.topLeft()), mapFromParent(maxSize.bottomRight())));
+  return true;
+}
+
+
 int SharedAxisBoxItem::nRows() {
   QList<PlotItem*> plotList = getSharedPlots();
   QList<ViewItem*> viewItemList;
@@ -295,6 +324,16 @@ void SharedAxisBoxItem::lockItems() {
     storePen(QPen(Qt::white));
     //setBrush(Qt::white);
   }
+}
+
+
+void SharedAxisBoxItem::setSharing(bool x, bool y) {
+  setXAxisShared(x);
+  setYAxisShared(y);
+  _firstPaint = false;
+  _sharedIsDirty = true;
+  _dirty = true;
+  update();
 }
 
 

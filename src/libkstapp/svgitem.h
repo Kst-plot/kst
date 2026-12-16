@@ -38,6 +38,7 @@ class SvgItem : public ViewItem
     virtual void paint(QPainter *painter);
 
     void setSvgData(const QByteArray &svgData);
+    QByteArray svgData() const { return _svgData; }
     virtual void creationPolygonChanged(View::CreationEvent event);
 
   private:

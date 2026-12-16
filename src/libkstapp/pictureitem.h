@@ -36,6 +36,7 @@ class PictureItem : public ViewItem
     virtual void creationPolygonChanged(View::CreationEvent event);
 
     void setImage(const QImage &image);
+    QImage image() const { return _image.toImage(); }
 
   private:
     QPixmap _image;

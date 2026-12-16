@@ -65,6 +65,7 @@ def hint(desc: dict) -> str:
         "bool": "bool", "int": "int", "float": "float", "string": "str", "color": "str",
         "path": "Union[str, os.PathLike]", "range": "Tuple[float, float]",
         "point": "Tuple[float, float]", "size": "Tuple[float, float]", "object": "Dict[str, Any]",
+        "image": "Union[str, os.PathLike, bytes]",
     }.get(kind)
     if kind == "enum":
         base = "Literal[" + ", ".join(json.dumps(v) for v in desc.get("values", [])) + "]"
@@ -92,6 +93,8 @@ def get_hint(desc: dict, name: str) -> str:
         return 'Dict[str, "KstObject"]'
     if desc.get("kind") == "array":
         return "np.ndarray"
+    if desc.get("kind") == "image":
+        return "bytes"
     return hint(desc)
 
 
@@ -123,7 +126,7 @@ def is_a(types: dict, name: str, ancestor: str) -> bool:
 
 
 def factory_docstring(name: str, t: dict, props: dict, required: list, optional: list, indent: str,
-                      temporary: bool = False) -> str:
+                      temporary: bool = False, replace: bool = True) -> str:
     width = 96 - len(indent)
     lines = textwrap.wrap(python_words(t.get("doc", "")) or f"Creates a {name}.", width)
     lines += ["", "Args:"]
@@ -137,8 +140,9 @@ def factory_docstring(name: str, t: dict, props: dict, required: list, optional:
     if temporary:
         lines += textwrap.wrap(f"temporary: {TEMPORARY_DOC}", width, initial_indent="    ",
                                subsequent_indent="        ")
-    lines += textwrap.wrap(f"replace: {REPLACE_DOC}", width, initial_indent="    ",
-                           subsequent_indent="        ")
+    if replace:
+        lines += textwrap.wrap(f"replace: {REPLACE_DOC}", width, initial_indent="    ",
+                               subsequent_indent="        ")
     body = "\n".join(lines).replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
     out = [indent + '"""' + body.split("\n")[0]]
     out += [(indent + line) if line else "" for line in body.split("\n")[1:]]
@@ -267,15 +271,18 @@ def generate(schema: dict) -> str:
         sig = ["self", "*"]
         sig += [f"{py_name(p)}: {hint(props[p]['type'])}" for p in required]
         sig += [f"{py_name(p)}: {hint(props[p]['type'])} = UNSET" for p in optional]
+        replace = t.get("replace", True)   # false: a legend (protocol section 13.2.2)
         if temporary:
             sig.append("temporary: bool = False")
-        sig.append("replace: bool = False")
+        if replace:
+            sig.append("replace: bool = False")
         cls = class_name(name)
         w(f"\n    def {name}({', '.join(sig)}) -> {cls}:\n")
-        w(factory_docstring(name, t, props, required, optional, "        ", temporary))
+        w(factory_docstring(name, t, props, required, optional, "        ", temporary, replace))
         call_args = ", ".join(f"{json.dumps(p)}: {py_name(p)}" for p in required + optional)
         extra = "temporary=temporary, " if temporary else ""
-        w(f"        return self.create({json.dumps(name)}, {extra}replace=replace, "
+        extra += "replace=replace, " if replace else ""
+        w(f"        return self.create({json.dumps(name)}, {extra}"
           f"**{{{call_args}}})  # type: ignore[return-value]\n")
 
     w("\n\nClient._classes = {\n")

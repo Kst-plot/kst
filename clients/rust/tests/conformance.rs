@@ -44,7 +44,7 @@ fn kind<T: std::fmt::Debug>(r: Result<T, Error>) -> ErrorKind {
 #[test]
 fn hello_and_info() {
     let Some(mut k) = start() else { return };
-    assert_eq!(k.protocol_version(), "0.6");
+    assert_eq!(k.protocol_version(), "0.7");
     assert!(!k.kst_version().is_empty());
     let info = k.session_info().unwrap();
     assert_eq!(info["private"], json!(true));
@@ -56,7 +56,9 @@ fn objects() {
     let Some(mut k) = start() else { return };
     let file = data_file("objects.dat");
     let ds = k.create("data_source", json!({"file": kstrs::path(&file)})).unwrap();
-    assert_eq!(k.type_of(&ds).unwrap(), "data_source");
+    // An ASCII file is an ascii_source, a data_source subtype (section 13.5).
+    assert_eq!(k.type_of(&ds).unwrap(), "ascii_source");
+    assert_eq!(k.get(&ds, &["data_line"]).unwrap()["data_line"], json!(1));
     let x = k.create("data_vector", json!({"data_source": ds, "field": "Column 1"})).unwrap();
     let y = k.create("data_vector", json!({"data_source": ds, "field": "Column 2", "name": "squares"})).unwrap();
     k.wait_for_data().unwrap();
@@ -148,7 +150,7 @@ fn session_calls() {
     k.open(&file).unwrap();
     assert_eq!(k.list(None, Some("answer")).unwrap().len(), 1);
     assert_eq!(k.tabs().unwrap()[0].0, 0);
-    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.6"));
+    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.7"));
 }
 
 #[test]
