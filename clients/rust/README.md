@@ -166,6 +166,10 @@ Scripts...*; `set_session_scripts`, `session_scripts`). kst asks the user
 first; a headless kst runs them only if started with
 `StartOptions { run_session_scripts: true, .. }`. They find their kst through
 `$KST_SESSION`, which `Client::connect` uses.
+`examples/wave_session.rs` makes such a session: `cargo run --example
+wave_session -- DIRECTORY` writes `DIRECTORY/wave.kst`, which starts a copy of
+the example that streams a signal into kst, with a *Pause* toggle on the
+Scripts toolbar and *Next frequency* in the Scripts menu.
 
 `Client::describe()` lists the types, their properties and methods. Batches
 (`Client::batch`, `Client::send_batch`) send several requests in one round
