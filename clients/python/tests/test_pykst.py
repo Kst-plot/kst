@@ -1539,6 +1539,36 @@ class TestPyplot(unittest.TestCase):
         self.assertEqual(low.matrix.values.tolist(), a.tolist())
 
 
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestTourNotebook(unittest.TestCase):
+    """examples/notebook/tour.ipynb runs from top to bottom (needs nbclient and ipykernel)."""
+
+    def test_tour(self):
+        try:
+            import nbclient
+            import nbformat
+        except ImportError:
+            self.skipTest("nbclient is not installed")
+        here = os.path.dirname(os.path.abspath(__file__))
+        path = os.path.join(here, "..", "examples", "notebook", "tour.ipynb")
+        nb = nbformat.read(path, as_version=4)
+        env = {"KST_BINARY": KST, "QT_QPA_PLATFORM": "offscreen",
+               "PYTHONPATH": os.path.join(here, "..", "src")}
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        try:
+            nbclient.NotebookClient(nb, timeout=120, kernel_name="python3").execute()
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        pngs = [o for c in nb.cells if c.cell_type == "code" for o in c.get("outputs", [])
+                if "image/png" in o.get("data", {})]
+        self.assertGreaterEqual(len(pngs), 5)
+
+
 class TestLifecycle(unittest.TestCase):
 
     def test_owned_session_exits_with_its_client(self):
