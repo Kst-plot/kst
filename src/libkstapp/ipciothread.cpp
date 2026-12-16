@@ -563,8 +563,10 @@ void IoServer::handleHello(Connection *c, const QJsonValue &id, const QJsonObjec
     return;
   }
   c->hello = true;
-  const QJsonObject client = params.value(QStringLiteral("client")).toObject();
-  _shared->setClientName(c->id, client.value(QStringLiteral("name")).toString());
+  // {"name", "version", "language"} (5.1); a plain string is taken as the name.
+  const QJsonValue client = params.value(QStringLiteral("client"));
+  _shared->setClientName(c->id, client.isString() ? client.toString()
+                                                  : client.toObject().value(QStringLiteral("name")).toString());
 
   QJsonObject result = _shared->sessionInfo();
   result.insert(QStringLiteral("protocol_version"), version);

@@ -152,8 +152,9 @@ class Connection:
         self._reader.start()
         try:
             self.hello = self.request("hello", {"protocol_versions": PROTOCOL_VERSIONS,
-                                                "client": client_name,
-                                                "client_version": client_version})
+                                                "client": {"name": client_name,
+                                                           "version": client_version,
+                                                           "language": "python"}})
         except BaseException:
             self.close()
             raise

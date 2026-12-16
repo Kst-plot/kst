@@ -1973,7 +1973,7 @@ private Q_SLOTS:
     QVERIFY(in->toolBar());
     QVERIFY(!in->toolBar()->isHidden());
     QCOMPARE(in->toolBar()->actions().size(), 1);
-    QVERIFY(in->toolBar()->actions().first()->toolTip().startsWith(QStringLiteral("Starts it (client ")));
+    QCOMPARE(in->toolBar()->actions().first()->toolTip(), QStringLiteral("Starts it (testipcserver)"));
     QVERIFY(in->menu());
     QVERIFY(in->menu()->menuAction()->isVisible());
 
