@@ -289,10 +289,14 @@ impl Client {
 
     /// The next event (an action chosen, a click, a zoom, or a data/ui notification),
     /// waiting up to `timeout` (`None`: as long as it takes); `Ok(None)` on timeout. Action
-    /// and click events are each delivered, in order; data and ui notifications are merged.
+    /// and click events are each delivered, in order; data and ui notifications are merged,
+    /// and so are range events per plot: a script that falls behind gets each plot's newest
+    /// range once, in the place of its first waiting event.
     pub fn next_event(&mut self, timeout: Option<Duration>) -> Result<Option<ViewEvent>> {
         let deadline = timeout.map(|t| Instant::now() + t);
         loop {
+            // What has already arrived first, so range events can be merged (take_view_event).
+            while self.read_message(Some(Instant::now()))?.is_some() {}
             if let Some(e) = self.take_view_event() {
                 return Ok(Some(e));
             }
@@ -317,7 +321,10 @@ impl Client {
 
     fn take_view_event(&mut self) -> Option<ViewEvent> {
         if let Some(e) = self.view_events.pop_front() {
-            return Some(e);
+            return Some(match e {
+                ViewEvent::Range(r) => ViewEvent::Range(self.newest_range(r)),
+                e => e,
+            });
         }
         let position = self.events.iter().position(|e| {
             matches!(
@@ -394,11 +401,55 @@ impl Client {
                     }));
                     dropped = 0;
                 }
+                if let Some(ViewEvent::Range(r)) = out.pop_front() {
+                    out.push_front(ViewEvent::Range(self.newest_range(r)));
+                }
             }
         }
         let first = out.pop_front();
         self.view_events.extend(out);
         first.or_else(|| self.take_view_event())
+    }
+
+    /// Range events are merged per plot, as kst does while they wait in its queue: when a newer
+    /// range for the same plot is already waiting, `r` takes its content (and the count of events
+    /// dropped meanwhile), keeping its own place, and the newer one is removed from the waiting
+    /// messages. A script that falls behind sees each plot's current range once, not every step.
+    fn newest_range(&mut self, mut r: RangeEvent) -> RangeEvent {
+        let Some(plot) = r.plot.clone() else { return r };
+        let mut i = 0;
+        while i < self.events.len() {
+            let e = &mut self.events[i];
+            let same_generation = e.params["generation"].as_i64().unwrap_or(0) == r.generation;
+            if e.method != "view.range_changed" || !same_generation {
+                i += 1;
+                continue;
+            }
+            let dropped = e.params["dropped"].as_i64().unwrap_or(0);
+            let plots = e.params["plots"].as_array_mut();
+            let found = plots
+                .as_ref()
+                .and_then(|ps| ps.iter().position(|p| p["plot"].as_str() == Some(plot.as_str())));
+            if let (Some(ps), Some(k)) = (plots, found) {
+                let p = ps.remove(k);
+                r.x_range = range(&p["x_range"]).unwrap_or((f64::NAN, f64::NAN));
+                r.y_range = range(&p["y_range"]).unwrap_or((f64::NAN, f64::NAN));
+                r.x_zoom_mode = p["x_zoom_mode"].as_str().unwrap_or("").to_string();
+                r.y_zoom_mode = p["y_zoom_mode"].as_str().unwrap_or("").to_string();
+                r.tab = p["tab"].as_i64();
+                r.dropped += dropped;
+                let empty = ps.is_empty();
+                e.params["dropped"] = json!(0);
+                if empty {
+                    self.events.remove(i);
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        // Split events already waiting for this plot are older than this one.
+        self.view_events.retain(|v| !matches!(v, ViewEvent::Range(o) if o.plot.as_deref() == Some(plot.as_str())));
+        r
     }
 
     // ---- curve.data (12.3) -------------------------------------------------------
@@ -533,6 +584,47 @@ mod tests {
         assert!(old.stale);
         assert_eq!(old.plot, None);
         assert_eq!(old.curve, None);
+        assert!(k.take_view_event().is_none());
+    }
+
+    #[test]
+    fn range_events_are_merged_per_plot() {
+        let mut k = offline_client();
+        let range = |x: f64| json!({"plot": "P1", "tab": 0, "x_range": [x, x + 1.0], "y_range": [0, 1],
+                                    "x_zoom_mode": "fixed", "y_zoom_mode": "auto"});
+        let other = json!({"plot": "P2", "tab": 0, "x_range": [9, 10], "y_range": [0, 1],
+                           "x_zoom_mode": "fixed", "y_zoom_mode": "auto"});
+        push(&mut k, "view.range_changed", json!({"generation": 3, "plots": [range(1.0), other]}));
+        push(&mut k, "view.clicked", json!({"generation": 3, "plot": "P1", "point": [0, 0], "pixel": [0, 0],
+            "modifiers": [], "curve": null, "image": null}));
+        push(&mut k, "view.range_changed", json!({"generation": 3, "plots": [range(2.0)], "dropped": 1}));
+        push(&mut k, "view.range_changed", json!({"generation": 3, "plots": [range(3.0)]}));
+        push(&mut k, "view.range_changed", json!({"generation": 4, "plots": [range(4.0)]}));
+
+        // P1 in its first place, with its newest range of generation 3.
+        let ViewEvent::Range(r) = k.take_view_event().unwrap() else { panic!() };
+        assert_eq!((r.plot.as_deref(), r.x_range, r.dropped), (Some("P1"), (3.0, 4.0), 1));
+        let ViewEvent::Range(r) = k.take_view_event().unwrap() else { panic!() };
+        assert_eq!(r.plot.as_deref(), Some("P2"));
+        assert!(matches!(k.take_view_event(), Some(ViewEvent::Click(_))));
+        // A new session's plot P1 is another plot.
+        let ViewEvent::Range(r) = k.take_view_event().unwrap() else { panic!() };
+        assert_eq!((r.generation, r.x_range), (4, (4.0, 5.0)));
+        assert!(k.take_view_event().is_none());
+    }
+
+    #[test]
+    fn a_newer_range_replaces_a_split_one() {
+        let mut k = offline_client();
+        let range = |plot: &str, x: f64| json!({"plot": plot, "tab": 0, "x_range": [x, x + 1.0], "y_range": [0, 1],
+                                                "x_zoom_mode": "fixed", "y_zoom_mode": "auto"});
+        push(&mut k, "view.range_changed", json!({"generation": 3, "plots": [range("P1", 1.0), range("P2", 1.0)]}));
+        let ViewEvent::Range(r) = k.take_view_event().unwrap() else { panic!() };
+        assert_eq!(r.plot.as_deref(), Some("P1"));
+        // P2 waits, split from the first message; a newer P2 arrives.
+        push(&mut k, "view.range_changed", json!({"generation": 3, "plots": [range("P2", 5.0)]}));
+        let ViewEvent::Range(r) = k.take_view_event().unwrap() else { panic!() };
+        assert_eq!((r.plot.as_deref(), r.x_range), (Some("P2"), (5.0, 6.0)));
         assert!(k.take_view_event().is_none());
     }
 

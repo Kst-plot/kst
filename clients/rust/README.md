@@ -146,8 +146,9 @@ loop {
   `set_action` changes the text, tooltip, `enabled` or `checked`;
   `remove_action` removes it. Entries go away when the client disconnects
   and are never saved.
-- Action and click events are each delivered, in order; zooms are merged
-  per plot by kst. `next_event` also returns data/ui notifications
+- Action and click events are each delivered, in order. Zooms are merged
+  per plot, in kst and again in kstrs, so a script that falls behind gets
+  each plot's newest range once. `next_event` also returns data/ui notifications
   (`ViewEvent::Notification`); `next_notification` returns only those and
   leaves the rest for `next_event`. An event from before the session was
   replaced has `stale: true` and no handles.
