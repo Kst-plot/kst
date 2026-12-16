@@ -79,6 +79,12 @@ class _Live:
     # kst's notifications, in the reader thread ---------------------------------
 
     def _on_event(self, method: str, params: dict) -> None:
+        if method == "action.triggered":
+            # A checkable action's state follows the user's clicks, whether or not anything
+            # listens for the event.
+            action = self.client._actions.get(params.get("id", ""))
+            if action is not None and params.get("checked") is not None:
+                action._checked = bool(params["checked"])
         if method in QUEUED:
             generation = int(params.get("generation", 0))
             with self.lock:

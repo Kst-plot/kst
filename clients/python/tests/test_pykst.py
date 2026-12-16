@@ -726,6 +726,13 @@ class TestInteraction(unittest.TestCase):
         self.assertTrue(got[1].stale)
         self.assertIsNone(got[1].plot)
 
+    def test_checked_follows_the_user_without_a_handler(self):
+        k = self.k
+        alarms = k.action("Alarms", where="toolbar", checkable=True, checked=True)
+        gen = k.session_info()["generation"]
+        k._live_state()._on_event("action.triggered", {"id": "alarms", "generation": gen, "checked": False})
+        self.assertFalse(alarms.checked)
+
     def test_click_events(self):
         k = self.k
         p, c = self.plot_with_curve()

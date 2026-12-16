@@ -291,7 +291,8 @@ def add_action(client: "Client", text: str, where: str = "plot", *, id: Optional
         params["enabled"] = False
     if icon is not None:
         params["icon"] = _encode_icon(icon)
-    # Registered before kst can send an event for it.
+    # Registered before kst can send an event for it; the live state follows checked.
+    client._live_state()
     action = Action(client, id, text, where, tooltip, checkable, bool(checked), enabled, icon)
     old = client._actions.get(id)
     client._actions[id] = action
