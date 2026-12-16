@@ -2,8 +2,8 @@
 
 Status (2026-12-16): **phases 0, 1, 1b, 2, 3, 4 and 5 are merged into
 master** (protocol `0.6`; phase 5 merged 2026-12-16, not yet pushed).
-**Phase 6 (Rest) is in progress** on branch `claude/ipc-phase6-47716f`:
-scope agreed with the user 2026-12-16, spec in `ipc_protocol.md` section 13
+**Phase 6 (Rest) is built** on branch `claude/ipc-phase6-47716f`, waiting for
+the user's hand-tests before merging: spec in `ipc_protocol.md` section 13
 (protocol `0.7`). After phase 6 come packaging (PyPI, crates.io,
 `python3-pykst` deb) and then the kst 3.3.0 release, the first with the
 new IPC; there is no release before that. Master is version 3.2.90.
@@ -765,7 +765,7 @@ Principles:
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | done, merged 2026-12-14 (protocol `0.4`); before the 3.3.0 release |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | done, merged 2026-12-15 (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; hand-tested |
 | **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | done, merged 2026-12-16 (protocol `0.6`, `ipc_protocol.md` section 12): `action.*`, `view.clicked`/`view.range_changed`, `curve.data`, session scripts (trust per folder + command; *File → Session Scripts...*; `--run-session-scripts`); pykst and kstrs; hand-tested |
-| **6 Rest** | view items (label, legend, box, circle, ellipse, line, arrow, picture, svg) with explicit parents, shared-axis boxes, the rest of the plot dialog's axis tab, ASCII and ssdb source options, the data-range menu; pykst asyncio (events and waits), `reconnect()`, `_repr_png_`, `pykst.pyplot`; kstrs `reconnect()`; zoom hooks instead of polling, `.kst` files with unknown elements; protocol `0.7`, `ipc_protocol.md` section 13 (scope agreed 2026-12-16) | — | in progress on `claude/ipc-phase6-47716f` |
+| **6 Rest** | view items (label, legend, box, circle, ellipse, line, arrow, picture, svg) with explicit parents, shared-axis boxes, the rest of the plot dialog's axis tab, ASCII and ssdb source options, the data-range menu; pykst asyncio (events and waits), `reconnect()`, `_repr_png_`, `pykst.pyplot`; kstrs `reconnect()`; zoom hooks instead of polling, `.kst` files with unknown elements; protocol `0.7`, `ipc_protocol.md` section 13 (scope agreed 2026-12-16). As built: data source options through a new optional plugin interface (`ScriptOptionsDataSourcePluginInterface`), so other plugins can add theirs; Lock Position to Data now right on log and reversed axes (GUI too); `data_source` also opens non-file sources (`ssdb://`); pyplot plots get a blank title; a tour notebook (`clients/python/examples/notebook`) | — | built on `claude/ipc-phase6-47716f`; hand-tests pending |
 
 **Phase 2 as built (2026-12-10).** Decisions taken while specifying and
 building it, beyond the plan above:
