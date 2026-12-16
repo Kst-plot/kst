@@ -10,7 +10,7 @@ the event monitor; protocol version `0.4`; section 10) **reviewed 2026-12-14**.
 Phase 4 additions (streams; protocol version `0.5`; section 11) **reviewed
 2026-12-15**. Phase 5 additions (interaction: client actions, view events,
 range-limited curve data, session scripts; protocol version `0.6`; section
-12) **draft 2026-12-15, not reviewed**.
+12) **reviewed 2026-12-15**.
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -67,6 +67,7 @@ info from the `hello` result, close. The resolution order of
 | `--ipc-owned` | with `--ipc-socket`: the first client to connect owns the session; kst exits when that connection closes, or after 30 s if nobody connects. |
 | `--headless` | no display: implies `QT_QPA_PLATFORM=offscreen` and non-interactive mode (no dialogs, see `interactive.h`). |
 | `--no-ipc` | do not listen at all. |
+| `--run-session-scripts` | run the session scripts of every session loaded without asking, as *Run Once* (*since 0.6*, section 12.4.5). |
 
 A client's `start(headless=True)` runs
 `kst --headless --ipc-socket <tmpdir>/kst.sock --ipc-owned`, where `<tmpdir>`
@@ -1792,13 +1793,16 @@ menu. Choosing one sends the client an `action.triggered` event.
 | `checkable` | bool | `false` | the entry has an on/off state, toggled when chosen |
 | `checked` | bool | `false` | its state, if `checkable` |
 | `enabled` | bool | `true` | a disabled entry is shown greyed out and cannot be chosen |
+| `icon` | string or `array` | none | an icon: the name of an icon of the desktop's icon theme (freedesktop names, e.g. `"media-playback-start"`), or the bytes of an image file in any format kst can read (PNG, SVG, JPEG, ...: an `array` of dtype `u1`, section 9, at most 1 MiB). A theme name the desktop does not have, or bytes kst cannot read, give no icon (logged as a warning), not an error |
 
-- `action.set {id, text?, tooltip?, checked?, enabled?}` → `{}` changes an
+- `action.set {id, text?, tooltip?, checked?, enabled?, icon?}` (`icon: null`
+  removes it) → `{}` changes an
   action of this connection (`where` cannot change: add it again).
   Setting `checked` sends no event.
 - `action.remove {id}` → `{}` removes it. Unknown `id` → `invalid_params`.
 - `action.list` → `{"actions": [{"id", "text", "where", "tooltip",
-  "checkable", "checked", "enabled"}, ...]}`: this connection's actions,
+  "checkable", "checked", "enabled", "icon"}, ...]}` (`icon`: the theme
+  name, `true` for an image, or `null`): this connection's actions,
   in the order they were added.
 - Actions belong to the **connection**: they vanish when it closes, are
   never saved in a `.kst` file, and are not touched when the session is
@@ -1855,12 +1859,15 @@ curves reads the plot's `relations` property.
 
 - `toolbar` actions go into a toolbar called *Scripts*, which kst shows
   when its first action is added and hides when its last one is removed.
-  Entries are text buttons (no icons), grouped by client like the context
-  menu. The user may move the toolbar like kst's others; its position is
+  An entry with an icon shows the icon, with its text as tooltip (like
+  kst's own toolbar buttons); one without shows its text. Grouped by client
+  like the context menu. The user may move the toolbar like kst's others; its position is
   remembered, its contents are not.
 - `menu` actions go into a *Scripts* menu in the menu bar, before
   *Settings*, shown only while it has entries; grouped by client the same
   way.
+- Menu entries (here and in context menus) show the icon, if any, beside
+  the text.
 - In both, the tooltip of each group's entries ends with the client's name
   (from `hello`), so the user can tell which program an entry belongs to.
 
@@ -2006,7 +2013,7 @@ also in `describe`'s pseudo-type `session`):
 - `session.scripts` → `{"scripts": [{"command", "restart", "state",
   "pid", "exit_code", "restarts"}, ...]}` reports each entry's state:
   `not_started`, `waiting_for_trust` (the prompt is showing),
-  `not_trusted` (the user said no), `running`, `exited` (with
+  `not_trusted` (the user said no), `refused` (12.4.2), `running`, `exited` (with
   `exit_code`), `crashed` (gave up restarting), `disabled` (non-interactive
   mode without the opt-in, 12.4.5). A read.
 
@@ -2015,17 +2022,22 @@ also in `describe`'s pseudo-type `session`):
 - Split into words like a shell would split it (quotes `'` `"` and `\`
   escapes), but **no shell** runs it: no variables, globs, pipes or `;`.
   For those, name the shell: `sh -c '...'`.
-- The **working directory** is the folder of the `.kst` file (the session
-  must have been saved; an unsaved session's scripts are not run).
+- The **working directory** is the **canonical** folder of the `.kst` file
+  (symlinks resolved when the session is loaded; the session must have been
+  saved: an unsaved session's scripts are not run). If it cannot be
+  resolved, the scripts are not run and kst says why: symlink tricks fail
+  early rather than run somewhere unexpected.
 - The first word is the program. With a `/` in it, it is a path, relative
-  ones resolved against that folder (`./producer`, `venv/bin/python`,
-  `../tools/run.sh`); without one, it is looked up in `$PATH`
-  (`python3`, `cargo`).
-- **Interpreters** are named like that, so a virtualenv's Python is
-  `venv/bin/python script.py` (relative to the `.kst` file) or an absolute
-  path. An executable script with a `#!` line can be named directly
-  (`./alert.py`). kst does not activate environments; for more set-up than
-  that, write a small shell script and run it.
+  ones resolved against that folder (`./producer`, `venv/bin/python`); without
+  one, it is looked up in `$PATH` (`python3`, `cargo`).
+- **The interpreter must be named in the command** (decided 2026-12-15):
+  `python3 alert.py`, `venv/bin/python alert.py`, `sh run.sh`, so the
+  trust dialog shows what will interpret what. A program that is a script
+  with a `#!` line (`./alert.py`) is refused (state `refused`, with the
+  reason in the log and in *File → Session Scripts…*); compiled programs
+  (`./producer`) run directly. kst does not activate environments.
+- **No variables:** `$HOME`, `${X}`, `~` and the like are not expanded;
+  they are passed on as written.
 - Arguments are passed as they are; relative file names in them work
   because of the working directory.
 - **Environment:** kst's own, plus `KST_SESSION` (the session's socket, so
@@ -2092,12 +2104,14 @@ Grants are listed, and can be revoked, in *File → Session Scripts…*.
 #### 12.4.5 Headless and non-interactive kst
 
 In non-interactive mode (`--headless`, command-line export, no display),
-nobody can answer the trust dialog, so **no script runs** unless the opt-in
-is given: *to be settled in the spec review (question d)*. Proposed: a
-command-line option `--run-session-scripts`, meaning "run this session's
-scripts without asking, trusted or not", and the matching pykst / kstrs
-`start(..., run_session_scripts=True)`. Without it, each script's state is
-`disabled` and kst logs that it did not run them.
+nobody can answer the trust dialog, so **no script runs** unless kst was
+started with **`--run-session-scripts`** (decided 2026-12-15). That
+option means *Run Once* for every session kst loads while it runs: the
+scripts start without asking, trusted or not, and no grant is recorded.
+It works the same in an interactive kst (no dialog is shown).
+pykst and kstrs offer it as `start(..., run_session_scripts=True)`.
+Without it, a non-interactive kst sets each script's state to `disabled`
+and logs that it did not run them.
 
 #### 12.4.6 Lifetime and output
 
@@ -2157,7 +2171,8 @@ def fit(ev):                            # ev.plot, ev.curve (objects), ev.x_rang
     c = k.curve(x=xv, y=yv, color="black", name="lorentz curve", replace=True)
     ev.plot.add(c)                                 # already there on a refit: nothing happens
 
-run = k.action("Start run", where="toolbar", checkable=True)   # without a function: an Action
+run = k.action("Start run", where="toolbar", checkable=True,   # without a function: an Action
+               icon="media-playback-start")                # or icon=pathlib.Path("start.png"), or bytes
 @run.triggered
 def toggle(ev):
     start() if ev.checked else stop()
@@ -2213,17 +2228,16 @@ also return these events.
   *Don't Run* (12.4.3). Relative paths are resolved against the `.kst`
   file's folder, which is the working directory; a command names its
   interpreter by path or from `$PATH` (12.4.2).
-- **Open, for the spec review:**
-  - (d) the opt-in for headless / non-interactive runs (12.4.5)?
-  - (e) pykst style: decorator `@k.action(...)` plus `Action` objects and
-    `run_forever()`, as in 12.6?
-  - (f) client actions placed at the top of the context menu (12.1.1);
-    one *Scripts* toolbar and one *Scripts* menu shared by all clients
-    (12.1.2)?
-  - (g) `view.range_changed` only for zooms, not for autoscaling following
-    data (12.2.2)?
-  - (h) `where` takes one of `plot`, `curve`, `image`, `toolbar`, `menu`
-    (use case v's sketch had a separate `on=`).
+- *(decided 2026-12-15, by the user)* The working directory is the
+  canonical folder of the `.kst` file; the interpreter must be named in
+  the command (`#!` scripts are refused); no variables are expanded.
+  `--run-session-scripts` means *Run Once* without asking, in headless and
+  interactive kst alike. pykst: `@k.action(...)`, `Action` objects,
+  `@k.on("click")`, `@k.on("range")`, `run_forever()`. Client actions at
+  the top of the context menu; one shared *Scripts* toolbar and menu;
+  optional icons (theme name or image bytes). `view.range_changed` only
+  for zooms (user events; autoscaling is state, polled as in section 10).
+  One `where` parameter.
 
 ## 13. Conformance
 
