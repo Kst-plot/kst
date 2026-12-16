@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,9 +98,50 @@ class TestExamples(unittest.TestCase):
             rms, noise = (float(x) for x in line.replace(")", "").split()[-3::2])
             self.assertLess(rms, noise / 2, line)
 
+    def test_battery_session(self):
+        # Use case iii: a session that starts its own script.
+        session_dir = os.path.join(self.dir, "battery")
+        out = self.run_example("battery_session.py", session_dir)
+        session = os.path.join(session_dir, "battery.kst")
+        self.assertIn("wrote " + session, out)
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [SRC, os.environ.get("PYTHONPATH")])))
+        old = os.environ.copy()
+        os.environ.update(env)   # kst passes its environment on to the script
+        try:
+            k = pykst.start(kst=KST, headless=True, keep=False, run_session_scripts=True, args=[session])
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        try:
+            deadline = time.monotonic() + 30
+            while not k.objects(name="alert: last 5 s") and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertTrue(k.objects(name="alert: last 5 s"), k.session_scripts())
+            script = k.session_scripts()[0]
+            self.assertEqual((script["command"], script["state"]), ("python3 battery_alert.py", "running"))
+            pid = script["pid"]
+            # The battery writes: kst reads more data.
+            length = k.objects(name="battery time")[0].length
+            deadline = time.monotonic() + 10
+            while k.objects(name="battery time")[0].length <= length + 5 and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertGreater(k.objects(name="battery time")[0].length, length + 5)
+        finally:
+            k.close()
+        # kst stopped the script when it ended.
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
     def test_every_example_is_tested(self):
         tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py", "image_viewer.py",
-                  "batch_export.py", "fit_gaussian.py",
+                  "batch_export.py", "fit_gaussian.py", "battery_session.py", "battery_alert.py",
                   "boxcar_filter.py", "alert.py", "simulation.py"}
         present = {f for f in os.listdir(EXAMPLES) if f.endswith(".py")}
         self.assertEqual(present, tested)
