@@ -11,14 +11,18 @@ Notifications are coalesced: however many arrive while a script is busy, it
 sees at most one ``data`` and one ``ui`` event when it looks again. Their
 number means nothing; do not count them. History is kept in data, not in
 events: :meth:`FrameReader.read` returns every sample since the last read.
+
+The user's own actions (section 12: chosen actions, clicks, zooms) are
+different: they are queued and each one is delivered (see ``_interaction``).
 """
 
 from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Deque, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -28,6 +32,10 @@ if TYPE_CHECKING:   # pragma: no cover
     from .client import Client, KstObject
 
 KINDS = ("data", "ui")
+#: What a client asks kst for with session.watch.
+WATCH = ("data", "ui", "clicks", "ranges")
+#: kst's messages for the queued events of section 12.
+QUEUED = {"action.triggered": "actions", "view.clicked": "clicks", "view.range_changed": "ranges"}
 
 
 @dataclass
@@ -56,10 +64,12 @@ class _Live:
     def __init__(self, client: "Client"):
         self.client = client
         self.lock = threading.Lock()
-        self.counts = {"data": 0, "ui": 0}
+        self.counts = {k: 0 for k in WATCH}
         self.watchers: List["Watcher"] = []
         self.generation: Optional[int] = None
-        self.handlers: Dict[str, List[Callable[[Event], None]]] = {"data": [], "ui": [], "reset": []}
+        self.handlers: Dict[str, List[Callable[[Any], None]]] = {"data": [], "ui": [], "reset": [],
+                                                                  "click": [], "range": []}
+        self.want_actions = False
         self.dispatcher: Optional[threading.Thread] = None
         self.dispatch_watcher: Optional["Watcher"] = None
         self.stopped = threading.Event()
@@ -69,6 +79,18 @@ class _Live:
     # kst's notifications, in the reader thread ---------------------------------
 
     def _on_event(self, method: str, params: dict) -> None:
+        if method in QUEUED:
+            generation = int(params.get("generation", 0))
+            with self.lock:
+                newer = self.generation is None or generation > self.generation
+                if newer:
+                    self.generation = generation
+                watchers = list(self.watchers)
+            if newer:
+                self.client._forget_handles()
+            for w in watchers:
+                w._queue_message(method, params)
+            return
         if method == "data.changed":
             kind = "data"
         elif method == "ui.changed":
@@ -95,14 +117,14 @@ class _Live:
 
     # subscriptions --------------------------------------------------------------
 
-    def change(self, data: int, ui: int) -> None:
-        """Adds data/ui (+1, -1 or 0) to what is wanted; tells kst when that turns on or off."""
+    def change(self, data: int, ui: int, clicks: int = 0, ranges: int = 0) -> None:
+        """Adds to what is wanted (+1, -1 or 0 each); tells kst when that turns on or off."""
         with self.lock:
-            before = {k: self.counts[k] > 0 for k in KINDS}
-            self.counts["data"] += data
-            self.counts["ui"] += ui
-            after = {k: self.counts[k] > 0 for k in KINDS}
-        params = {k: after[k] for k in KINDS if after[k] != before[k]}
+            before = {k: self.counts[k] > 0 for k in WATCH}
+            for k, d in zip(WATCH, (data, ui, clicks, ranges)):
+                self.counts[k] += d
+            after = {k: self.counts[k] > 0 for k in WATCH}
+        params = {k: after[k] for k in WATCH if after[k] != before[k]}
         if params or self.generation is None:
             if self.client._conn.closed:
                 return
@@ -117,21 +139,27 @@ class Watcher:
 
     Iterate over it to wait for events (``for ev in w``), ask for the next one
     with a timeout (:meth:`next`), or take what has arrived without waiting
-    (:meth:`poll`). Events that arrive while the script is busy are merged: at
-    most one of each kind is pending.
+    (:meth:`poll`). ``data`` and ``ui`` events that arrive while the script is
+    busy are merged: at most one of each kind is pending. Action and click
+    events are queued, each one delivered; range events are merged per plot.
     """
 
-    def __init__(self, client: "Client", data: bool = True, ui: bool = False):
+    def __init__(self, client: "Client", data: bool = True, ui: bool = False, clicks: bool = False,
+                 ranges: bool = False, actions: bool = False):
         self._client = client
         self._live = client._live_state()
         self._data = bool(data)
         self._ui = bool(ui)
+        self._clicks = bool(clicks)
+        self._ranges = bool(ranges)
+        self._actions = bool(actions)
         self._cv = threading.Condition()
         self._pending: Dict[str, Event] = {}
+        self._queue: Deque[Tuple[str, dict]] = deque()
         self._closed = False
         with self._live.lock:
             self._live.watchers.append(self)
-        self._live.change(int(self._data), int(self._ui))
+        self._live.change(int(self._data), int(self._ui), int(self._clicks), int(self._ranges))
 
     # public ---------------------------------------------------------------------
 
@@ -141,22 +169,23 @@ class Watcher:
         and nothing is pending."""
         deadline = None if timeout is None else time.monotonic() + timeout
         with self._cv:
-            while not self._pending:
+            while not self._pending and not self._queue:
                 if self._closed or self._client._conn.closed:
                     raise errors.ConnectionClosed("the connection to kst was closed", reason="closed")
                 wait = None if deadline is None else deadline - time.monotonic()
                 if wait is not None and wait <= 0:
                     return None
                 self._cv.wait(wait if wait is not None else 0.5)
-            return self._take()
+            item = self._take()
+        return self._convert(item)
 
-    def poll(self) -> List[Event]:
+    def poll(self) -> List[Any]:
         """The events that have arrived, without waiting (an empty list if none)."""
         with self._cv:
-            out = []
-            while self._pending:
-                out.append(self._take())
-            return out
+            items = []
+            while self._pending or self._queue:
+                items.append(self._take())
+        return [self._convert(i) for i in items]
 
     def close(self) -> None:
         """Stops the notifications this watcher asked for."""
@@ -169,7 +198,7 @@ class Watcher:
             if self in self._live.watchers:
                 self._live.watchers.remove(self)
         try:
-            self._live.change(-int(self._data), -int(self._ui))
+            self._live.change(-int(self._data), -int(self._ui), -int(self._clicks), -int(self._ranges))
         except errors.PykstError:
             pass   # kst has gone: nothing to stop
 
@@ -193,13 +222,38 @@ class Watcher:
 
     # internal -------------------------------------------------------------------
 
-    def _want(self, data: bool, ui: bool) -> None:
+    def _want(self, data: bool, ui: bool, clicks: bool = False, ranges: bool = False,
+              actions: bool = False) -> None:
         """Changes what this watcher asks for."""
         dd = int(bool(data)) - int(self._data)
         du = int(bool(ui)) - int(self._ui)
-        self._data, self._ui = bool(data), bool(ui)
-        if dd or du:
-            self._live.change(dd, du)
+        dc = int(bool(clicks)) - int(self._clicks)
+        dr = int(bool(ranges)) - int(self._ranges)
+        self._data, self._ui, self._clicks, self._ranges = bool(data), bool(ui), bool(clicks), bool(ranges)
+        self._actions = bool(actions)
+        if dd or du or dc or dr:
+            self._live.change(dd, du, dc, dr)
+
+    def _queue_message(self, method: str, params: dict) -> None:
+        wanted = {"actions": self._actions, "clicks": self._clicks, "ranges": self._ranges}[QUEUED[method]]
+        if not wanted:
+            return
+        with self._cv:
+            if method == "view.range_changed":
+                # One entry per plot; a newer range for a plot replaces the pending one.
+                dropped = params.get("dropped", 0)
+                for p in params.get("plots") or []:
+                    one = {"generation": params.get("generation", 0), "plots": [p], "dropped": dropped}
+                    dropped = 0
+                    for i, (m, old) in enumerate(self._queue):
+                        if m == method and old["plots"][0].get("plot") == p.get("plot"):
+                            self._queue[i] = (method, one)
+                            break
+                    else:
+                        self._queue.append((method, one))
+            else:
+                self._queue.append((method, params))
+            self._cv.notify_all()
 
     def _push(self, ev: Event) -> None:
         if (ev.kind == "data" and not self._data) or (ev.kind == "ui" and not self._ui):
@@ -211,11 +265,22 @@ class Watcher:
             self._pending[ev.kind] = ev
             self._cv.notify_all()
 
-    def _take(self) -> Event:
+    def _take(self) -> Any:
+        if self._queue:
+            return self._queue.popleft()
         for kind in KINDS:
             if kind in self._pending:
                 return self._pending.pop(kind)
         raise AssertionError("nothing pending")   # pragma: no cover
+
+    def _convert(self, item: Any) -> Any:
+        if isinstance(item, Event):
+            return item
+        from ._interaction import make_events
+        method, params = item
+        with self._live.lock:
+            generation = self._live.generation
+        return make_events(self._client, method, params, generation)[0]
 
     def _wake(self) -> None:
         with self._cv:
@@ -224,20 +289,34 @@ class Watcher:
 
 # callbacks ----------------------------------------------------------------------
 
-def add_handler(client: "Client", kind: str, fn: Callable[[Event], None]) -> None:
-    if kind not in ("data", "ui", "reset"):
-        raise errors.PykstError(f"no event {kind!r}: use 'data', 'ui' or 'reset'")
+HANDLER_KINDS = ("data", "ui", "reset", "click", "range")
+
+
+def add_handler(client: "Client", kind: str, fn: Callable[[Any], None]) -> None:
+    if kind not in HANDLER_KINDS:
+        raise errors.PykstError(f"no event {kind!r}: use one of {', '.join(map(repr, HANDLER_KINDS))}")
     live = client._live_state()
     live.handlers[kind].append(fn)
-    data = bool(live.handlers["data"] or live.handlers["reset"])
-    ui = bool(live.handlers["ui"])
+    _update_dispatcher(client, live)
+
+
+def add_action_handler(client: "Client") -> None:
+    live = client._live_state()
+    live.want_actions = True
+    _update_dispatcher(client, live)
+
+
+def _update_dispatcher(client: "Client", live: _Live) -> None:
+    want = dict(data=bool(live.handlers["data"] or live.handlers["reset"]), ui=bool(live.handlers["ui"]),
+                clicks=bool(live.handlers["click"]), ranges=bool(live.handlers["range"]),
+                actions=live.want_actions)
     if live.dispatch_watcher is None:
-        live.dispatch_watcher = Watcher(client, data=data, ui=ui)
+        live.dispatch_watcher = Watcher(client, **want)
         live.dispatcher = threading.Thread(target=_dispatch, args=(live,), name="pykst callbacks",
                                            daemon=True)
         live.dispatcher.start()
     else:
-        live.dispatch_watcher._want(data, ui)
+        live.dispatch_watcher._want(**want)
 
 
 def _dispatch(live: _Live) -> None:
@@ -252,7 +331,10 @@ def _dispatch(live: _Live) -> None:
             break
         if ev is None:
             continue
-        targets = (live.handlers["reset"] if ev.reset else []) + live.handlers.get(ev.kind, [])
+        if ev.kind == "action":
+            targets = list(ev.action._handlers) if ev.action is not None else []
+        else:
+            targets = (live.handlers["reset"] if getattr(ev, "reset", False) else []) + live.handlers.get(ev.kind, [])
         for fn in list(targets):
             try:
                 fn(ev)

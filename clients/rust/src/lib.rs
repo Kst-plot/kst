@@ -27,6 +27,7 @@
 
 mod array;
 mod error;
+mod interaction;
 mod session;
 mod stream;
 
@@ -40,6 +41,10 @@ pub use serde_json::{json, Map, Value};
 
 pub use array::{Array, Attachments, Element, Reply};
 pub use error::{CloseReason, Error, ErrorKind, KstError, Result};
+pub use interaction::{
+    set_client_name, ActionEvent, ActionOptions, ClickEvent, CurveData, Icon, ImageHit, RangeEvent, ViewEvent,
+    Where, MAX_ICON_BYTES,
+};
 pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOptions};
 pub use stream::{Dtype, Push, Stream, StreamBuilder};
 
@@ -117,6 +122,7 @@ pub struct Client {
     next_id: u64,
     buffer: Vec<u8>,
     events: VecDeque<Event>,
+    view_events: VecDeque<ViewEvent>,
     closing: Option<CloseReason>,
     closed: bool,
     hello: Value,
@@ -180,6 +186,7 @@ impl Client {
             next_id: 0,
             buffer: Vec::new(),
             events: VecDeque::new(),
+            view_events: VecDeque::new(),
             closing: None,
             closed: false,
             hello: Value::Null,
@@ -188,8 +195,9 @@ impl Client {
         };
         client.hello = client.request(
             "hello",
-            json!({"protocol_versions": PROTOCOL_VERSIONS, "client": "kstrs",
-                   "client_version": env!("CARGO_PKG_VERSION")}),
+            json!({"protocol_versions": PROTOCOL_VERSIONS,
+                   "client": {"name": interaction::client_name(), "version": env!("CARGO_PKG_VERSION"),
+                              "language": "rust"}}),
         )?;
         Ok(client)
     }
@@ -472,6 +480,7 @@ impl Client {
     }
 
     /// The notifications that have arrived, without waiting: at most one of each kind.
+    /// Other events (actions, clicks, zooms) stay queued for [`Client::next_event`].
     pub fn poll_notifications(&mut self) -> Result<Vec<Notification>> {
         while self.read_message(Some(Instant::now()))?.is_some() {}
         let mut out = Vec::new();

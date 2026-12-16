@@ -243,6 +243,10 @@ pub struct StartOptions {
     /// `keep: false` the session is private and kst exits when the client is
     /// dropped.
     pub keep: bool,
+    /// Run the scripts of the sessions kst opens without asking (`--run-session-scripts`:
+    /// like answering *Run Once*; nothing is remembered). Default false: a headless kst
+    /// then runs none.
+    pub run_session_scripts: bool,
 }
 
 impl Default for StartOptions {
@@ -254,6 +258,7 @@ impl Default for StartOptions {
             args: Vec::new(),
             timeout: Duration::from_secs(30),
             keep: true,
+            run_session_scripts: false,
         }
     }
 }
@@ -344,6 +349,9 @@ pub(crate) fn start(options: StartOptions) -> Result<Client> {
     }
     if let Some(name) = &options.name {
         command.arg("--session-name").arg(name);
+    }
+    if options.run_session_scripts {
+        command.arg("--run-session-scripts");
     }
     command.args(&options.args);
     command.stdin(Stdio::null()).stdout(log.try_clone().map(Stdio::from).unwrap_or(Stdio::null()));

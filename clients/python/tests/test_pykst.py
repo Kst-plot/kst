@@ -620,6 +620,239 @@ class TestLive(unittest.TestCase):
 
 
 @unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestInteraction(unittest.TestCase):
+    """Actions, view events, curve.data and session scripts (protocol section 12)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="pykst-interaction-")
+        self.data = write_data(self.dir)
+        self.k = pykst.start(kst=KST, headless=True, keep=False)
+
+    def tearDown(self):
+        self.k.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def plot_with_curve(self):
+        k = self.k
+        ds = k.data_source(file=self.data)
+        c = k.curve(x=k.data_vector(data_source=ds, field="Column 1"),
+                    y=k.data_vector(data_source=ds, field="Column 2"))
+        p = k.plot()
+        p.add(object=c)
+        p.x_range = (0, 100)
+        p.y_range = (0, 10000)
+        k.wait_for_data()
+        return p, c
+
+    def test_client_name_defaults_to_the_script(self):
+        # Run by unittest: sys.argv[0] is the test runner (or python -m unittest: "unittest").
+        name = pykst._program_name()
+        self.assertTrue(name)
+        self.assertNotEqual(name, "")
+        ping = self.k.request("ping")
+        self.assertIn("gui", ping)
+
+    def test_actions(self):
+        k = self.k
+        fit = k.action("Fit Lorentzian", where="curve", tooltip="Fits a Lorentzian")
+        self.assertEqual(fit.id, "fit_lorentzian")
+        run = k.action("Start run", where="toolbar", checkable=True, icon="media-playback-start")
+        again = k.action("Start run", where="menu")
+        self.assertEqual(again.id, "start_run_2")
+        png = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00"
+               b"\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff"
+               b"\x89\x99=\x1d\x00\x00\x00\x00IEND\xaeB`\x82")
+        again.icon = png
+        listed = {a["id"]: a for a in k.request("action.list")["actions"]}
+        self.assertEqual(set(listed), {"fit_lorentzian", "start_run", "start_run_2"})
+        self.assertEqual(listed["fit_lorentzian"]["where"], "curve")
+        self.assertEqual(listed["start_run"]["icon"], "media-playback-start")
+        self.assertIs(listed["start_run_2"]["icon"], True)
+        run.enabled = False
+        run.checked = True
+        run.text = "Stop run"
+        listed = {a["id"]: a for a in k.request("action.list")["actions"]}
+        self.assertEqual((listed["start_run"]["enabled"], listed["start_run"]["checked"],
+                          listed["start_run"]["text"]), (False, True, "Stop run"))
+        with self.assertRaises(errors.PykstError):
+            k.action("x", where="nowhere")
+        with self.assertRaises(errors.PykstError):
+            k.action("x", icon=b"\0" * (2 << 20))
+        again.remove()
+        self.assertEqual(len(k.request("action.list")["actions"]), 2)
+        self.assertEqual([a.id for a in k.actions()], ["fit_lorentzian", "start_run"])
+        with self.assertRaises(errors.PykstError):
+            again.enabled = True
+        # Another client sees none of them.
+        other = pykst.connect(path=k.socket)
+        try:
+            self.assertEqual(other.request("action.list")["actions"], [])
+        finally:
+            other.close()
+
+    def test_action_events_reach_the_decorated_function(self):
+        # kst sends action.triggered when the user chooses an entry; a headless test cannot
+        # click, so the message is handed to pykst as its reader thread would.
+        k = self.k
+        p, c = self.plot_with_curve()
+        got = []
+        done = threading.Event()
+
+        @k.action("Fit", where="curve")
+        def fit(ev):
+            got.append(ev)
+            done.set()
+
+        self.assertIsInstance(fit, type(lambda: 0))   # the decorator returns the function
+        gen = k.session_info()["generation"]
+        k._live_state()._on_event("action.triggered", {
+            "id": "fit", "generation": gen, "tab": 0, "plot": p.handle, "curve": c.handle, "image": None,
+            "x_range": [0, 100], "y_range": [0, 10000], "point": [50, 2500], "checked": None})
+        self.assertTrue(done.wait(10))
+        ev = got[0]
+        self.assertIsInstance(ev, pykst.ActionEvent)
+        self.assertEqual(ev.plot, p)
+        self.assertEqual(ev.curve, c)
+        self.assertIsInstance(ev.curve, pykst.Curve)
+        self.assertEqual(ev.x_range, (0.0, 100.0))
+        self.assertFalse(ev.stale)
+        self.assertIs(ev.action, k.actions()[0])
+        # From a replaced session: stale, no objects.
+        done.clear()
+        k._live_state()._on_event("action.triggered", {
+            "id": "fit", "generation": gen - 1, "tab": 0, "plot": p.handle, "curve": c.handle,
+            "x_range": [0, 100], "y_range": [0, 10000]})
+        self.assertTrue(done.wait(10))
+        self.assertTrue(got[1].stale)
+        self.assertIsNone(got[1].plot)
+
+    def test_click_events(self):
+        k = self.k
+        p, c = self.plot_with_curve()
+        gen = k.session_info()["generation"]
+        with k.watch(data=False, clicks=True, actions=True) as w:
+            for i in range(3):
+                k._live_state()._on_event("view.clicked", {
+                    "generation": gen, "tab": 0, "plot": p.handle, "point": [i, 2], "pixel": [10, 20],
+                    "modifiers": ["shift"], "curve": c.handle if i == 0 else None,
+                    "image": {"handle": None, "matrix": None, "index": [2, 1], "value": 12} if i == 2 else None})
+            evs = [w.next(timeout=5) for _ in range(3)]   # queued, not merged
+            self.assertEqual([e.point for e in evs], [(0.0, 2.0), (1.0, 2.0), (2.0, 2.0)])
+            self.assertEqual(evs[0].curve, c)
+            self.assertIsNone(evs[1].curve)
+            self.assertEqual(evs[0].modifiers, ["shift"])
+            self.assertEqual(evs[0].pixel, (10, 20))
+            self.assertEqual(evs[2].image.index, (2, 1))
+            self.assertEqual(evs[2].image.value, 12.0)
+            self.assertEqual(evs[0].kind, "click")
+
+    def test_range_events_from_zooms(self):
+        k = self.k
+        p, c = self.plot_with_curve()
+        got = []
+        seen = threading.Event()
+
+        @k.on("range")
+        def zoomed(ev):
+            got.append(ev)
+            if ev.x_range == (10.0, 30.0):
+                seen.set()
+
+        time.sleep(0.3)
+        p.x_range = (10, 20)
+        p.x_range = (10, 30)
+        self.assertTrue(seen.wait(10))
+        self.assertIsInstance(got[-1], pykst.RangeEvent)
+        self.assertEqual(got[-1].plot, p)
+        self.assertEqual(got[-1].y_range, (0.0, 10000.0))
+        self.assertEqual(got[-1].x_zoom_mode, "fixed")
+        # Ranges merge per plot in a watcher.
+        with k.watch(data=False, ranges=True) as w:
+            time.sleep(0.3)
+            w.poll()
+            p.x_range = (1, 2)
+            time.sleep(0.4)
+            p.x_range = (1, 3)
+            time.sleep(0.4)
+            evs = w.poll()
+            self.assertEqual([e.x_range for e in evs], [(1.0, 3.0)])
+
+    def test_curve_data(self):
+        p, c = self.plot_with_curve()
+        d = c.data(x_range=(10, 20))
+        np.testing.assert_array_equal(d["x"], np.arange(10, 21, dtype=float))
+        np.testing.assert_array_equal(d["y"], np.arange(10, 21, dtype=float) ** 2)
+        np.testing.assert_array_equal(d["index"], np.arange(9, 20))
+        self.assertEqual(d["index"].dtype, np.int64)
+        d = c.data(x_range=(0, 100), y_range=(0, 50))
+        np.testing.assert_array_equal(d["x"], np.arange(1, 8, dtype=float))
+        self.assertEqual(len(c.data()["x"]), 100)
+        self.assertEqual(len(c.data(x_range=(1000, 2000))["x"]), 0)
+
+    def test_session_scripts_property(self):
+        k = self.k
+        self.assertEqual(k.scripts, [])
+        k.scripts = ["python3 alert.py --limit 45", {"command": "./producer", "restart": "on_crash"}]
+        self.assertEqual(k.scripts, [{"command": "python3 alert.py --limit 45", "restart": "never"},
+                                     {"command": "./producer", "restart": "on_crash"}])
+        self.assertEqual([s["state"] for s in k.session_scripts()], ["not_started", "not_started"])
+        with self.assertRaises(errors.InvalidParams):
+            k.scripts = [{"command": ""}]
+        f = os.path.join(self.dir, "s.kst")
+        k.save(f)
+        k.clear()
+        self.assertEqual(k.scripts, [])
+        k.open(f)
+        self.assertEqual(len(k.scripts), 2)
+        # A headless kst without the opt-in runs none.
+        deadline = time.monotonic() + 10
+        while k.session_scripts()[0]["state"] != "disabled" and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(k.session_scripts()[0]["state"], "disabled")
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestSessionScripts(unittest.TestCase):
+    """A session that starts a pykst script (use case iii)."""
+
+    def test_script_started_by_the_session_connects_back(self):
+        directory = tempfile.mkdtemp(prefix="pykst-scripts-")
+        try:
+            src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+            with open(os.path.join(directory, "hello.py"), "w") as f:
+                f.write("import sys, os\n"
+                        f"sys.path.insert(0, {os.path.abspath(src)!r})\n"
+                        "import pykst\n"
+                        "k = pykst.connect()\n"                       # $KST_SESSION
+                        "k.scalar(value=42, name='from the script')\n"
+                        "print('connected as', os.path.basename(sys.argv[0]))\n")
+            # A session file with the script, made by a kst of our own.
+            maker = pykst.start(kst=KST, headless=True, keep=False)
+            try:
+                maker.scripts = [f"{sys.executable} hello.py"]
+                session = os.path.join(directory, "session.kst")
+                maker.save(session)
+            finally:
+                maker.close()
+            k = pykst.start(kst=KST, headless=True, keep=False, run_session_scripts=True, args=[session])
+            try:
+                deadline = time.monotonic() + 20
+                while not k.objects(name="from the script") and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                self.assertEqual(len(k.objects(name="from the script")), 1)
+                states = k.session_scripts()
+                self.assertFalse(states[0]["trusted"])   # --run-session-scripts records no trust
+                deadline = time.monotonic() + 10
+                while k.session_scripts()[0]["state"] != "exited" and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                self.assertEqual(k.session_scripts()[0]["exit_code"], 0)
+            finally:
+                k.close()
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
 class TestStream(unittest.TestCase):
     """IPC data sources (protocol section 11)."""
 

@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use kstrs::{
-    as_f64, float, json, Array, Attachments, CloseReason, Client, CreateOptions, Error, ErrorKind, ExportOptions,
-    NotificationKind, StartOptions,
+    as_f64, float, json, ActionOptions, Array, Attachments, CloseReason, Client, CreateOptions, Error, ErrorKind,
+    ExportOptions, Icon, NotificationKind, StartOptions, ViewEvent, Where,
 };
 
 fn kst() -> Option<PathBuf> {
@@ -501,4 +501,123 @@ fn stream_big_group_is_split() {
     s.push(3).values("t", &[0.0, 1.0, 2.0]).matrix("m", &img, 1500, 1500).send().unwrap();
     s.flush().unwrap();
     assert_eq!(s.frame_count(), 3);
+}
+
+// ---- interaction (section 12)
+
+fn plot_with_curve(k: &mut Client, file: &str) -> (String, String) {
+    let file = data_file(file);
+    let ds = k.create("data_source", json!({"file": kstrs::path(&file)})).unwrap();
+    let x = vector(k, &ds, "Column 1");
+    let y = vector(k, &ds, "Column 2");
+    let c = k.create("curve", json!({"x": x, "y": y})).unwrap();
+    let p = k.create("plot", json!({})).unwrap();
+    k.call(&p, "add", json!({"object": c})).unwrap();
+    k.set(&p, json!({"x_range": [0, 100], "y_range": [0, 10000]})).unwrap();
+    k.wait_for_data().unwrap();
+    (p, c)
+}
+
+#[test]
+fn actions() {
+    let Some(mut k) = start() else { return };
+    k.add_action("fit", "Fit Lorentzian", Where::Curve).unwrap();
+    k.add_action_with("run", "Start run", Where::Toolbar, &ActionOptions {
+        checkable: true,
+        tooltip: Some("Starts it".into()),
+        icon: Some(Icon::Theme("media-playback-start".into())),
+        ..Default::default()
+    })
+    .unwrap();
+    let list = k.list_actions().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0]["where"], json!("curve"));
+    assert_eq!(list[1]["icon"], json!("media-playback-start"));
+    assert_eq!(list[1]["checkable"], json!(true));
+    k.set_action("run", json!({"enabled": false, "text": "Stop run"})).unwrap();
+    k.set_action_icon("run", Some(Icon::Image(b"not an image".to_vec()))).unwrap();
+    let list = k.list_actions().unwrap();
+    assert_eq!((list[1]["enabled"].clone(), list[1]["text"].clone()), (json!(false), json!("Stop run")));
+    assert_eq!(list[1]["icon"], json!(true));
+    k.set_action_icon("run", None).unwrap();
+    assert_eq!(k.list_actions().unwrap()[1]["icon"], json!(null));
+    assert_eq!(kind(k.set_action("nope", json!({"enabled": true}))), ErrorKind::InvalidParams);
+    assert_eq!(kind(k.request("action.add", json!({"id": "x", "text": "x", "where": "nowhere"}))), ErrorKind::InvalidParams);
+    k.remove_action("fit").unwrap();
+    assert_eq!(k.list_actions().unwrap().len(), 1);
+}
+
+#[test]
+fn range_events() {
+    let Some(mut k) = start() else { return };
+    let (p, _c) = plot_with_curve(&mut k, "ranges.dat");
+    k.watch_view(false, true).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = k.poll_events().unwrap();
+    k.set(&p, json!({"x_range": [10, 30]})).unwrap();
+    let mut found = None;
+    while let Some(e) = k.next_event(Some(Duration::from_secs(5))).unwrap() {
+        if let ViewEvent::Range(r) = e {
+            if r.x_range == (10.0, 30.0) {
+                found = Some(r);
+                break;
+            }
+        }
+    }
+    let r = found.expect("a range event");
+    assert_eq!(r.plot.as_deref(), Some(p.as_str()));
+    assert_eq!(r.y_range, (0.0, 10000.0));
+    assert_eq!(r.x_zoom_mode, "fixed");
+    assert!(!r.stale);
+}
+
+#[test]
+fn curve_data() {
+    let Some(mut k) = start() else { return };
+    let (_p, c) = plot_with_curve(&mut k, "curvedata.dat");
+    let d = k.curve_data(&c, Some((20.0, 10.0)), None, false).unwrap();
+    assert_eq!(d.x, (10..=20).map(f64::from).collect::<Vec<_>>());
+    assert_eq!(d.y[0], 100.0);
+    assert_eq!(d.index, (9..=19).collect::<Vec<i64>>());
+    assert_eq!(d.x_error, None);
+    let d = k.curve_data(&c, Some((0.0, 100.0)), Some((0.0, 50.0)), false).unwrap();
+    assert_eq!(d.x, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]);
+    assert_eq!(k.curve_data(&c, None, None, false).unwrap().x.len(), 100);
+    assert!(k.curve_data(&c, Some((1000.0, 2000.0)), None, false).unwrap().x.is_empty());
+}
+
+#[test]
+fn session_scripts() {
+    let Some(kst) = kst() else { return };
+    let dir = std::env::temp_dir().join(format!("kstrs-scripts-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let session = dir.join("session.kst");
+    {
+        let mut maker = start().unwrap();
+        assert!(maker.session_scripts().unwrap().is_empty());
+        maker.set_session_scripts(&[("sh -c 'echo \"$KST_SESSION_FILE\" > ran.txt'", false)]).unwrap();
+        let listed = maker.request("session.get", json!({"props": ["scripts"]})).unwrap();
+        assert_eq!(listed["props"]["scripts"][0]["restart"], json!("never"));
+        maker.save(Some(&session)).unwrap();
+    }
+    let mut k = Client::start(StartOptions {
+        kst: Some(kst),
+        headless: true,
+        keep: false,
+        run_session_scripts: true,
+        args: vec![session.to_string_lossy().into_owned()],
+        ..Default::default()
+    })
+    .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while k.session_scripts().unwrap()[0]["state"] != json!("exited") && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let s = &k.session_scripts().unwrap()[0];
+    assert_eq!(s["exit_code"], json!(0));
+    assert_eq!(s["trusted"], json!(false));
+    let ran = fs::read_to_string(dir.join("ran.txt")).unwrap();
+    assert!(ran.trim().ends_with("session.kst"));
+    drop(k);
+    let _ = fs::remove_dir_all(&dir);
 }
