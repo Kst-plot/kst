@@ -33,11 +33,34 @@
 
 #include <memory>
 
+#ifdef Q_OS_UNIX
 #include <signal.h>
-#include <sys/prctl.h>
 #include <unistd.h>
+#endif
+#ifdef Q_OS_LINUX
+#include <sys/prctl.h>
+#endif
 
 namespace Kst {
+
+namespace {
+
+// Stops a script and what it started: SIGTERM (or SIGKILL) to its process group (12.4.6).
+// Elsewhere, only the process itself.
+void signalScript(QProcess *p, bool hard) {
+#ifdef Q_OS_UNIX
+  ::kill(-pid_t(p->processId()), hard ? SIGKILL : SIGTERM);
+#else
+  if (hard) {
+    p->kill();
+  } else {
+    p->terminate();
+  }
+#endif
+}
+
+}
+
 
 static SessionScripts *s_self = nullptr;
 static bool s_runWithoutAsking = false;
@@ -202,7 +225,7 @@ void SessionScripts::shutdown() {
     }
     if (e.process && e.process->state() != QProcess::NotRunning) {
       e.stopping = true;
-      ::kill(-pid_t(e.process->processId()), SIGTERM);
+      signalScript(e.process, false);
       running << e.process;
     }
   }
@@ -215,7 +238,7 @@ void SessionScripts::shutdown() {
   }
   for (const QPointer<QProcess> &p : running) {
     if (p && p->state() != QProcess::NotRunning) {
-      ::kill(-pid_t(p->processId()), SIGKILL);
+      signalScript(p, true);
       p->waitForFinished(500);
     }
   }
@@ -295,12 +318,16 @@ void SessionScripts::launch(int index) {
   QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
   env.insert(QStringLiteral("KST_SESSION_FILE"), _kstFile);
   p->setProcessEnvironment(env);
+#ifdef Q_OS_UNIX
   p->setChildProcessModifier([]() {
     // Its own process group, so stopping it stops what it started; and
     // SIGTERM if kst dies (12.4.6).
     ::setpgid(0, 0);
+#ifdef Q_OS_LINUX
     ::prctl(PR_SET_PDEATHSIG, SIGTERM);
+#endif
   });
+#endif
 
   e.process = p;
   e.stopping = false;
@@ -468,12 +495,11 @@ void SessionScripts::stopProcess(Entry &e, bool forget) {
     return;
   }
   e.stopping = true;
-  const pid_t pid = pid_t(p->processId());
-  ::kill(-pid, SIGTERM);
+  signalScript(p, false);
   QPointer<QProcess> guard(p);
-  QTimer::singleShot(KillAfterMs, p, [guard, pid]() {
+  QTimer::singleShot(KillAfterMs, p, [guard]() {
     if (guard && guard->state() != QProcess::NotRunning) {
-      ::kill(-pid, SIGKILL);
+      signalScript(guard, true);
     }
   });
   if (forget) {

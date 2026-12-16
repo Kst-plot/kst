@@ -29,7 +29,9 @@
 #include <functional>
 #include <memory>
 
+#ifdef Q_OS_UNIX
 #include <signal.h>
+#endif
 
 #include "application.h"
 #include "applicationsettingsdialog.h"
@@ -2327,7 +2329,12 @@ private:
   }
 
   static bool pidAlive(qint64 pid) {
+#ifdef Q_OS_UNIX
     return pid > 0 && ::kill(pid_t(pid), 0) == 0;
+#else
+    Q_UNUSED(pid);
+    return false;
+#endif
   }
 
 private Q_SLOTS:
@@ -2343,6 +2350,9 @@ private Q_SLOTS:
   }
 
   void sessionScriptsRun() {
+#ifndef Q_OS_UNIX
+    QSKIP("the test scripts are sh scripts");
+#endif
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     SessionScripts::setGrantsFile(dir.filePath("grants.ini"));
@@ -2400,6 +2410,9 @@ private Q_SLOTS:
   }
 
   void sessionScriptsRestart() {
+#ifndef Q_OS_UNIX
+    QSKIP("the test scripts are sh scripts");
+#endif
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     SessionScripts::setGrantsFile(dir.filePath("grants.ini"));
@@ -2432,6 +2445,9 @@ private Q_SLOTS:
   }
 
   void sessionScriptsTrust() {
+#ifndef Q_OS_UNIX
+    QSKIP("the test scripts are sh scripts");
+#endif
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     SessionScripts::setGrantsFile(dir.filePath("grants.ini"));
