@@ -43,6 +43,29 @@ Watches live data and raises warnings and errors in kst's status bar.
 .. literalinclude:: ../examples/alert.py
    :language: python
 
+A session that starts its own script
+------------------------------------
+
+``battery_session.py`` makes ``battery.kst``, a session whose script
+``battery_alert.py`` plays a battery and raises alarms; opening the session
+starts the script, once the user agrees (see :doc:`interaction`).
+
+.. literalinclude:: ../examples/battery_session.py
+   :language: python
+
+.. literalinclude:: ../examples/battery_alert.py
+   :language: python
+
+Fit what you see
+----------------
+
+Adds *Fit Lorentzian* to the curves' context menu: it fits the samples in
+view. This one waits for you (it is in ``examples/interactive``, which the
+tests do not run).
+
+.. literalinclude:: ../examples/interactive/fit_lorentzian.py
+   :language: python
+
 Batch: save a session without a window
 --------------------------------------
 

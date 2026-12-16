@@ -4,7 +4,7 @@ Script the [kst](https://kst-plot.kde.org/) plotting program from Rust.
 
 kstrs talks to a running kst over a local socket, using kst's scripting
 protocol (`devel-docs/ipc_protocol.md` in the kst sources; kst 3.3 or later,
-protocol 0.5). It is a blocking client with generic object calls, binary
+protocol 0.6). It is a blocking client with generic object calls, binary
 arrays, export and data streaming; typed helpers come later. Every object
 type, fits and filters included, is created with the generic calls
 (`k.create("gaussian_fit", json!({"x": x, "y": y}))`); a number may be given
@@ -108,6 +108,59 @@ lines list the options: `--rate`, `--hz`, `--camera`, `--flat-out`, ...). On a
 desktop machine kst takes six 1 kHz signals at 30 groups a second with
 `send()` taking about 0.1 ms, and flat out about 300 MB/s, with its window
 staying responsive.
+
+## Menus, clicks and zooms
+
+A program can add entries to kst's menus and toolbar, and hear about the
+user's clicks and zooms (`devel-docs/ipc_protocol.md`, section 12). kstrs has
+no reader thread, so there are no callbacks: the program asks for the next
+event.
+
+```rust
+use kstrs::{ActionOptions, Icon, ViewEvent, Where};
+
+k.add_action("fit", "Fit Lorentzian", Where::Curve)?;           // a curve's context menu
+k.add_action_with("run", "Start run", Where::Toolbar, &ActionOptions {
+    checkable: true,
+    icon: Some(Icon::Theme("media-playback-start".into())),     // or Icon::Image(png_bytes)
+    ..Default::default()
+})?;
+k.watch_view(true, true)?;                                      // clicks, zooms
+loop {
+    match k.next_event(None)? {
+        Some(ViewEvent::Action(a)) if a.id == "fit" => {
+            let d = k.curve_data(a.curve.as_deref().unwrap(), a.x_range, None, false)?;
+            // fit d.x, d.y; draw the fit back with CreateOptions { replace: true, .. }
+        }
+        Some(ViewEvent::Action(a)) if a.id == "run" => println!("running: {:?}", a.checked),
+        Some(ViewEvent::Click(c)) => println!("click at {:?} on {:?}", c.point, c.curve),
+        Some(ViewEvent::Range(r)) => println!("{:?} shows x {:?}", r.plot, r.x_range),
+        _ => {}
+    }
+}
+```
+
+- `Where::Plot`, `Curve` and `Image` put the entry at the top of a plot's
+  context menu (acting on the curve or image under the cursor, else one from
+  a submenu); `Toolbar` and `Menu`, in kst's Scripts toolbar and menu.
+  `set_action` changes the text, tooltip, `enabled` or `checked`;
+  `remove_action` removes it. Entries go away when the client disconnects
+  and are never saved.
+- Action and click events are each delivered, in order; zooms are merged
+  per plot by kst. `next_event` also returns data/ui notifications
+  (`ViewEvent::Notification`); `next_notification` returns only those and
+  leaves the rest for `next_event`. An event from before the session was
+  replaced has `stale: true` and no handles.
+- `curve_data` returns a curve's samples inside an x and/or y range, selected
+  in kst.
+- kst calls the client by the program's file name (in tooltips, its log and
+  `ping`); `kstrs::set_client_name` changes it.
+
+A session can start programs when it is opened (*File → Session
+Scripts...*; `set_session_scripts`, `session_scripts`). kst asks the user
+first; a headless kst runs them only if started with
+`StartOptions { run_session_scripts: true, .. }`. They find their kst through
+`$KST_SESSION`, which `Client::connect` uses.
 
 `Client::describe()` lists the types, their properties and methods. Batches
 (`Client::batch`, `Client::send_batch`) send several requests in one round

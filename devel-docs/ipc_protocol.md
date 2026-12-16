@@ -2196,7 +2196,8 @@ def fit(ev):                            # ev.plot, ev.curve (objects), ev.x_rang
     xv = k.editable_vector(d["x"], name="lorentz x", replace=True)
     yv = k.editable_vector(model, name="lorentz fit", replace=True)
     c = k.curve(x=xv, y=yv, color="black", name="lorentz curve", replace=True)
-    ev.plot.add(c)                                 # already there on a refit: nothing happens
+    if c not in ev.plot.relations:                 # on a refit it is already there
+        ev.plot.add(object=c)
 
 run = k.action("Start run", where="toolbar", checkable=True,   # without a function: an Action
                icon="media-playback-start")                # or icon=pathlib.Path("start.png"), or bytes
@@ -2221,7 +2222,10 @@ k.run_forever()
   `None`.
 - Iterator style too: `w = k.watch(clicks=True, ranges=True, actions=True)`;
   `for ev in w:`. Unlike `data`/`ui` events, click and action events are
-  queued, never merged.
+  queued, never merged; a watcher merges pending range events per plot.
+- `ev.kind` is `"action"`, `"click"` or `"range"`. `ActionEvent.action` is
+  the `Action` (its `checked` follows the user's clicks). `k.action()`
+  makes an id from the text unless given `id=`.
 - `k.action(...)` used without a function, or `Action.remove()`, as above.
 - `k.session_scripts()` (the `session.scripts` result) and the `scripts`
   session property.
@@ -2229,12 +2233,12 @@ k.run_forever()
 **kstrs** (blocking, as in phase 3: no reader thread, so no callbacks):
 
 ```rust
-k.add_action("fit", "Fit Lorentzian", Where::Curve)?;      // ActionOptions for tooltip, checkable, ...
+k.add_action("fit", "Fit Lorentzian", Where::Curve)?;      // add_action_with: ActionOptions
 k.watch_view(true, true)?;                                  // clicks, ranges
 loop {
-    match k.next_event(None)? {                             // Event::Action / Click / Range / Data / Ui
-        Event::Action(a) if a.id == "fit" => {
-            let d = k.curve_data(a.curve.as_ref().unwrap(), Some(a.x_range), None)?;
+    match k.next_event(None)? {     // Some(ViewEvent::Action / Click / Range / Notification)
+        Some(ViewEvent::Action(a)) if a.id == "fit" => {
+            let d = k.curve_data(a.curve.as_deref().unwrap(), a.x_range, None, false)?;
             ...
         }
         _ => {}
@@ -2242,8 +2246,12 @@ loop {
 }
 ```
 
-`next_notification` / `poll_notifications` (phase 3) keep working and now
-also return these events.
+`next_event` / `poll_events` also return the data/ui notifications of
+phase 3 (merged as before). `next_notification` / `poll_notifications`
+keep working and return only those, leaving the other events queued for
+`next_event` (the existing `Notification` type cannot carry them). Range
+events come one per plot. `set_action_icon` sets an `Icon::Theme` or
+`Icon::Image`; `set_client_name` overrides the default name.
 
 ### 12.7 Decisions and open questions
 
