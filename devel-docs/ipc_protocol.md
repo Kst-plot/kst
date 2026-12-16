@@ -10,7 +10,10 @@ the event monitor; protocol version `0.4`; section 10) **reviewed 2026-12-14**.
 Phase 4 additions (streams; protocol version `0.5`; section 11) **reviewed
 2026-12-15**. Phase 5 additions (interaction: client actions, view events,
 range-limited curve data, session scripts; protocol version `0.6`; section
-12) **reviewed 2026-12-15**.
+12) **reviewed 2026-12-15**. Phase 6 additions (view items, shared-axis
+boxes, the rest of the plot dialog, data source options, the data range;
+client asyncio, `reconnect()`, Jupyter display and `pykst.pyplot`; protocol
+version `0.7`; section 13) **draft 2026-12-16, for review**.
 See `devel-docs/ipc_plan.md` for the design and its rationale.
 Until the protocol is declared final it stays at `0.x` and may change.
 
@@ -252,6 +255,7 @@ section 12. Clients must ignore events they do not know.
 | `list<T>` | array | |
 | `range` | `[min, max]` | two floats |
 | `point` / `size` | `[x, y]` / `[w, h]` | two floats |
+| `image` | a string (a `path`), or an `array` of dtype `u1` | *(since 0.7)* an image file, given by its path on kst's machine or by its bytes; kst sends the bytes. Section 13.2.5 |
 | `array` | a blob reference `{"$blob": i, "dtype": ..., "shape": [...]}`, or nested JSON arrays of numbers | numeric data: vector and matrix values, exported files. Section 9. |
 
 **Paths:** relative paths are resolved by kst against **kst's** working
@@ -281,12 +285,12 @@ connection first (`hello_required`).
 
 ```json
 {"jsonrpc": "2.0", "id": 0, "method": "hello",
- "params": {"protocol_versions": ["0.6"],
+ "params": {"protocol_versions": ["0.7"],
             "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
 ```
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
-  "protocol_version": "0.6",
+  "protocol_version": "0.7",
   "kst_version": "3.2.1",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
@@ -374,7 +378,7 @@ and docs are generated from it.
 ```
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
-  "protocol_version": "0.6",
+  "protocol_version": "0.7",
   "kst_version": "3.2.1",
   "types": {
     "object": {
@@ -602,6 +606,9 @@ types.
   source) and `cascade` is false → `in_use`, `data.used_by` lists them.
 - `cascade: true` deletes them too (what the data manager's delete does), and
   `deleted` lists everything removed.
+- *(since 0.7)* Deleting a view item deletes the items inside it (13.1.2)
+  whatever `cascade` says; deleting a legend hides it (13.2.2); deleting a
+  shared-axis box breaks it and keeps its plots (13.3).
 
 ### 5.11 `session.*`
 
@@ -624,6 +631,7 @@ types.
 | `session.watch` | `{data?, ui?, clicks?, ranges?}` | `{generation, serial}` | Notifications on/off: section 10.1 *(since 0.4)*; `clicks`, `ranges`: section 12.2 *(since 0.6)*. |
 | `session.notify` | `{message, level?, timeout_ms?}` | `{}` | Section 10.5 *(since 0.4)*. |
 | `session.scripts` | — | `{scripts}` | The session scripts and their state: section 12.4 *(since 0.6)*. |
+| `session.data_range` | `{action, scale?}` | `{}` | The *Range* menu (back, forward, count from end, read to end, reload): section 13.6 *(since 0.7)*. |
 
 `stream.open`, `stream.append`, `stream.close`, `stream.delete`, `stream.list`: section 11
 *(since 0.5)*. `action.add`, `action.set`, `action.remove`, `action.list`:
@@ -839,7 +847,8 @@ Data sources open with their plugin's default configuration (as from the
 command line without `--ascii...` options); typed per-plugin options, listed
 in `describe`, come in a later phase.
 Plugins are phase 1b (section 8.2); labels, legends, boxes, lines, arrows,
-pictures come after that.
+pictures and shared-axis boxes are phase 6 (section 13), and so are the
+options of the ASCII and ssdb sources (13.5).
 
 ### 8.1 Phase-2 additions *(since 0.2)*
 
@@ -2278,7 +2287,446 @@ events come one per plot. `set_action_icon` sets an `Icon::Theme` or
   as a whole (suggested in a review by another model). Client libraries
   default `client.name` to the program's name (5.1).
 
-## 13. Conformance
+## 13. Remaining object types, Jupyter and pyplot *(since 0.7)*
+
+Phase 6 of `ipc_plan.md`. It adds what the old pykst could do and the new
+interface could not: the view items besides plots (13.1, 13.2), shared-axis
+boxes (13.3), the rest of the plot dialog (13.4), data source options for
+the ASCII and ssdb sources (13.5) and the data-range toolbar (13.6). The
+client libraries gain asyncio, `reconnect()`, inline images for Jupyter and
+a matplotlib-like `pykst.pyplot` (13.8).
+
+Nothing here changes a message defined earlier; a client of protocol 0.6
+fails `hello` with 0.7 only because during 0.x minor versions are
+incompatible (section 5.1).
+
+### 13.1 View items in general
+
+#### 13.1.1 New properties of `view_item`
+
+| property | type | default | meaning |
+|---|---|---|---|
+| `parent` | handle (view item) or `null` | — | read-only: the item this one is inside (13.1.2); `null` = directly on the tab |
+| `rotation` | float | `0` | degrees, clockwise, about the item's centre, as in the dialog's *Dimensions* tab |
+| `fixed_aspect` | bool | type-dependent | keep the width/height ratio when resized with the mouse (and when `size` is set with one value `0`, as in export) |
+| `lock_to_data` | bool | `false` | only for an item whose `parent` is a plot: the item stays at the same data coordinates when the plot zooms (the GUI's *Lock Position to Data*). Setting it on an item not in a plot → `invalid_params` |
+
+Types whose dialog has an *Appearance* tab (box, circle, ellipse, label,
+legend, plot, line, arrow, shared-axis box: `describe` lists which) also have:
+
+| property | type | default | meaning |
+|---|---|---|---|
+| `fill_color` | color | from kst's defaults | fill colour (not for line, arrow) |
+| `fill_style` | enum | from kst's defaults | `none`, `solid`, `dense_1` … `dense_7`, `horizontal`, `vertical`, `cross`, `b_diagonal`, `f_diagonal`, `diagonal_cross` (Qt brush styles; not for line, arrow) |
+| `stroke_width` | float | from kst's defaults | outline (or line) width, in the dialog's units |
+| `stroke_color` | color | from kst's defaults | outline (or line) colour |
+| `stroke_style` | enum | from kst's defaults | `none`, `solid`, `dash`, `dot`, `dash_dot`, `dash_dot_dot` (as a curve's `line_style`) |
+| `stroke_join` | enum | from kst's defaults | `miter`, `bevel`, `round` |
+| `stroke_cap` | enum | from kst's defaults | `flat`, `square`, `round` |
+
+"From kst's defaults": what the GUI would use for a new item of that type
+(*Settings* and the dialogs' *Save as default*), so a scripted item looks
+like one drawn with the mouse.
+
+#### 13.1.2 Where an item goes: parents
+
+An item created by a client, or moved or resized by setting `pos` or
+`size`, goes where the same item dropped there with the mouse would go:
+inside the topmost item under it that **wholly contains** it and accepts
+children (a plot, box, ...), else directly on the tab
+(`ViewItem::updateViewItemParent`). So a label created over a plot is the
+plot's child: it moves and is deleted with the plot.
+
+- `pos` and `size` are always fractions of the **tab**, whatever the
+  parent: a script never converts between coordinate systems. Reading
+  them after the parent moved gives the new place.
+- A plot created without `pos` and `size` joins the tab's layout as
+  before (section 8) and is directly on the tab.
+- A legend is always its plot's child (13.2.2); the plots of a shared-axis
+  box are always its children (13.3). Neither is reparented.
+- Deleting an item deletes its children, as in the GUI; `deleted` lists
+  them.
+- `lock_to_data` stays as it was when the item is reparented into another
+  plot; reparenting out of a plot turns it off.
+
+### 13.2 New view item types
+
+| type | prefix | creatable | properties | methods |
+|---|---|---|---|---|
+| `label` | `D` | yes | `text` (required), `font_family`, `font_size`, `font_color`, `bold`, `italic`, `fix_left` | — |
+| `legend` | `L` | yes | `plot` (create-only, required), `title`, `vertical`, `auto_contents`, `relations`, `font_family`, `font_size`, `font_color`, `bold`, `italic` | — |
+| `box` | `D` | yes | (13.1 only) | — |
+| `ellipse` | `D` | yes | (13.1 only) | — |
+| `circle` | `D` | yes | `diameter` | — |
+| `line` | `D` | yes | `start`, `end` | — |
+| `arrow` | `D` | yes | `start`, `end`, `start_head`, `end_head`, `start_head_size`, `end_head_size` | — |
+| `picture` | `D` | yes | `image` (required) | — |
+| `svg` | `D` | yes | `image` (required) | — |
+| `shared_axis_box` | `D` | yes | 13.3 | — |
+
+Every type also has `tab`, `pos`, `size` (section 8) and 13.1's
+properties. Without `pos`, a new item is centred on its tab (a legend:
+where kst puts a new legend, at the top left of its plot).
+
+#### 13.2.1 `label`
+
+- `text`: in kst's label syntax, as typed in the label dialog: `x^2`,
+  `\alpha`, `\textbf{...}`, and `[V1:Max]`-style references to scalars,
+  strings and vector statistics, which update with the data.
+- `font_size`: points, as in the dialog (kst scales fonts with the window
+  size by its usual rule). `font_family` `""` = kst's default font.
+- `fix_left` (default `true`): when the text changes, the left edge stays
+  put (otherwise the centre).
+- `size` is **read-only** for a label: it follows the text and the font.
+  Setting it → `invalid_params`.
+
+#### 13.2.2 `legend`
+
+A plot has at most one legend (it is the same thing as `show_legend`).
+
+- `object.create {type: "legend", props: {plot: "P1", ...}}` shows the
+  plot's legend and returns its handle. If the plot already shows one →
+  `invalid_params` with `data.handle` naming it. `replace: true` instead
+  reconfigures the existing one.
+- `object.delete` of a legend hides it (`show_legend` becomes false).
+- New plot property `legend`: handle or `null`, read-only.
+- `vertical` (default `true`): entries one under another, or side by side.
+- `title`: `""` = none.
+- `auto_contents` (default `true`): list every curve and image in the plot.
+  Setting `relations` (list of handles of relations shown in the plot)
+  turns it off; setting `auto_contents: true` again lists them all.
+
+#### 13.2.3 `box`, `ellipse`, `circle`
+
+- `circle`'s `diameter`: a fraction of the tab's **width**; the circle stays
+  round on screen whatever the tab's shape. Its `size` is read-only.
+
+#### 13.2.4 `line`, `arrow`
+
+- `start`, `end`: points, fractions of the tab. They are the natural way
+  to create and move a line; `pos` moves it whole (keeping its length and
+  angle); `size` and `rotation` are read-only (they follow from
+  `start`/`end`).
+- The line is drawn with the `stroke_*` properties.
+- `arrow`: `start_head` (default `false`), `end_head` (default `true`),
+  `start_head_size`, `end_head_size` (default `12`, in the dialog's units).
+
+#### 13.2.5 `picture`, `svg`
+
+- `image`, of the new value kind `image` (section 4): set from a **path**
+  (a string; kst reads the file) or from the file's **bytes** (an `array`
+  of dtype `u1`, section 9), in any format kst reads (PNG, JPEG, ... for
+  `picture`; SVG for `svg`). Reading it gives the bytes kst keeps (PNG for a
+  picture, the SVG itself for an svg). A file or bytes kst cannot read →
+  `invalid_params`.
+- The image is stored in the `.kst` file, as when inserted with the mouse;
+  the file is not needed later.
+- `fixed_aspect` defaults to `true`. Without `size`, the item is 0.2 of the
+  tab wide, with the image's aspect ratio.
+
+### 13.3 Shared-axis boxes: `shared_axis_box`
+
+kst's *Create Shared Axis Box*: plots stacked so that they share an axis,
+zooming together.
+
+| property | type | default | meaning |
+|---|---|---|---|
+| `plots` | list<handle (plot)> | required, create-only | the plots it holds, at least one; all on the same tab, none already in a shared-axis box (→ `invalid_params`) |
+| `share_x` | bool | `true` | the plots share their x axis |
+| `share_y` | bool | `true` | the plots share their y axis |
+
+- At creation the box takes the rectangle around its plots and lays them
+  out as the GUI does. `tab`, `pos` or `size` given at creation →
+  `invalid_params` (the plots decide). Setting `pos` or `size` later moves
+  or resizes the box with its plots.
+- `plots` is read-only after creation (the GUI's dragging plots in and out
+  is not offered).
+- **`object.delete` of a shared-axis box breaks it** (*Break Shared Axis
+  Box*): its plots stay where they are, now directly on the tab, and are
+  not in `deleted`. `cascade` does not change this. Deleting all its plots
+  deletes the box.
+- A plot's new read-only property `shared_axis_box` names the box holding
+  it, or `null`.
+
+### 13.4 Plot additions
+
+New properties of `plot` (each `x_*` property has a `y_*` twin):
+
+| property | type | default | meaning |
+|---|---|---|---|
+| `right_label` | string | `""` | as `title` (top), `x_label` (bottom), `y_label` (left); `""` = automatic |
+| `font_family`, `font_size`, `font_color`, `bold`, `italic` | | from kst's defaults | the plot's font (the dialog's *Labels* tab, *Global font*): used by every label of the plot that uses the global font |
+| `x_reversed` | bool | `false` | the axis runs from high to low (*Reversed*) |
+| `x_time` | bool | `false` | *Interpret as* time |
+| `x_time_interpretation` | enum | `ctime` | what the numbers are: `year`, `ctime`, `jd`, `mjd`, `rjd`, `ait`, `excel` |
+| `x_time_display` | enum | `yyyy_mm_dd_hh_mm_ss` | how they are shown: `year`, `yyyy_mm_dd_hh_mm_ss`, `dd_mm_yyyy_hh_mm_ss`, `text_date`, `local_date`, `jd`, `mjd`, `rjd`, `custom` |
+| `x_time_format` | string | `""` | Qt date/time format, used when `x_time_display` is `custom` |
+| `x_timezone` | string | `"UTC"` | IANA name (`"Europe/Paris"`) or `"UTC"` |
+| `x_base_offset` | enum | `auto` | *Base / Offset Mode*: `auto`, `on`, `off` |
+| `x_label_rotation` | int | `0` | tick label rotation, degrees |
+| `x_major_ticks` | enum | `normal` | `coarse`, `normal`, `fine`, `very_fine` |
+| `x_minor_ticks` | int | `-1` | minor ticks between major ones; `-1` = automatic |
+| `x_major_grid`, `x_minor_grid` | bool | `false` | draw grid lines |
+| `x_major_grid_color`, `x_minor_grid_color` | color | from kst's defaults | |
+| `hide_top`, `hide_bottom`, `hide_left`, `hide_right` | bool | `false` | *Hide Margins and Labels* on that side |
+| `legend` | handle or `null` | — | read-only (13.2.2) |
+| `shared_axis_box` | handle or `null` | — | read-only (13.3) |
+
+New methods: `normalize_x_to_y` and `normalize_y_to_x` (no arguments):
+the zoom menu's *Normalize X Axis to Y Axis* and its twin.
+
+Smaller additions: curve `head_type` (int, the same symbols as
+`point_type`). Images already have `z_range_spike_insensitive` (the dialog's
+*Smart* range) since 0.2.
+
+### 13.5 Data source options: `ascii_source`, `ssdb_source`
+
+Two new subtypes of `data_source`, like `ipc_source` (section 11.7): a data
+source read by the ASCII plugin is an `ascii_source`, one read by the ssdb
+plugin an `ssdb_source`, and they carry that plugin's options as typed
+properties (listed in `describe`). Other sources have no options (their
+plugins have no configuration dialog).
+
+- `object.create {type: "ascii_source", props: {file, ...options}}` opens
+  the file with the ASCII plugin, with the options applied **before** the
+  first read. `type: "data_source"` still lets kst choose the plugin, with
+  its saved options for that file.
+- If the file is already open, `object.create` returns that source (as
+  before) and applies any options given, as setting them would.
+- **Setting an option** is the configuration dialog's *OK*: the source is
+  re-read, and the vectors, scalars and matrices that read it are reloaded
+  (fields may appear or vanish).
+- Options are saved as the dialog saves them: an ASCII source's in the
+  `.kst` file and in kst's settings for that file (so the next open of the
+  file uses them); an ssdb source's in kst's settings for that server
+  address (not in the `.kst` file).
+
+`ascii_source` options (the dialog's labels in brackets; line numbers count
+from 1, as the dialog shows them):
+
+| property | type | meaning |
+|---|---|---|
+| `comment_delimiters` | string | [Comment indicators] characters that start a comment |
+| `data_line` | int | [Data starts at line] |
+| `read_field_names`, `field_names_line` | bool, int | [Read field names from line] |
+| `read_units`, `units_line` | bool, int | [Read units from line] |
+| `column_type` | enum | `whitespace`, `fixed` (fixed width), `custom` (delimiter) |
+| `column_delimiter` | string | for `custom` |
+| `column_width` | int | for `fixed` |
+| `column_width_is_const` | bool | [Each column has its own constant width] |
+| `decimal_separator` | enum | `dot`, `comma` |
+| `nan_value` | enum | [Interpret empty value as] `zero`, `nan`, `previous` |
+| `index_field` | string | [Use field as X axis (INDEX)] the field used as the frame index |
+| `index_interpretation` | enum | `none`, `ctime`, `seconds`, `formatted_time`, `fixed_rate` |
+| `time_format` | string | for `formatted_time` |
+| `data_rate` | float | samples per second, for `fixed_rate` |
+| `time_offset` | enum | `date_time`, `file_date`, `relative` |
+| `date_time_offset` | string | ISO 8601 UTC, for `date_time` |
+| `relative_offset` | float | seconds, for `relative` |
+| `update_type` | enum | [Update] `file` (on change), `timer`, `none` |
+| `limit_file_buffer`, `file_buffer_mb` | bool, int | [Limit buffer size] |
+| `use_threads` | bool | [Use threads] |
+
+Defaults are the plugin's own; `describe` gives them.
+
+`ssdb_source` options:
+
+| property | type | meaning |
+|---|---|---|
+| `frame_rate` | float | Hz, > 0 (kst keeps it to 1 mHz); changing it reloads the source |
+| `cache_budget_mb` | int | 16 to 1048576; applies at the next reload |
+
+### 13.6 The data range: `session.data_range`
+
+The *Range* menu and toolbar, applied to every data vector and matrix:
+
+```json
+{"method": "session.data_range", "params": {"action": "back"}}
+```
+→ `{}`
+
+| param | type | default | meaning |
+|---|---|---|---|
+| `action` | enum | required | `back`, `forward` (by `scale` of the range shown), `read_from_end` (*Count from end*), `read_to_end` (*Read to end*), `reload` (re-read every data source) |
+| `scale` | float | `1` | for `back` and `forward`: `0.2` is the small step (Alt+arrow) |
+
+It changes data objects, so it waits at the execution gate (section 6.3).
+
+### 13.7 Changes inside kst (no wire change)
+
+- **Zooms are reported from the zoom code**, not found by polling the plots
+  every 100 ms: `view.range_changed` (12.2.2) is unchanged on the wire,
+  still merged per plot and sent at most every 100 ms.
+- **Unknown top-level elements in a `.kst` file are skipped** with a warning
+  in the log, instead of making the file "malformed", so files written by
+  a newer kst degrade gracefully (`<scripts>` and older kst: 12.4).
+
+### 13.8 Client libraries
+
+Not wire protocol.
+
+#### 13.8.1 pykst: new types
+
+The generated layer gains `Label`, `Legend`, `Box`, `Ellipse`, `Circle`,
+`Line`, `Arrow`, `Picture`, `Svg`, `SharedAxisBox`, `AsciiSource` and
+`SsdbSource`, with factory methods as for other types
+(`k.label("x^2", pos=(0.3, 0.2), font_size=14)`,
+`k.shared_axis_box(plots=[p1, p2], share_y=False)`,
+`k.ascii_source("run.txt", data_line=3, column_type="custom", column_delimiter=",")`).
+`Picture`/`Svg` take `image=` as a path (`str`/`pathlib.Path`, sent as a
+path) or `bytes`. `k.data_range("back", scale=0.2)`.
+
+#### 13.8.2 pykst: asyncio
+
+The blocking API stays as it is (property access on a local socket is
+fast, also in notebooks). What asyncio adds is waiting for events without
+a thread, on the event loop the program (or the Jupyter kernel) already
+runs:
+
+```python
+w = k.watch(data=True, clicks=True)
+async for ev in w:                      # or: ev = await w.next_async(timeout=5)
+    ...
+
+@k.on("click")
+async def clicked(ev):                  # an async handler: runs on the event loop
+    await asyncio.sleep(0.1)            # that was running when it was registered
+    ev.plot.title = f"clicked at {ev.point}"
+
+await k.wait_for_data_async()
+png = await k.export_async(format="png")
+r = await k.call_async("session.info")  # any method, low level
+await k.wait_closed()                   # until the connection closes
+```
+
+- Plain (non-async) handlers keep running on pykst's dispatcher thread, as
+  in phases 3 and 5. An `async def` handler is scheduled with
+  `asyncio.run_coroutine_threadsafe` on the loop that was running when it
+  was registered; registering one with no loop running → `RuntimeError`.
+  In Jupyter a loop always runs, so handlers registered in a cell run
+  between and during later cells.
+- Blocking calls inside an async handler are allowed; they hold the loop
+  for one round trip.
+- The reader thread stays: replies and events are still separated there,
+  and the asyncio side is fed with `loop.call_soon_threadsafe`.
+
+#### 13.8.3 pykst: `reconnect()`
+
+For a long-lived client (a notebook kernel) that outlives kst:
+
+```python
+k = pykst.start(file="flight.kst")
+...                                     # kst is quit, crashes or is restarted
+k.reconnect(timeout=30, restart=False)  # restart=True: start kst again
+```
+
+1. It finds the session by the rule the original `connect()`/`start()`
+   used: the same session name, `file=`, or socket. With `restart=True`,
+   and only for a kst that pykst started, it starts kst again with the
+   same arguments. It waits up to `timeout` seconds for the socket.
+2. It restores what the client had set up: the client name, `watch`
+   settings, actions (same ids, text, icons; the same Python handlers),
+   and open streams (sent `stream.open` again with the same fields; data
+   sent while kst was gone is lost). `@k.on(...)` callbacks live in Python
+   and keep working.
+3. Existing objects keep their handles. If kst opened the same `.kst`
+   file, `P1`, `V3`, ... are the same objects again (short names are saved
+   in the file); otherwise using one raises the usual `no_such_object`.
+   Temporary objects are always gone (section 10.4).
+4. `@k.on("disconnect")` callbacks run when the connection is lost;
+   `@k.on("reconnect")` callbacks run after a reconnect, so the script can
+   rebuild what it needs.
+5. `pykst.connect(..., auto_reconnect=True)` (default `False`): the first
+   call that finds the connection gone tries `reconnect()` once (without
+   `restart`) before raising `ConnectionClosed`.
+
+#### 13.8.4 pykst: Jupyter display
+
+- Every view item object has `_repr_png_()`: `session.export {item, format:
+  "png", size}`. A notebook cell ending in a plot (`p`) shows a picture of
+  it, drawn by kst.
+- `pykst.display_size = (640, 480)` (pixels) sets the size.
+- `k.snapshot(tab=None, size=None)` returns a `Snapshot` of a whole tab
+  (default the current one): `.png` (bytes), `.save(path)`, and
+  `_repr_png_()`.
+- These are still pictures: re-run the cell to refresh; the kst window
+  stays the live view. Live widgets (ipywidgets) are not offered.
+
+#### 13.8.5 `pykst.pyplot`
+
+A thin, hand-written, matplotlib-like layer over the generated API,
+replacing the old `pykstplot.py`. It keeps one implicit client
+(`pyplot.client()`: connects to a running kst, else starts one; or
+`pyplot.use(k)`), a current figure (a tab) and current axes (a plot).
+
+```python
+import numpy as np
+import pykst.pyplot as plt
+
+x = np.linspace(0, 10, 1000)
+plt.subplot(2, 1, 1)
+plt.plot(x, np.sin(x), "r-", label="sin")
+plt.plot(x, np.cos(x), "b--", label="cos")
+plt.legend(); plt.grid(True); plt.title("waves")
+plt.subplot(2, 1, 2)
+plt.semilogy(x, np.exp(x), "k.")
+plt.xlabel("time (s)"); plt.ylim(1, 1e4)
+plt.savefig("waves.png")
+plt.show()
+```
+
+| function | does |
+|---|---|
+| `figure()` | a new tab, made current |
+| `subplot(nrows, ncols, index)` (also `subplot(211)`) | the plot at that grid place on the current tab, created if needed (by `pos`/`size`) |
+| `gca()`, `gcf()` | the current `Plot`, the current tab index |
+| `plot(x, y, fmt, **kw)`, `plot(y)` | a curve; NumPy data become editable vectors, pykst vectors are used as they are. `fmt`: colour `bgrcmykw`, marker `.o+x*sd^v`, line `-`, `--`, `:`, `-.`; keywords `color`, `linewidth`/`lw`, `marker`, `markersize`/`ms`, `linestyle`/`ls`, `label`. Returns the `Curve` |
+| `semilogx`, `semilogy`, `loglog` | `plot` with log axes |
+| `errorbar(x, y, yerr=, xerr=, fmt=)` | a curve with error vectors |
+| `hist(data, bins=10, range=)` | a histogram and its bar curve |
+| `imshow(array, cmap=, vmin=, vmax=)` | an editable matrix and its image (`cmap`: a kst palette name) |
+| `text(x, y, s)` | a label at data coordinates in the current plot (`lock_to_data`) |
+| `xlabel`, `ylabel`, `title` | the plot's labels |
+| `xlim`, `ylim` | fixed ranges (no argument: read the range shown) |
+| `xscale`, `yscale` | `"linear"` or `"log"` |
+| `grid(on=True)` | major grid lines |
+| `legend()` | show the legend |
+| `clf()` | delete the current tab's view items |
+| `savefig(fname, size=)` | `session.export` of the current tab |
+| `show()` | in Jupyter, display the current figure inline; elsewhere nothing (kst's window is already showing it) |
+
+It covers what the old `pykstplot` did (plot, semilogx/y, loglog,
+labels, title, figure, subplot, show, savefig) and the common rest;
+anything else is reached through `gca()` and the full API.
+
+#### 13.8.6 kstrs
+
+- The new types through the generic `create`/`get`/`set`/`call`, plus typed
+  helpers `label(text)`, `legend(plot)`, `shared_axis_box(&[plots])` and
+  `data_range(DataRange, scale)`.
+- `reconnect(timeout, restart)`: as pykst's points 1–3 (client name,
+  `watch_view`/`watch` settings and actions restored). Open `Stream`s must
+  be opened again by the program. No automatic reconnect.
+- No async API (decided 2026-12-16): blocking only; programs that use an
+  async runtime call kstrs from `spawn_blocking`.
+
+### 13.9 Decisions and open questions
+
+- *(decided 2026-12-16, by the user)* Scope of phase 6 as in this section:
+  view items, shared-axis boxes (deleting one breaks it), the rest of the
+  plot dialog's axis tab, right label, both normalize methods, ASCII and
+  ssdb options, Python asyncio for events and waits (no async copy of the
+  generated API), `reconnect()`, `_repr_png_`, `pykst.pyplot`. View items
+  follow the mouse-drop parenting rule.
+- *(decided 2026-12-16)* Out: generated matrices (an editable matrix does
+  the same for scripts), layout boxes, kstrs async, the old Button and
+  LineEdit (replaced by actions), options of other data sources (their
+  plugins have none).
+- Data source options are typed subtypes (`ascii_source`, `ssdb_source`)
+  rather than one untyped `options` object, so `describe`, the generated
+  clients and the docs list them.
+
+## 14. Conformance
 
 `tests/ipc/` holds the conformance tests. They start a private headless kst
 (`--headless --ipc-socket ... --ipc-owned`) and drive it through both
