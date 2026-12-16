@@ -24,6 +24,7 @@
 
 #include <QTime>
 #include <QMenu>
+#include "ipcinteraction.h"
 #include <QMainWindow>
 #include <QGraphicsSceneHoverEvent>
 #include <QGraphicsSceneMouseEvent>
@@ -243,6 +244,10 @@ bool PlotRenderItem::configureFromXml(QXmlStreamReader &xml, ObjectStore *store)
   return validTag;
 }
 
+
+void PlotRenderItem::addClientActions(QMenu &menu, const QPointF &scenePos) {
+  plotItem()->addClientActions(menu, scenePos);
+}
 
 void PlotRenderItem::addToMenuForContextEvent(QMenu &menu) {
   plotItem()->addToMenuForContextEvent(menu);
@@ -611,6 +616,7 @@ void PlotRenderItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event) {
 
 
 void PlotRenderItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) {
+  _doubleClicked = true;   // its release is not a second click
   const QPointF point = plotItem()->mapToProjection(event->pos());
   double range = 4.0*(plotItem()->xMax() - plotItem()->xMin())/double(rect().width());
   double distance = 1000;
@@ -645,6 +651,10 @@ void PlotRenderItem::mousePressEvent(QGraphicsSceneMouseEvent *event) {
     plotItem()->zoomPrevious();
     event->ignore();
   }
+  if (event->button() == Qt::LeftButton) {
+    _leftPressed = true;
+    _pressScreenPos = event->screenPos();
+  }
 
   const QPointF p = event->pos();
   const Qt::KeyboardModifiers modifiers = QApplication::keyboardModifiers();
@@ -670,6 +680,19 @@ void PlotRenderItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event) {
 
   updateCursor(event->pos());
   const QRectF projection = plotItem()->mapToProjection(_selectionRect.rect());
+
+  // A click without a drag, for scripting clients (ipc_protocol.md 12.2.1).
+  if (event->button() == Qt::LeftButton && _leftPressed) {
+    _leftPressed = false;
+    const bool wasDouble = _doubleClicked;
+    _doubleClicked = false;
+    if (!wasDouble && (QPointF(event->screenPos()) - _pressScreenPos).manhattanLength() < 4) {
+      if (Ipc::Interaction *interaction = Ipc::Interaction::self()) {
+        interaction->plotClicked(plotItem(), plotItem()->mapFromScene(event->scenePos()),
+                                 QApplication::keyboardModifiers());
+      }
+    }
+  }
 
   QList<PlotItem*> plots = sharedOrTiedPlots(true, true);
   foreach (PlotItem *plot, plots) {

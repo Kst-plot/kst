@@ -44,6 +44,7 @@
 #include "dialogdefaults.h"
 
 #include <QMenu>
+#include "ipcinteraction.h"
 #include <QDebug>
 #include <QGraphicsSceneMouseEvent>
 #include <QClipboard>
@@ -799,6 +800,13 @@ void PlotItem::createSharedAxisBoxMenu() {
 }
 
 
+
+
+void PlotItem::addClientActions(QMenu &menu, const QPointF &scenePos) {
+  if (Ipc::Interaction *interaction = Ipc::Interaction::self()) {
+    interaction->addToContextMenu(menu, this, scenePos);
+  }
+}
 
 
 void PlotItem::addToMenuForContextEvent(QMenu &menu) {

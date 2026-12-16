@@ -15,8 +15,11 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
+
+#include <deque>
 
 #include "ipcprotocol.h"
 #include "kstapp_export.h"
@@ -60,6 +63,10 @@ class KSTAPP_EXPORT IoServer : public QObject {
     // Marks data.changed and/or ui.changed pending for every connection
     // watching them, and sends what a connection can take now.
     void notify(bool data, bool ui, qint64 serial, qint64 generation);
+    // Queues an event of section 12 (action.triggered, view.clicked,
+    // view.range_changed) for one connection and sends what it can take now
+    // (section 12.5).
+    void queueEvent(quint64 connection, const QString &method, const QJsonObject &params);
 
   Q_SIGNALS:
     void listening(bool ok, const QString &error);
@@ -84,6 +91,9 @@ class KSTAPP_EXPORT IoServer : public QObject {
       bool watchUi = false;
       bool pendingData = false;
       bool pendingUi = false;
+      // Events of section 12, in order; at most MaxQueuedEvents.
+      std::deque<std::pair<QString, QJsonObject>> events;
+      qint64 dropped = 0;
     };
 
     void handleFrame(Connection *c, const QByteArray &json, const QList<QByteArray> &blobs);

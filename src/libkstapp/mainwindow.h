@@ -49,6 +49,7 @@ class TabWidget;
 class View;
 class ViewVectorDialog;
 class NotificationLabel;
+class SessionScripts;
 class DebugNotifier;
 
 
@@ -82,6 +83,8 @@ class MainWindow : public QMainWindow
     // Increases each time the session is cleared (New Session, or before
     // opening a session): every object, and every IPC handle, is gone.
     qint64 sessionGeneration() const { return _sessionGeneration; }
+    QMenu *settingsMenu() const { return _settingsMenu; }
+    SessionScripts *sessionScripts() const { return _sessionScripts; }
 
     // A script's message in the status bar (ipc_protocol.md section 10.5):
     // level 0 info, 1 warning (orange, logged), 2 error (red, logged).
@@ -109,6 +112,7 @@ public Q_SLOTS:
     void showExportGraphicsDialog();
     void showExportVectorsDialog();
     void showLogDialog();
+    void showSessionScriptsDialog();
     void showVectorEditor();
     void showScalarEditor();
     void showMatrixEditor();
@@ -277,6 +281,7 @@ public Q_SLOTS:
     bool _openingFile;
     qint64 _sessionGeneration = 0;
     NotificationLabel *_notification = nullptr;
+    SessionScripts *_sessionScripts = nullptr;
     DebugNotifier *_logIcon = nullptr;
 
     // Shows one summary for the warnings and errors logged while announcements
@@ -339,6 +344,7 @@ public Q_SLOTS:
     QAction *_exportGraphicsAct;
     QAction *_exportVectorsAct;
     QAction *_logAct;
+    QAction *_sessionScriptsAct;
     QAction *_openAct;
     QAction *_saveAct;
     QAction *_saveAsAct;

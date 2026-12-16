@@ -44,7 +44,7 @@ pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOp
 pub use stream::{Dtype, Push, Stream, StreamBuilder};
 
 /// Protocol versions this client speaks, best first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["0.5"];
+pub const PROTOCOL_VERSIONS: &[&str] = &["0.6"];
 
 const FIRST_PING_AFTER: Duration = Duration::from_secs(2);
 const PING_INTERVAL: Duration = Duration::from_secs(3);

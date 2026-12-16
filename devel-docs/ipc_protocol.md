@@ -1970,10 +1970,10 @@ New method of `curve` (`writes: false`):
 | `y_range` | range | all | keep the samples with `y_min ≤ y ≤ y_max` |
 | `errors` | bool | `false` | also return the curve's error vectors that it has, as `x_error`, `y_error`, `x_minus_error`, `y_minus_error` |
 
-- Returns the curve's samples (x and y as the curve uses them: the shorter
-  vector decides the length, as when kst draws it) that lie inside the
-  ranges given, in their original order, with `index`, each sample's
-  position in the curve's vectors. Samples where x or y is NaN are left
+- Returns the curve's samples (x and y as kst draws them: when x and y
+  have different lengths, kst interpolates the shorter to the longer one's
+  length) that lie inside the ranges given, in their original order, with
+  `index`, each sample's position in that sequence. Samples where x or y is NaN are left
   out when a range is given on that axis.
 - `x_range` and `y_range` together keep the samples inside the rectangle,
   so `args: {"x_range": ev.x_range, "y_range": ev.y_range}` gives the
@@ -2015,15 +2015,22 @@ also in `describe`'s pseudo-type `session`):
 | `restart` | enum | `"never"` | `never`, or `on_crash`: start it again if it exits with a non-zero status or is killed by a signal kst did not send |
 
 - Setting `scripts` replaces the list and marks the session modified; it
-  starts and stops nothing. The list is run when a session is loaded
-  (12.4.3). The GUI dialog has *Start* and *Stop* buttons for trying them
-  out.
+  starts nothing, and stops only scripts that were removed from the list
+  (a changed command counts as removed and added). The list is run when a
+  session is loaded (12.4.3). *File → Session Scripts…* has *Run Once*,
+  *Run and Trust* and *Stop* buttons for trying them out.
 - `session.scripts` → `{"scripts": [{"command", "restart", "state",
-  "pid", "exit_code", "restarts"}, ...]}` reports each entry's state:
+  "pid", "exit_code", "restarts", "trusted", "error"}, ...]}` reports each
+  entry: `state` is one of
   `not_started`, `waiting_for_trust` (the prompt is showing),
-  `not_trusted` (the user said no), `running`, `exited` (with
-  `exit_code`), `crashed` (gave up restarting), `disabled` (non-interactive
-  mode without the opt-in, 12.4.5). A read.
+  `not_trusted` (the user said no), `disabled` (non-interactive mode
+  without the opt-in, 12.4.5), `running`, `restarting` (waiting to start
+  again after a crash), `stopped` (by kst or the user), `exited` (it ended
+  by itself, or could not start: `exit_code` is its status, `null` if a
+  signal killed it; `error` says why it could not start), `crashed` (kst
+  gave up restarting it). `pid` is set while it runs; `restarts` counts
+  restarts after crashes; `trusted` says whether the user trusts the
+  command in this folder (12.4.4). A read.
 
 #### 12.4.2 The command
 

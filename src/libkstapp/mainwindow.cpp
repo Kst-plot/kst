@@ -11,6 +11,8 @@
  ***************************************************************************/
 
 #include "mainwindow.h"
+#include "sessionscripts.h"
+#include "sessionscriptsdialog.h"
 #include "notificationlabel.h"
 #include "dialog.h"
 #include "boxitem.h"
@@ -123,6 +125,7 @@ MainWindow::MainWindow() :
     _sessionFileName(QString()),
     _sessionNameSet(false)
 {
+  _sessionScripts = new SessionScripts(this);
   _doc = new Document(this);
   _videoMapper = new QSignalMapper(this);
 
@@ -358,6 +361,7 @@ void MainWindow::newDoc(bool force) {
       _debugDialog->setObjectStore(0);
     }
 
+    _sessionScripts->sessionClosing();
     tabWidget()->clear();
     cleanup();
     delete _doc;
@@ -1319,6 +1323,10 @@ void MainWindow::createActions() {
   _logAct->setIcon(KstGetIcon("new-log-event"));
   connect(_logAct, SIGNAL(triggered()), this, SLOT(showLogDialog()));
 
+  _sessionScriptsAct = new QAction(tr("Session Scr&ipts..."), this);
+  _sessionScriptsAct->setStatusTip(tr("Programs this session runs when it is opened"));
+  connect(_sessionScriptsAct, &QAction::triggered, this, &MainWindow::showSessionScriptsDialog);
+
   _newTabAct = new QAction(tr("&New Tab"), this);
   _newTabAct->setStatusTip(tr("Create a new tab"));
   _newTabAct->setIcon(KstGetIcon("tab-new"));
@@ -1750,6 +1758,7 @@ void MainWindow::createMenus() {
   _fileMenu->addAction(_exportGraphicsAct);
   _fileMenu->addAction(_exportVectorsAct);
   _fileMenu->addAction(_logAct);
+  _fileMenu->addAction(_sessionScriptsAct);
   _fileMenu->addSeparator();
   // Tabs
   _fileMenu->addAction(_newTabAct);
@@ -2589,6 +2598,18 @@ void MainWindow::showExportVectorsDialog() {
     _exportVectors->activateWindow();
   }
   _exportVectors->show();
+}
+
+
+void MainWindow::showSessionScriptsDialog() {
+  SessionScriptsDialog *d = findChild<SessionScriptsDialog *>();
+  if (!d) {
+    d = new SessionScriptsDialog(_sessionScripts, this);
+    connect(d, &SessionScriptsDialog::edited, this, [this]() { _doc->setChanged(true); });
+  }
+  d->show();
+  d->raise();
+  d->activateWindow();
 }
 
 

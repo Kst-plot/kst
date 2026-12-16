@@ -12,6 +12,8 @@
 
 #include "ipcserver.h"
 #include "ipcexport.h"
+#include "ipcinteraction.h"
+#include "sessionscripts.h"
 #include "ipciothread.h"
 #include "ipcprotocol.h"
 #include "ipcqueue.h"
@@ -45,6 +47,7 @@
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPixmap>
 #include <QTabBar>
 
 #include <climits>
@@ -207,6 +210,16 @@ bool Server::start() {
   if (kstApp && kstApp->mainWindow()) {
     connect(kstApp->mainWindow(), &MainWindow::sessionReset, this, [this]() { markChanged(true, true); });
   }
+  // Section 12: events go to one connection, through the I/O thread.
+  _interaction = new Interaction(
+    [this](quint64 connection, const QString &method, const QJsonObject &params) {
+      if (_io && !_shutDown) {
+        QMetaObject::invokeMethod(_io, [io = _io, connection, method, params]() {
+          io->queueEvent(connection, method, params);
+        }, Qt::QueuedConnection);
+      }
+    },
+    [this](quint64 connection) { return _shared->clientName(connection); }, this);
   _uiTimer.setInterval(UiCheckMs);
   connect(&_uiTimer, &QTimer::timeout, this, &Server::checkUi);
   connect(qApp, &QCoreApplication::aboutToQuit, this, &Server::shutdown);
@@ -270,6 +283,9 @@ static const QStringList &readMethods() {
                              QStringLiteral("session.get"), QStringLiteral("session.tabs"),
                              QStringLiteral("session.export"), QStringLiteral("session.watch"),
                              QStringLiteral("session.notify"), QStringLiteral("stream.list"),
+                             QStringLiteral("action.add"), QStringLiteral("action.set"),
+                             QStringLiteral("action.remove"), QStringLiteral("action.list"),
+                             QStringLiteral("session.scripts"),
                              // not gated: it does not touch the session (section 11.4)
                              QStringLiteral("stream.append")};
   return m;
@@ -609,6 +625,154 @@ static int checkTab(const Value &v, const QString &method, const QString &name) 
 }
 
 /***************************************************************************/
+/* Client actions: action.* (section 12.1)                                 */
+/***************************************************************************/
+
+static const qsizetype MaxIconBytes = 1024 * 1024;
+
+// The icon param: a theme name, or the bytes of an image (section 12.1).
+static void readIcon(Context &ctx, const QJsonObject &params, const QString &method, Interaction::Action *a) {
+  const QJsonValue v = params.value(QStringLiteral("icon"));
+  a->icon = QIcon();
+  a->iconName.clear();
+  a->iconImage = false;
+  if (v.isUndefined() || v.isNull()) {
+    return;
+  }
+  if (v.isString()) {
+    a->iconName = v.toString();
+    if (QIcon::hasThemeIcon(a->iconName)) {
+      a->icon = QIcon::fromTheme(a->iconName);
+    } else {
+      Debug::self()->log(QObject::tr("%1: the desktop has no icon '%2'").arg(method, a->iconName), Debug::Warning);
+    }
+    return;
+  }
+  const Value bytes = Objects::convert(ctx, TypeDesc::array(1), v, method, QStringLiteral("icon"));
+  if (bytes.array.size() > MaxIconBytes) {
+    fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'icon' is larger than 1 MiB").arg(method),
+         paramData(method, QStringLiteral("icon")));
+  }
+  QByteArray data;
+  data.resize(bytes.array.size());
+  for (qsizetype i = 0; i < bytes.array.size(); ++i) {
+    data[i] = char(quint8(qBound(0.0, bytes.array.at(i), 255.0)));
+  }
+  a->iconImage = true;
+  QPixmap pixmap;
+  if (pixmap.loadFromData(data)) {
+    a->icon = QIcon(pixmap);
+  } else {
+    Debug::self()->log(QObject::tr("%1: kst cannot read the icon image").arg(method), Debug::Warning);
+  }
+}
+
+static QJsonObject actionJson(const Interaction::Action &a) {
+  QJsonObject o;
+  o.insert(QStringLiteral("id"), a.id);
+  o.insert(QStringLiteral("text"), a.text);
+  o.insert(QStringLiteral("where"), a.where);
+  o.insert(QStringLiteral("tooltip"), a.tooltip);
+  o.insert(QStringLiteral("checkable"), a.checkable);
+  o.insert(QStringLiteral("checked"), a.checked);
+  o.insert(QStringLiteral("enabled"), a.enabled);
+  if (!a.iconName.isEmpty()) {
+    o.insert(QStringLiteral("icon"), a.iconName);
+  } else if (a.iconImage) {
+    o.insert(QStringLiteral("icon"), true);
+  } else {
+    o.insert(QStringLiteral("icon"), QJsonValue::Null);
+  }
+  return o;
+}
+
+QJsonValue Server::actionMethod(Context &ctx, const QString &method, const QJsonObject &params) {
+  if (!_interaction) {
+    fail(ErrorCode::OperationFailed, QStringLiteral("%1: kst has no main window").arg(method), QJsonObject());
+  }
+  auto idOf = [&](bool mustExist) {
+    const QString id = param(ctx, params, QStringLiteral("id"), TypeDesc::String, method, true).s;
+    if (id.isEmpty() || id.size() > 64) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'id' must have 1 to 64 characters").arg(method),
+           paramData(method, QStringLiteral("id")));
+    }
+    if (mustExist && !_interaction->hasAction(ctx.connection, id)) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: this connection has no action '%2'").arg(method, id),
+           paramData(method, QStringLiteral("id")));
+    }
+    return id;
+  };
+  auto boolParam = [&](const QString &name, bool *out) {
+    const Value v = param(ctx, params, name, TypeDesc::Bool, method, false);
+    if (!v.isNull) {
+      *out = v.b;
+    }
+  };
+  auto stringParam = [&](const QString &name, QString *out) {
+    const Value v = param(ctx, params, name, TypeDesc::String, method, false);
+    if (!v.isNull) {
+      *out = v.s;
+    }
+  };
+
+  if (method == QLatin1String("action.add")) {
+    checkKnown(params, {QStringLiteral("id"), QStringLiteral("text"), QStringLiteral("where"), QStringLiteral("tooltip"),
+                        QStringLiteral("checkable"), QStringLiteral("checked"), QStringLiteral("enabled"),
+                        QStringLiteral("icon")}, method);
+    Interaction::Action a;
+    a.id = idOf(false);
+    a.text = param(ctx, params, QStringLiteral("text"), TypeDesc::String, method, true).s;
+    a.where = QStringLiteral("plot");
+    stringParam(QStringLiteral("where"), &a.where);
+    if (!Interaction::places().contains(a.where)) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: 'where' must be one of %2, not '%3'")
+             .arg(method, Interaction::places().join(QStringLiteral(", ")), a.where),
+           paramData(method, QStringLiteral("where")));
+    }
+    stringParam(QStringLiteral("tooltip"), &a.tooltip);
+    boolParam(QStringLiteral("checkable"), &a.checkable);
+    boolParam(QStringLiteral("checked"), &a.checked);
+    boolParam(QStringLiteral("enabled"), &a.enabled);
+    readIcon(ctx, params, method, &a);
+    _interaction->addAction(ctx.connection, a);
+    return QJsonObject();
+  }
+  if (method == QLatin1String("action.set")) {
+    checkKnown(params, {QStringLiteral("id"), QStringLiteral("text"), QStringLiteral("tooltip"),
+                        QStringLiteral("checked"), QStringLiteral("enabled"), QStringLiteral("icon")}, method);
+    Interaction::Action a = _interaction->action(ctx.connection, idOf(true));
+    stringParam(QStringLiteral("text"), &a.text);
+    stringParam(QStringLiteral("tooltip"), &a.tooltip);
+    boolParam(QStringLiteral("checked"), &a.checked);
+    boolParam(QStringLiteral("enabled"), &a.enabled);
+    if (params.contains(QStringLiteral("icon"))) {
+      readIcon(ctx, params, method, &a);
+    }
+    _interaction->updateAction(ctx.connection, a);
+    return QJsonObject();
+  }
+  if (method == QLatin1String("action.remove")) {
+    checkKnown(params, {QStringLiteral("id")}, method);
+    _interaction->removeAction(ctx.connection, idOf(true));
+    return QJsonObject();
+  }
+  if (method == QLatin1String("action.list")) {
+    checkKnown(params, {}, method);
+    QJsonArray list;
+    for (const Interaction::Action &a : _interaction->actions(ctx.connection)) {
+      list.append(actionJson(a));
+    }
+    QJsonObject r;
+    r.insert(QStringLiteral("actions"), list);
+    return r;
+  }
+  QJsonObject d;
+  d.insert(QStringLiteral("method"), method);
+  fail(ErrorCode::UnknownMethod, QStringLiteral("no method '%1'").arg(method), d);
+}
+
+/***************************************************************************/
 /* IPC data sources: stream.* (section 11)                                 */
 /***************************************************************************/
 
@@ -751,6 +915,7 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
   if (method == QLatin1String("object.delete")) return Objects::remove(ctx, params);
 
   if (method.startsWith(QLatin1String("stream."))) return streamMethod(ctx, method, params);
+  if (method.startsWith(QLatin1String("action."))) return actionMethod(ctx, method, params);
 
   if (method == QLatin1String("session.info")) {
     checkKnown(params, {}, method);
@@ -886,6 +1051,12 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
     mw->notify(message, levels.indexOf(level), timeout.isNull ? 10000 : int(qMin<qint64>(timeout.i, INT_MAX)));
     return QJsonObject();
   }
+  if (method == QLatin1String("session.scripts")) {
+    checkKnown(params, {}, method);
+    QJsonObject r;
+    r.insert(QStringLiteral("scripts"), mw->sessionScripts()->status());
+    return r;
+  }
   if (method == QLatin1String("session.wait_for_data")) {
     checkKnown(params, {}, method);
     UpdateManager::self()->doUpdates(true);
@@ -921,11 +1092,17 @@ static QString iso(const QDateTime &t) {
 
 QJsonObject Server::sessionWatch(Context &ctx, const QJsonObject &params) {
   const QString method = QStringLiteral("session.watch");
-  checkKnown(params, {QStringLiteral("data"), QStringLiteral("ui")}, method);
+  checkKnown(params, {QStringLiteral("data"), QStringLiteral("ui"), QStringLiteral("clicks"),
+                      QStringLiteral("ranges")}, method);
   const Value data = param(ctx, params, QStringLiteral("data"), TypeDesc::Bool, method, false);
   const Value ui = param(ctx, params, QStringLiteral("ui"), TypeDesc::Bool, method, false);
+  const Value clicks = param(ctx, params, QStringLiteral("clicks"), TypeDesc::Bool, method, false);
+  const Value ranges = param(ctx, params, QStringLiteral("ranges"), TypeDesc::Bool, method, false);
   const int d = data.isNull ? -1 : int(data.b);
   const int u = ui.isNull ? -1 : int(ui.b);
+  if (_interaction) {
+    _interaction->setWatch(ctx.connection, clicks.isNull ? -1 : int(clicks.b), ranges.isNull ? -1 : int(ranges.b));
+  }
   // Queued before this request's response, so the I/O thread has the new
   // flags by the time the client reads the response.
   QMetaObject::invokeMethod(_io, [io = _io, c = ctx.connection, d, u]() { io->setWatch(c, d, u); },
@@ -950,6 +1127,10 @@ QJsonObject Server::sessionWatch(Context &ctx, const QJsonObject &params) {
 void Server::connectionClosed(quint64 connection) {
   // Its streams have no producer any more; their data stays (section 11.2).
   StreamRegistry::self()->dropProducer(connection);
+  // Its actions leave the menus and toolbar (section 12.1).
+  if (_interaction && !_shutDown) {
+    _interaction->connectionClosed(connection);
+  }
   if (_shutDown || !kstApp || !kstApp->mainWindow()) {
     return;
   }
@@ -1110,6 +1291,9 @@ static QList<PropInfo> sessionProps() {
       QStringLiteral("Minimum time between update cycles."));
   add(QStringLiteral("window_state"), TypeDesc::enumOf(windowStates()),
       QStringLiteral("The main window. Ignored when headless."));
+  add(QStringLiteral("scripts"), TypeDesc::listOf(TypeDesc::make(TypeDesc::Object)),
+      QStringLiteral("Programs the session runs when it is opened: [{command, restart}], restart \"never\" or "
+                     "\"on_crash\". Setting it starts and stops nothing (removing a running script stops it)."));
   return props;
 }
 
@@ -1161,6 +1345,15 @@ QJsonObject Server::sessionGet(const QJsonObject &params) const {
         s = QStringLiteral("maximized");
       }
       values.insert(n, s);
+    } else if (n == QLatin1String("scripts")) {
+      QJsonArray list;
+      for (const SessionScripts::Script &script : mw->sessionScripts()->scripts()) {
+        QJsonObject o;
+        o.insert(QStringLiteral("command"), script.command);
+        o.insert(QStringLiteral("restart"), script.restartOnCrash ? QStringLiteral("on_crash") : QStringLiteral("never"));
+        list.append(o);
+      }
+      values.insert(n, list);
     }
   }
   QJsonObject r;
@@ -1196,6 +1389,33 @@ QJsonObject Server::sessionSet(Context &ctx, const QJsonObject &params) {
   if (values.contains(QStringLiteral("current_tab"))) {
     checkTab(values.value(QStringLiteral("current_tab")), method, QStringLiteral("current_tab"));
   }
+  QList<SessionScripts::Script> scripts;
+  if (props.contains(QStringLiteral("scripts"))) {
+    const QString name = QStringLiteral("scripts");
+    for (const QJsonValue &v : props.value(name).toArray()) {
+      const QJsonObject o = v.toObject();
+      for (auto k = o.constBegin(); k != o.constEnd(); ++k) {
+        if (k.key() != QLatin1String("command") && k.key() != QLatin1String("restart")) {
+          fail(ErrorCode::InvalidParams, QStringLiteral("%1: a script has no member '%2'").arg(method, k.key()),
+               paramData(method, name));
+        }
+      }
+      SessionScripts::Script script;
+      script.command = o.value(QStringLiteral("command")).toString();
+      if (script.command.trimmed().isEmpty() || SessionScripts::commandWords(script.command).isEmpty()) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("%1: each script needs a 'command'").arg(method),
+             paramData(method, name));
+      }
+      const QString restart = o.value(QStringLiteral("restart")).toString(QStringLiteral("never"));
+      if (restart != QLatin1String("never") && restart != QLatin1String("on_crash")) {
+        fail(ErrorCode::InvalidParams,
+             QStringLiteral("%1: 'restart' must be never or on_crash, not '%2'").arg(method, restart),
+             paramData(method, name));
+      }
+      script.restartOnCrash = restart == QLatin1String("on_crash");
+      scripts << script;
+    }
+  }
   if (values.contains(QStringLiteral("update_period_ms")) && values.value(QStringLiteral("update_period_ms")).i < 0) {
     fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'update_period_ms' must be >= 0").arg(method),
          paramData(method, QStringLiteral("update_period_ms")));
@@ -1222,6 +1442,11 @@ QJsonObject Server::sessionSet(Context &ctx, const QJsonObject &params) {
         mw->showMaximized();
       } else {
         mw->hide();
+      }
+    } else if (p.name == QLatin1String("scripts")) {
+      if (scripts != mw->sessionScripts()->scripts()) {
+        mw->sessionScripts()->setScripts(scripts);
+        mw->document()->setChanged(true);
       }
     }
   }
@@ -1447,6 +1672,8 @@ QJsonObject Server::describe(const QJsonObject &params) const {
     {"session.remove_tab", true, "Removes a tab and its view items: {index}."},
     {"session.rename_tab", true, "Renames a tab: {index, name}."},
     {"session.cleanup_layout", true, "Cleans up a tab's layout: {tab?, columns?}."},
+    {"session.scripts", false, "The session scripts and their state: -> {scripts: [{command, restart, state, pid, "
+                               "exit_code, restarts, trusted, error}]}."},
     {"session.wait_for_data", true, "Runs an update cycle now and answers when it is done."},
     {"session.quit", true, "Quits kst without asking to save."},
     {"session.export", false, "Renders tabs or one view item to a graphics file, or returns the file's bytes: "
@@ -1458,6 +1685,12 @@ QJsonObject Server::describe(const QJsonObject &params) const {
     {"stream.close", true, "Stops producing a source; its data stays: {name}."},
     {"stream.delete", true, "Frees a source's data now: {name}."},
     {"stream.list", false, "Lists the IPC data sources: -> {streams}."},
+    {"action.add", false, "Adds an entry to a plot's context menu, the Scripts toolbar or the Scripts menu: "
+                          "{id, text, where?, tooltip?, checkable?, checked?, enabled?, icon?}. "
+                          "Choosing it sends action.triggered."},
+    {"action.set", false, "Changes an action of this connection: {id, text?, tooltip?, checked?, enabled?, icon?}."},
+    {"action.remove", false, "Removes an action of this connection: {id}."},
+    {"action.list", false, "Lists this connection's actions: -> {actions}."},
   };
   QJsonObject methods;
   for (const MethodDoc &m : methodDocs) {
