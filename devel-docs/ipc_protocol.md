@@ -296,6 +296,14 @@ connection first (`hello_required`).
              "max_blobs": 65536}}}
 ```
 
+- `client.name`: what to call this client when showing it to the user
+  (*Scripts* tooltips, `ping`'s `running`, kst's log). *(since 0.6)* The
+  client libraries default it to the program's name (pykst: the basename
+  of `sys.argv[0]`, or the module name for `python -m`; kstrs: the basename
+  of the executable), falling back to `"pykst"` / `"kstrs"` when there is
+  no program (interactive Python, `python -c`, Jupyter); `connect(...,
+  client_name=...)` overrides it. `client.version` and `client.language`
+  describe the client library.
 - `protocol_versions`: every version the client can speak. kst picks the
   highest one it also speaks, or fails with `version_mismatch` (data:
   `server_version`, `client_versions`) and keeps the connection open so the
@@ -2252,7 +2260,8 @@ also return these events.
   for zooms (user events; autoscaling is state, polled as in section 10).
   One `where` parameter. Bare program names are looked up in kst's
   `$PATH`. Each script runs in its own process group, which kst signals
-  as a whole (suggested in a review by another model).
+  as a whole (suggested in a review by another model). Client libraries
+  default `client.name` to the program's name (5.1).
 
 ## 13. Conformance
 
