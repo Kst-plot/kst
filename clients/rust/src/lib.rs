@@ -676,6 +676,9 @@ impl Client {
 
     /// Reads one message and its blobs, handling events. `None` if `deadline` passed first.
     fn read_message(&mut self, deadline: Option<Instant>) -> Result<Option<(Value, Vec<Vec<u8>>)>> {
+        // A deadline already past still reads what has arrived, once, without waiting:
+        // poll_events and poll_notifications pass Instant::now().
+        let mut polled = false;
         loop {
             if self.buffer.len() >= 8 {
                 let length = u32::from_le_bytes(self.buffer[0..4].try_into().unwrap());
@@ -713,7 +716,23 @@ impl Client {
                 Some(d) => {
                     let now = Instant::now();
                     if now >= d {
-                        return Ok(None);
+                        if polled {
+                            return Ok(None);
+                        }
+                        polled = true;
+                        self.stream.set_nonblocking(true).ok();
+                        let mut chunk = [0u8; 65536];
+                        let r = self.stream.read(&mut chunk);
+                        self.stream.set_nonblocking(false).ok();
+                        match r {
+                            Ok(0) => self.closed = true,
+                            Ok(n) => self.buffer.extend_from_slice(&chunk[..n]),
+                            Err(e) if e.kind() == IoErrorKind::WouldBlock || e.kind() == IoErrorKind::Interrupted => {
+                                return Ok(None);
+                            }
+                            Err(_) => self.closed = true,
+                        }
+                        continue;
                     }
                     Some((d - now).max(Duration::from_millis(1)))
                 }

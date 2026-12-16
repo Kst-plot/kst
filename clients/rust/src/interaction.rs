@@ -629,6 +629,27 @@ mod tests {
     }
 
     #[test]
+    fn poll_events_reads_what_has_arrived() {
+        use std::io::Write;
+        let (a, mut b) = UnixStream::pair().unwrap();
+        let mut k = offline_client();
+        k.stream = a;
+        let message = json!({"method": "action.triggered", "params": {"generation": 3, "id": "pause", "checked": true}});
+        let body = serde_json::to_vec(&message).unwrap();
+        let mut frame = Vec::new();
+        frame.extend_from_slice(&(body.len() as u32 + 4).to_le_bytes());
+        frame.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        frame.extend_from_slice(&body);
+        b.write_all(&frame).unwrap();
+        let events = k.poll_events().unwrap();
+        assert_eq!(events.len(), 1);
+        let ViewEvent::Action(e) = &events[0] else { panic!() };
+        assert_eq!((e.id.as_str(), e.checked), ("pause", Some(true)));
+        // Nothing more: returns at once.
+        assert!(k.poll_events().unwrap().is_empty());
+    }
+
+    #[test]
     fn icons_are_checked() {
         let mut att = Attachments::new();
         assert_eq!(icon_value(&Some(Icon::Theme("x".into())), &mut att).unwrap(), json!("x"));
