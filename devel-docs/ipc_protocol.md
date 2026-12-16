@@ -2115,13 +2115,25 @@ and logs that it did not run them.
 
 #### 12.4.6 Lifetime and output
 
+- **Process group:** each script runs in a process group of its own
+  (`setpgid(0, 0)` in the child before it starts), and kst signals the
+  whole group, so programs a shell or wrapper started (`sh -c 'a; b'`, a
+  wrapper without `exec`) stop with it. A process that leaves the group
+  itself (`setsid`, daemonizing) is not signalled. A side effect: a Ctrl-C
+  in the terminal kst was started from does not reach the scripts; kst
+  stops them as below.
 - **Stopping:** when the session closes (*File → New*, opening another
   `.kst`, `session.clear`, `session.open`, *Stop* in the dialog) or kst
-  quits, kst sends each running script **SIGTERM**, and SIGKILL to those
-  still running 3 s later (on quit, kst waits for them, at most those
-  3 s). Reopening the same file stops the scripts and starts them again.
-- **If kst dies** (crash, SIGKILL), Linux sends the scripts SIGTERM too
-  (`PR_SET_PDEATHSIG`), so none are left behind.
+  quits, kst sends each running script's process group **SIGTERM**, and
+  SIGKILL to the group if the script is still running 3 s later (on quit,
+  kst waits for them, at most those 3 s). Reopening the same file stops
+  the scripts and starts them again.
+- **If kst dies** (crash, SIGKILL), Linux sends the script SIGTERM
+  (`PR_SET_PDEATHSIG`). That reaches only the program kst started, not
+  programs *it* started, which may be left running: wrappers should end
+  with `exec` (`exec venv/bin/python alert.py`) so the program replaces
+  the shell. (A supervisor process or a cgroup per script would close
+  this gap; not in 0.6.)
 - **Restart** (`restart: "on_crash"`): after an exit with a non-zero
   status, or death by a signal kst did not send, kst starts it again after
   1 s, then 2, 4, … up to 60 s between tries. After 5 crashes within
@@ -2238,7 +2250,9 @@ also return these events.
   the top of the context menu; one shared *Scripts* toolbar and menu;
   optional icons (theme name or image bytes). `view.range_changed` only
   for zooms (user events; autoscaling is state, polled as in section 10).
-  One `where` parameter.
+  One `where` parameter. Bare program names are looked up in kst's
+  `$PATH`. Each script runs in its own process group, which kst signals
+  as a whole (suggested in a review by another model).
 
 ## 13. Conformance
 
