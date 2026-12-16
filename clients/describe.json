@@ -17,6 +17,22 @@
   "version_mismatch": 1
  },
  "methods": {
+  "action.add": {
+   "doc": "Adds an entry to a plot's context menu, the Scripts toolbar or the Scripts menu: {id, text, where?, tooltip?, checkable?, checked?, enabled?, icon?}. Choosing it sends action.triggered.",
+   "writes": false
+  },
+  "action.list": {
+   "doc": "Lists this connection's actions: -> {actions}.",
+   "writes": false
+  },
+  "action.remove": {
+   "doc": "Removes an action of this connection: {id}.",
+   "writes": false
+  },
+  "action.set": {
+   "doc": "Changes an action of this connection: {id, text?, tooltip?, checked?, enabled?, icon?}.",
+   "writes": false
+  },
   "cancel": {
    "doc": "Removes requests that have not started from the queue.",
    "writes": false
@@ -101,6 +117,10 @@
    "doc": "Saves the session: {file?} -> {file}.",
    "writes": true
   },
+  "session.scripts": {
+   "doc": "The session scripts and their state: -> {scripts: [{command, restart, state, pid, exit_code, restarts, trusted, error}]}.",
+   "writes": false
+  },
   "session.set": {
    "doc": "Sets session properties: {props}.",
    "writes": true
@@ -134,7 +154,7 @@
    "writes": true
   }
  },
- "protocol_version": "0.5",
+ "protocol_version": "0.6",
  "types": {
   "activity_level": {
    "abstract": false,
@@ -1755,7 +1775,36 @@
    "doc": "y against x, with optional error bars.",
    "handle_prefix": "C",
    "inherits": "relation",
-   "methods": {},
+   "methods": {
+    "data": {
+     "args": {
+      "errors": {
+       "default": false,
+       "doc": "Also return x_error, y_error, x_minus_error, y_minus_error, those the curve has.",
+       "type": {
+        "kind": "bool"
+       }
+      },
+      "x_range": {
+       "doc": "Keep samples with x_min <= x <= x_max.",
+       "type": {
+        "kind": "range"
+       }
+      },
+      "y_range": {
+       "doc": "Keep samples with y_min <= y <= y_max.",
+       "type": {
+        "kind": "range"
+       }
+      }
+     },
+     "doc": "The curve's samples inside x_range and/or y_range (all without either), in their order: {x, y, index}, and with errors=true the error vectors it has. index is each sample's position in the curve. Selected in kst, so only those samples are sent.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
    "properties": {
     "bar_fill_color": {
      "access": "rw",
@@ -9529,6 +9578,16 @@
       "kind": "bool"
      }
     },
+    "scripts": {
+     "access": "rw",
+     "doc": "Programs the session runs when it is opened: [{command, restart}], restart \"never\" or \"on_crash\". Setting it starts and stops nothing (removing a running script stops it).",
+     "type": {
+      "items": {
+       "kind": "object"
+      },
+      "kind": "list"
+     }
+    },
     "update_period_ms": {
      "access": "rw",
      "doc": "Minimum time between update cycles.",
@@ -9555,7 +9614,8 @@
     "current_tab",
     "paused",
     "update_period_ms",
-    "window_state"
+    "window_state",
+    "scripts"
    ]
   },
   "shift": {

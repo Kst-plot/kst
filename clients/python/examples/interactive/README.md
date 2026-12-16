@@ -1,6 +1,6 @@
 # Interactive examples
 
-Scripts that show kst's live features (protocol section 10) and ask you to do
+Scripts that show kst's live features (protocol sections 10 and 12) and ask you to do
 something in the kst window along the way. Unlike the scripts in `examples/`,
 they are not run by the tests: they wait for you.
 
@@ -18,3 +18,4 @@ try them with a kst you built, from `clients/python`:
 | `dialog_conflicts.py` | edit dialogs while a script changes the same object |
 | `watch_view.py` | `watch(ui=True)` with callbacks: zoom and see the ranges a plot shows |
 | `event_monitor.py` | an event monitor counting matches in live data; its `A` name kept on save |
+| `fit_lorentzian.py` | `action(where="curve")`: zoom on a peak, right-click it, *Fit Lorentzian* fits what is in view (`curve.data`); clicks and zooms as events |

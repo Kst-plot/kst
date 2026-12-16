@@ -33,6 +33,7 @@ namespace Ipc {
 
 class IoServer;
 class Shared;
+class Interaction;
 struct Job;
 struct Context;
 
@@ -98,6 +99,7 @@ class KSTAPP_EXPORT Server : public QObject {
     QJsonObject sessionExport(Context &ctx, const QJsonObject &params);
     QJsonObject sessionWatch(Context &ctx, const QJsonObject &params);
     QJsonValue streamMethod(Context &ctx, const QString &method, const QJsonObject &params);
+    QJsonValue actionMethod(Context &ctx, const QString &method, const QJsonObject &params);
     QByteArray uiFingerprint() const;
 
     ObjectStore *store() const;
@@ -122,6 +124,8 @@ class KSTAPP_EXPORT Server : public QObject {
     QSet<quint64> _uiWatchers;
     QTimer _uiTimer;
     QByteArray _uiPrint;
+    // Client actions, clicks and zooms (section 12).
+    Interaction *_interaction = nullptr;
 };
 
 }

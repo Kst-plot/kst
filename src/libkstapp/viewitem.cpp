@@ -1233,7 +1233,7 @@ void ViewItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
   QMenu menu;
 
   addTitle(&menu);
-
+  addClientActions(menu, event->scenePos());
 
   //if (!(lockParent() || (parentViewItem() && parentViewItem()->lockParent()))) {
   QMenu *layoutMenu = menu.addMenu(tr("Cleanup Layout"));
@@ -1271,6 +1271,11 @@ bool ViewItem::dataPosLockable() const {
 
 void ViewItem::addToMenuForContextEvent(QMenu &menu) {
   Q_UNUSED(menu);
+}
+
+void ViewItem::addClientActions(QMenu &menu, const QPointF &scenePos) {
+  Q_UNUSED(menu);
+  Q_UNUSED(scenePos);
 }
 
 void ViewItem::startDragging(QWidget *widget, const QPointF& hotspot) {

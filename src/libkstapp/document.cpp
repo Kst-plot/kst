@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "document.h"
+#include "sessionscripts.h"
 #include "ipcregistry.h"
 #include "mainwindow.h"
 #include "sessionmodel.h"
@@ -210,6 +211,22 @@ bool Document::save(const QString& to) {
   }
   xml.writeEndElement();
 
+  // Programs the session runs (ipc_protocol.md section 12.4).  Written only
+  // when there are some: kst 3.2 and older refuse files with this element.
+  const QList<SessionScripts::Script> scripts = _win->sessionScripts()->scripts();
+  if (!scripts.isEmpty()) {
+    xml.writeStartElement("scripts");
+    for (const SessionScripts::Script &script : scripts) {
+      xml.writeStartElement("script");
+      xml.writeAttribute("command", script.command);
+      if (script.restartOnCrash) {
+        xml.writeAttribute("restart", "on_crash");
+      }
+      xml.writeEndElement();
+    }
+    xml.writeEndElement();
+  }
+
   xml.writeEndDocument();
 
   setChanged(false);
@@ -286,7 +303,8 @@ bool Document::open(const QString& file) {
   QXmlStreamReader xml;
   xml.setDevice(&f);
 
-  enum State { Unknown=0, Data, Variables, Objects, Relations, Graphics, View };
+  enum State { Unknown=0, Data, Variables, Objects, Relations, Graphics, View, Scripts };
+  QList<SessionScripts::Script> scripts;
   State state = Unknown;
   int currentTab = 0;
 
@@ -332,6 +350,11 @@ bool Document::open(const QString& file) {
         state = Graphics;
         QXmlStreamAttributes attrs = xml.attributes();
         currentTab = attrs.value("currentTab").toString().toInt();
+      } else if (n == "scripts") {
+        if (state != Unknown) {
+          malformed();
+        }
+        state = Scripts;
       } else {
         switch (state) {
           case Objects:
@@ -414,6 +437,16 @@ bool Document::open(const QString& file) {
           case Relations:
             RelationFactory::parse(objectStore(), xml);
             break;
+          case Scripts:
+            if (n == "script") {
+              SessionScripts::Script script;
+              script.command = xml.attributes().value("command").toString();
+              script.restartOnCrash = xml.attributes().value("restart") == QLatin1String("on_crash");
+              if (!script.command.trimmed().isEmpty()) {
+                scripts << script;
+              }
+            }
+            break;
           case Unknown:
             malformed();
             break;
@@ -440,6 +473,8 @@ bool Document::open(const QString& file) {
       } else if (n == "relations") {
         state = Unknown;
       } else if (n == "graphics") {
+        state = Unknown;
+      } else if (n == "scripts") {
         state = Unknown;
       }
     }
@@ -512,6 +547,9 @@ bool Document::open(const QString& file) {
 
 
   UpdateServer::self()->requestUpdateSignal();
+
+  // Start the session's scripts, or ask (section 12.4.3).
+  _win->sessionScripts()->sessionLoaded(file, scripts);
 
   return _isOpen = true;
 }

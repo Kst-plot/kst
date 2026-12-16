@@ -26,7 +26,7 @@ from . import errors
 log = logging.getLogger("pykst")
 
 #: Protocol versions this client speaks, best first.
-PROTOCOL_VERSIONS = ["0.5"]
+PROTOCOL_VERSIONS = ["0.6"]
 
 # Section 7 of the spec: ping when a response is slow, give up when pings
 # go unanswered.
@@ -152,8 +152,9 @@ class Connection:
         self._reader.start()
         try:
             self.hello = self.request("hello", {"protocol_versions": PROTOCOL_VERSIONS,
-                                                "client": client_name,
-                                                "client_version": client_version})
+                                                "client": {"name": client_name,
+                                                           "version": client_version,
+                                                           "language": "python"}})
         except BaseException:
             self.close()
             raise

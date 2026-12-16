@@ -36,6 +36,7 @@ standard library, and replaces the Python 2 pykst of kst 2.x (see
    plugins
    export
    live
+   interaction
    streams
    batches
    examples

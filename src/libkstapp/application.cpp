@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include "application.h"
+#include "sessionscripts.h"
 
 #include "builtinprimitives.h"
 #include "builtindatasources.h"
@@ -46,6 +47,9 @@ Application::Application(int &argc, char **argv)
     const QLatin1String arg(argv[i]);
     if (arg == QLatin1String("--png") || arg == QLatin1String("--print")) {
       interactive = false;
+    }
+    if (arg == QLatin1String("--run-session-scripts")) {
+      SessionScripts::setRunWithoutAsking(true);
     }
   }
   setInteractive(interactive);

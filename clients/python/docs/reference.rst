@@ -42,6 +42,16 @@ Live updates
    :members: update
 .. autoclass:: pykst.conditions.Episode
 
+Menus, clicks and zooms
+-----------------------
+
+.. autoclass:: Action()
+   :members: triggered, remove, text, tooltip, enabled, checked, icon
+.. autoclass:: ActionEvent
+.. autoclass:: ClickEvent
+.. autoclass:: ImageHit
+.. autoclass:: RangeEvent
+
 Streams
 -------
 

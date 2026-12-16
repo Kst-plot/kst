@@ -36,6 +36,8 @@ static const int OwnerConnectTimeoutMs = 30000;
 // Notifications wait while a client has more than this not yet read
 // (section 10.1).
 static const qint64 NotificationBacklog = 64 * 1024;
+// Section 12.5: unsent action and click events kept per connection.
+static const size_t MaxQueuedEvents = 1000;
 
 IoServer::IoServer(Shared *shared, const QString &socketPath, bool owned)
   : _shared(shared), _socketPath(socketPath), _owned(owned) {
@@ -251,11 +253,65 @@ void IoServer::notify(bool data, bool ui, qint64 serial, qint64 generation) {
   }
 }
 
+void IoServer::queueEvent(quint64 connection, const QString &method, const QJsonObject &params) {
+  Connection *c = _connections.value(connection);
+  if (!c || !c->hello) {
+    return;
+  }
+  if (method == QLatin1String("view.range_changed")) {
+    // Latest wins: merge into an unsent one (12.2.2).
+    for (auto &e : c->events) {
+      if (e.first != method) {
+        continue;
+      }
+      QJsonArray plots = e.second.value(QStringLiteral("plots")).toArray();
+      for (const QJsonValue &p : params.value(QStringLiteral("plots")).toArray()) {
+        const QString handle = p.toObject().value(QStringLiteral("plot")).toString();
+        bool replaced = false;
+        for (int i = 0; i < plots.size(); ++i) {
+          if (plots.at(i).toObject().value(QStringLiteral("plot")).toString() == handle) {
+            plots.replace(i, p);
+            replaced = true;
+          }
+        }
+        if (!replaced) {
+          plots.append(p);
+        }
+      }
+      if (e.second.value(QStringLiteral("generation")) != params.value(QStringLiteral("generation"))) {
+        plots = params.value(QStringLiteral("plots")).toArray();   // handles of an old session mean nothing
+      }
+      e.second = params;
+      e.second.insert(QStringLiteral("plots"), plots);
+      flushNotifications(c);
+      return;
+    }
+  }
+  c->events.emplace_back(method, params);
+  while (c->events.size() > MaxQueuedEvents) {
+    c->events.pop_front();
+    ++c->dropped;
+  }
+  flushNotifications(c);
+}
+
 void IoServer::flushNotifications(Connection *c) {
+  const quint64 id = c->id;
+  while (!c->events.empty() && c->socket->bytesToWrite() <= NotificationBacklog) {
+    auto e = std::move(c->events.front());
+    c->events.pop_front();
+    if (c->dropped > 0) {
+      e.second.insert(QStringLiteral("dropped"), double(c->dropped));
+      c->dropped = 0;
+    }
+    write(c, eventMessage(e.first, e.second));
+    if (!_connections.contains(id)) {
+      return;
+    }
+  }
   if (!(c->pendingData || c->pendingUi) || c->socket->bytesToWrite() > NotificationBacklog) {
     return;
   }
-  const quint64 id = c->id;
   if (c->pendingData) {
     c->pendingData = false;
     QJsonObject params;
@@ -507,8 +563,10 @@ void IoServer::handleHello(Connection *c, const QJsonValue &id, const QJsonObjec
     return;
   }
   c->hello = true;
-  const QJsonObject client = params.value(QStringLiteral("client")).toObject();
-  _shared->setClientName(c->id, client.value(QStringLiteral("name")).toString());
+  // {"name", "version", "language"} (5.1); a plain string is taken as the name.
+  const QJsonValue client = params.value(QStringLiteral("client"));
+  _shared->setClientName(c->id, client.isString() ? client.toString()
+                                                  : client.toObject().value(QStringLiteral("name")).toString());
 
   QJsonObject result = _shared->sessionInfo();
   result.insert(QStringLiteral("protocol_version"), version);

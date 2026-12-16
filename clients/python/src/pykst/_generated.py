@@ -15,7 +15,7 @@ from numpy.typing import ArrayLike
 from . import client as _client
 from .client import UNSET, KstObject
 
-PROTOCOL_VERSION = "0.5"
+PROTOCOL_VERSION = "0.6"
 
 
 class Object(KstObject):
@@ -798,6 +798,13 @@ class Curve(Relation):
     @head_color.setter
     def head_color(self, value: str) -> None:
         self._set("head_color", value)
+
+    def data(self, *, errors: bool = UNSET, x_range: Tuple[float, float] = UNSET, y_range: Tuple[float, float] = UNSET) -> Any:
+        """The curve's samples inside x_range and/or y_range (all without either), in their order:
+        {x, y, index}, and with errors=True the error vectors it has. index is each sample's
+        position in the curve. Selected in kst, so only those samples are sent.
+        """
+        return self._call_method("data", {"errors": errors, "x_range": x_range, "y_range": y_range})
 
 class Matrix(Object):
     """Any matrix.

@@ -27,6 +27,7 @@
 
 mod array;
 mod error;
+mod interaction;
 mod session;
 mod stream;
 
@@ -40,11 +41,15 @@ pub use serde_json::{json, Map, Value};
 
 pub use array::{Array, Attachments, Element, Reply};
 pub use error::{CloseReason, Error, ErrorKind, KstError, Result};
+pub use interaction::{
+    set_client_name, ActionEvent, ActionOptions, ClickEvent, CurveData, Icon, ImageHit, RangeEvent, ViewEvent,
+    Where, MAX_ICON_BYTES,
+};
 pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOptions};
 pub use stream::{Dtype, Push, Stream, StreamBuilder};
 
 /// Protocol versions this client speaks, best first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["0.5"];
+pub const PROTOCOL_VERSIONS: &[&str] = &["0.6"];
 
 const FIRST_PING_AFTER: Duration = Duration::from_secs(2);
 const PING_INTERVAL: Duration = Duration::from_secs(3);
@@ -117,6 +122,7 @@ pub struct Client {
     next_id: u64,
     buffer: Vec<u8>,
     events: VecDeque<Event>,
+    view_events: VecDeque<ViewEvent>,
     closing: Option<CloseReason>,
     closed: bool,
     hello: Value,
@@ -180,6 +186,7 @@ impl Client {
             next_id: 0,
             buffer: Vec::new(),
             events: VecDeque::new(),
+            view_events: VecDeque::new(),
             closing: None,
             closed: false,
             hello: Value::Null,
@@ -188,8 +195,9 @@ impl Client {
         };
         client.hello = client.request(
             "hello",
-            json!({"protocol_versions": PROTOCOL_VERSIONS, "client": "kstrs",
-                   "client_version": env!("CARGO_PKG_VERSION")}),
+            json!({"protocol_versions": PROTOCOL_VERSIONS,
+                   "client": {"name": interaction::client_name(), "version": env!("CARGO_PKG_VERSION"),
+                              "language": "rust"}}),
         )?;
         Ok(client)
     }
@@ -472,6 +480,7 @@ impl Client {
     }
 
     /// The notifications that have arrived, without waiting: at most one of each kind.
+    /// Other events (actions, clicks, zooms) stay queued for [`Client::next_event`].
     pub fn poll_notifications(&mut self) -> Result<Vec<Notification>> {
         while self.read_message(Some(Instant::now()))?.is_some() {}
         let mut out = Vec::new();
@@ -667,6 +676,9 @@ impl Client {
 
     /// Reads one message and its blobs, handling events. `None` if `deadline` passed first.
     fn read_message(&mut self, deadline: Option<Instant>) -> Result<Option<(Value, Vec<Vec<u8>>)>> {
+        // A deadline already past still reads what has arrived, once, without waiting:
+        // poll_events and poll_notifications pass Instant::now().
+        let mut polled = false;
         loop {
             if self.buffer.len() >= 8 {
                 let length = u32::from_le_bytes(self.buffer[0..4].try_into().unwrap());
@@ -704,7 +716,23 @@ impl Client {
                 Some(d) => {
                     let now = Instant::now();
                     if now >= d {
-                        return Ok(None);
+                        if polled {
+                            return Ok(None);
+                        }
+                        polled = true;
+                        self.stream.set_nonblocking(true).ok();
+                        let mut chunk = [0u8; 65536];
+                        let r = self.stream.read(&mut chunk);
+                        self.stream.set_nonblocking(false).ok();
+                        match r {
+                            Ok(0) => self.closed = true,
+                            Ok(n) => self.buffer.extend_from_slice(&chunk[..n]),
+                            Err(e) if e.kind() == IoErrorKind::WouldBlock || e.kind() == IoErrorKind::Interrupted => {
+                                return Ok(None);
+                            }
+                            Err(_) => self.closed = true,
+                        }
+                        continue;
                     }
                     Some((d - now).max(Duration::from_millis(1)))
                 }

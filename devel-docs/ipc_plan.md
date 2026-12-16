@@ -278,9 +278,14 @@ wizard, equations over fields, and save/reload of `.kst` layouts.
 
 ### Session-launched scripts
 A `.kst` file may declare companion processes to launch on load.
-- **Trust prompt:** first launch shows the exact command and asks; trust is
-  recorded per user, keyed on the command (hash) so edits re-prompt (cf. VS Code
-  workspace trust).
+- **Trust prompt:** first launch shows the exact command and asks (*Run
+  Once*, *Run and Trust*, *Don't Run*). **Changed 2026-12-15:** trust is a
+  per-user grant for the pair (canonical folder of the `.kst` file, exact
+  command); any `.kst` in that folder with that command runs it; another
+  folder or another command asks again. No file hashes: they would protect
+  only the top-level script, not what it imports or calls, and re-prompt at
+  every edit; trusting a command is like running any script of one's own.
+  See `ipc_protocol.md` 12.4.4.
 - kst sets `$KST_SESSION` for the child; sends SIGTERM when the session closes
   or kst exits; child stdout/stderr go to kst's debug log; optional restart on
   crash.
@@ -766,7 +771,7 @@ Principles:
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | done, merged 2026-12-14 (protocol `0.4`); before the 3.3.0 release |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | implemented 2026-12-15 on `claude/ipc-phase4-11e46a` (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; hand-tested and merged 2026-12-15 |
-| **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | |
+| **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | implemented 2026-12-15 on `claude/ipc-phase5-a00cb8` (protocol `0.6`, `ipc_protocol.md` section 12): `action.*`, `view.clicked`/`view.range_changed`, `curve.data`, session scripts (trust per folder + command; *File → Session Scripts...*; `--run-session-scripts`); pykst and kstrs; awaiting hand-tests |
 | **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
 
 **Phase 2 as built (2026-12-10).** Decisions taken while specifying and

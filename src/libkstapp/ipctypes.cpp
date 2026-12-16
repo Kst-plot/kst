@@ -1582,6 +1582,92 @@ void addRelations(Registry &r) {
   curve.props << curveProp<QColor>(QStringLiteral("head_color"), t(K::Color),
     [](CurvePtr c) { return encodeColor(c->headColor()); },
     [](CurvePtr c, const Value &v) { c->setHeadColor(v.color); });
+  MethodInfo data;
+  data.name = QStringLiteral("data");
+  data.doc = QStringLiteral("The curve's samples inside x_range and/or y_range (all without either), in their "
+                            "order: {x, y, index}, and with errors=true the error vectors it has. index is each "
+                            "sample's position in the curve. Selected in kst, so only those samples are sent.");
+  data.writes = false;
+  {
+    ArgInfo a;
+    a.name = QStringLiteral("x_range");
+    a.type = t(K::Range);
+    a.doc = QStringLiteral("Keep samples with x_min <= x <= x_max.");
+    data.args << a;
+    a.name = QStringLiteral("y_range");
+    a.doc = QStringLiteral("Keep samples with y_min <= y <= y_max.");
+    data.args << a;
+    a.name = QStringLiteral("errors");
+    a.type = t(K::Bool);
+    a.def = false;
+    a.doc = QStringLiteral("Also return x_error, y_error, x_minus_error, y_minus_error, those the curve has.");
+    data.args << a;
+  }
+  data.returns = t(K::Object);
+  data.call = [](Context &ctx, const Target &target, const QHash<QString, Value> &args) -> QJsonValue {
+    CurvePtr c = as<Curve>(target);
+    const bool hasX = args.contains(QStringLiteral("x_range"));
+    const bool hasY = args.contains(QStringLiteral("y_range"));
+    const Value xr = args.value(QStringLiteral("x_range"));
+    const Value yr = args.value(QStringLiteral("y_range"));
+    const double x0 = qMin(xr.x, xr.y), x1 = qMax(xr.x, xr.y);
+    const double y0 = qMin(yr.x, yr.y), y1 = qMax(yr.x, yr.y);
+    const bool errors = args.value(QStringLiteral("errors")).b;
+    c->readLock();
+    VectorPtr xv = c->xVector(), yv = c->yVector();
+    QVector<double> xs, ys;
+    QVector<qint64> idx;
+    const QList<std::pair<QString, VectorPtr>> errorVectors{
+      {QStringLiteral("x_error"), c->xErrorVector()}, {QStringLiteral("y_error"), c->yErrorVector()},
+      {QStringLiteral("x_minus_error"), c->xMinusErrorVector()},
+      {QStringLiteral("y_minus_error"), c->yMinusErrorVector()}};
+    QList<QVector<double>> errs(errorVectors.size());
+    if (xv && yv) {
+      xv->readLock();
+      yv->readLock();
+      // As kst draws it: the shorter vector is interpolated to the longer one's length.
+      const int ns = qMax(xv->length(), yv->length());
+      for (int i = 0; i < ns; ++i) {
+        const double x = xv->interpolate(i, ns);
+        const double y = yv->interpolate(i, ns);
+        if (hasX && !(x >= x0 && x <= x1)) {
+          continue;
+        }
+        if (hasY && !(y >= y0 && y <= y1)) {
+          continue;
+        }
+        xs << x;
+        ys << y;
+        idx << i;
+        if (errors) {
+          for (int e = 0; e < errorVectors.size(); ++e) {
+            if (VectorPtr ev = errorVectors.at(e).second) {
+              errs[e] << ev->interpolate(i, ns);
+            }
+          }
+        }
+      }
+      yv->unlock();
+      xv->unlock();
+    }
+    c->unlock();
+    QJsonObject r;
+    const qint64 n = xs.size();
+    r.insert(QStringLiteral("x"), Objects::attach(ctx, encodeDoubles(xs.constData(), int(n)), QStringLiteral("f8"), {n}));
+    r.insert(QStringLiteral("y"), Objects::attach(ctx, encodeDoubles(ys.constData(), int(n)), QStringLiteral("f8"), {n}));
+    QByteArray ib(reinterpret_cast<const char *>(idx.constData()), int(n * qint64(sizeof(qint64))));
+    r.insert(QStringLiteral("index"), Objects::attach(ctx, ib, QStringLiteral("i8"), {n}));
+    if (errors) {
+      for (int e = 0; e < errorVectors.size(); ++e) {
+        if (errorVectors.at(e).second) {
+          r.insert(errorVectors.at(e).first,
+                   Objects::attach(ctx, encodeDoubles(errs.at(e).constData(), int(n)), QStringLiteral("f8"), {n}));
+        }
+      }
+    }
+    return r;
+  };
+  curve.methods << data;
   curve.create = [](Context &ctx, const QHash<QString, Value> &) {
     CurvePtr c = ctx.store->createObject<Curve>();
     c->setColor(ColorSequence::self().next());

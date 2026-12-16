@@ -183,6 +183,85 @@ which counts and logs the samples that match.
 </para>
 </sect1>
 
+<sect1 id="scripting-interaction">
+<title>Scripts in menus, clicks and zooms</title>
+
+<para>
+A script can add entries to &kst;'s menus and toolbar, so that you drive it
+from the &kst; window. This one adds <guimenuitem>Fit Lorentzian</guimenuitem>
+to the context menu of curves; zoom in on a peak, right-click it and choose
+the entry, and the script fits the samples in view and draws the fit:
+</para>
+
+<programlisting>
+@k.action("Fit Lorentzian", where="curve")
+def fit(ev):
+    d = ev.curve.data(x_range=ev.x_range)     # only the samples in view
+    ...
+k.run_forever()
+</programlisting>
+
+<para>
+A script's entries go at the top of a plot's context menu (acting on the
+plot, or on the curve or image under the cursor), or in the
+<guilabel>Scripts</guilabel> toolbar and the <guimenu>Scripts</guimenu>
+menu, which appear while some script has entries there. Their tooltips say
+which script they belong to. They disappear when the script ends, and are
+never saved with the session.
+</para>
+
+<para>
+A script can also ask to hear about your clicks in plots (with the point
+clicked, and the curve or image element there) and about zooms (with the
+ranges a plot then shows). Zooms are yours, or a script's, or those of a
+tied zoom; a plot that scales itself to new data does not count.
+</para>
+</sect1>
+
+<sect1 id="scripting-session-scripts">
+<title>Scripts a session starts</title>
+
+<para>
+A session can name scripts that &kst; starts when you open it, for example
+the script that raises alarms for a monitoring session.
+<menuchoice><guimenu>File</guimenu><guimenuitem>Session Scripts...</guimenuitem></menuchoice>
+lists them: add, edit or remove commands there, and choose whether &kst;
+restarts a script that fails. The list is saved with the session.
+</para>
+
+<para>
+A command is a program and its arguments, such as
+<userinput>python3 alert.py --limit 45</userinput>. It is split into words
+like a shell would split it, but no shell runs it: for pipes or variables,
+name the shell (<userinput>sh -c '...'</userinput>). It runs in the folder of
+the <literal>.kst</literal> file, so paths relative to that folder work.
+&kst; sets <envar>KST_SESSION</envar>, so a script's
+<function>connect()</function> finds this &kst;, and
+<envar>KST_SESSION_FILE</envar>. What a script prints goes to &kst;'s log.
+&kst; stops the scripts when you close the session or quit.
+</para>
+
+<para>
+A script runs with your rights, so opening a session file never runs one
+without asking. The first time, &kst; shows the commands and offers three
+choices: <guibutton>Run Once</guibutton> runs them this time;
+<guibutton>Run and Trust</guibutton> runs them and remembers that you trust
+these commands in this folder, so that next time they start without asking;
+<guibutton>Don't Run</guibutton> (the default) runs nothing. A session file
+in another folder, or with a changed command, asks again. Do not trust a
+session file from someone else unless you have read what its commands run.
+The <guilabel>Session Scripts</guilabel> dialog shows each script's state
+and output, starts and stops scripts, and lists what you trust, so that you
+can revoke it.
+</para>
+
+<para>
+&kst; without a window cannot ask, so it runs no session scripts, unless it
+is started with <option>--run-session-scripts</option>, which runs them all
+as <guibutton>Run Once</guibutton> does and remembers nothing.
+</para>
+</sect1>
+
 <sect1 id="scripting-streams">
 <title>Streaming data from a program</title>
 
@@ -250,6 +329,11 @@ variable. These command line options control scripting:
   <varlistentry>
     <term><option>--headless</option></term>
     <listitem><para>Run without a window.</para></listitem>
+  </varlistentry>
+  <varlistentry>
+    <term><option>--run-session-scripts</option></term>
+    <listitem><para>Run the scripts of the sessions opened without asking,
+    and without remembering them as trusted (see <xref linkend="scripting-session-scripts"/>).</para></listitem>
   </varlistentry>
   <varlistentry>
     <term><option>--no-ipc</option></term>

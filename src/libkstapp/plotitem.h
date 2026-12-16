@@ -251,6 +251,7 @@ class PlotItem : public ViewItem, public PlotItemInterface
 
     void triggerUpdate() { emit geometryChanged(); update(rect()); }
     virtual void addToMenuForContextEvent(QMenu &menu);
+    virtual void addClientActions(QMenu &menu, const QPointF &scenePos);
     virtual bool tryShortcut(const QString &keySequence);
 
     virtual bool handleChangedInputs(qint64 serial);

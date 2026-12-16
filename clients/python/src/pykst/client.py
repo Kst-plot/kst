@@ -19,6 +19,7 @@ from . import errors
 from ._transport import Connection, decode_float, encode_float
 
 if False:   # typing only
+    from ._interaction import Action  # noqa: F401
     from ._live import Watcher  # noqa: F401
     from ._stream import Stream  # noqa: F401
 
@@ -183,6 +184,7 @@ class Client:
         self._describe: Optional[dict] = None
         self._live: Any = None
         self._live_lock = threading.Lock()
+        self._actions: Dict[str, Any] = {}   # id -> Action
 
     # connection ---------------------------------------------------------------
 
@@ -261,13 +263,25 @@ class Client:
                 self._live = _Live(self)
             return self._live
 
-    def watch(self, data: bool = True, ui: bool = False) -> "Watcher":
+    def watch(self, data: bool = True, ui: bool = False, *, clicks: bool = False, ranges: bool = False,
+              actions: bool = False) -> "Watcher":
         """Notifications from kst that looking again is worthwhile, as a :class:`Watcher`.
 
         ``data``: an update cycle changed something (new data, objects edited, created or
         deleted). ``ui``: the view changed (zoom, autoscale, layout, tabs, window size).
         The events carry no values: read what you need with the ordinary properties.
-        They are for efficiency only; polling on a timer gets the same answers::
+        They are for efficiency only; polling on a timer gets the same answers.
+
+        The user's own actions come as events too, each one delivered:
+        ``clicks`` (:class:`pykst.ClickEvent`: left clicks in plots), ``ranges``
+        (:class:`pykst.RangeEvent`: zooms, merged per plot) and ``actions``
+        (:class:`pykst.ActionEvent`: this client's :meth:`action` entries chosen)::
+
+            with k.watch(data=False, clicks=True) as w:
+                for ev in w:
+                    print(ev.plot, ev.point, ev.curve)
+
+        A ``data`` watcher, for example::
 
             with k.watch(data=True) as w:
                 for ev in w:                  # or w.next(timeout=1.0), or w.poll()
@@ -277,15 +291,22 @@ class Client:
                         k.notify("Battery over temperature", level="error")
         """
         from ._live import Watcher
-        return Watcher(self, data=data, ui=ui)
+        return Watcher(self, data=data, ui=ui, clicks=clicks, ranges=ranges, actions=actions)
 
     def on(self, kind: str) -> Callable[[Callable], Callable]:
-        """Decorator: calls the function with each event of ``kind`` (``"data"``, ``"ui"``,
-        or ``"reset"`` for a new session generation), in a pykst thread::
+        """Decorator: calls the function with each event of ``kind`` in a pykst thread:
+        ``"data"``, ``"ui"``, ``"reset"`` (a new session generation), ``"click"``
+        (:class:`pykst.ClickEvent`) or ``"range"`` (:class:`pykst.RangeEvent`, one call per
+        zoomed plot)::
 
             @k.on("data")
             def check(ev):
                 ...
+
+            @k.on("click")
+            def clicked(ev):
+                print(ev.plot, ev.point, ev.curve)
+
             k.run_forever()
 
         Callbacks run one at a time, in the order events arrive; a slow one delays the rest.
@@ -307,6 +328,49 @@ class Client:
     def stop(self) -> None:
         """Makes :meth:`run_forever` return; callbacks stop being called."""
         self._live_state().stopped.set()
+
+    # interaction (section 12) ------------------------------------------------------
+
+    def action(self, text: str, where: str = "plot", *, id: Optional[str] = None,
+               tooltip: Optional[str] = None, checkable: bool = False, checked: bool = False,
+               enabled: bool = True, icon: Any = None) -> "Action":
+        """Adds an entry to kst's menus or toolbar, as a :class:`pykst.Action`.
+
+        ``where``: ``"plot"`` (a plot's context menu), ``"curve"`` (the context menu, acting on
+        the curve under the cursor, else on one chosen from a submenu), ``"image"`` (likewise
+        for images), ``"toolbar"`` (kst's Scripts toolbar) or ``"menu"`` (kst's Scripts menu).
+        ``icon``: a theme icon name (e.g. ``"media-playback-start"``), or an image as a path
+        (``pathlib.Path``) or bytes (PNG, SVG, ...; at most 1 MiB). ``id`` defaults to one made
+        from ``text``.
+
+        Use it as a decorator, or keep it and decorate later with ``.triggered``::
+
+            @k.action("Fit Lorentzian", where="curve")
+            def fit(ev):                  # a pykst.ActionEvent
+                d = ev.curve.data(x_range=ev.x_range)
+                ...
+
+            run = k.action("Start run", where="toolbar", checkable=True)
+            run.enabled = False
+
+            k.run_forever()
+
+        The entry is this client's: it goes away when the client disconnects, and it is never
+        saved with the session.
+        """
+        from ._interaction import add_action
+        return add_action(self, text, where, id=id, tooltip=tooltip, checkable=checkable, checked=checked,
+                          enabled=enabled, icon=icon)
+
+    def actions(self) -> List["Action"]:
+        """This client's actions."""
+        return list(self._actions.values())
+
+    def session_scripts(self) -> List[dict]:
+        """The session's scripts and their state (``session.scripts``): a dict per script with
+        ``command``, ``restart``, ``state`` (e.g. ``"running"``, ``"waiting_for_trust"``,
+        ``"exited"``), ``pid``, ``exit_code``, ``restarts``, ``trusted`` and ``error``."""
+        return self._read("session.scripts", {})["scripts"]
 
     def notify(self, message: str, level: str = "info", timeout_ms: Optional[int] = None) -> None:
         """Shows a message in kst's status bar: ``"info"`` plain, ``"warning"`` orange,
@@ -629,6 +693,12 @@ class Client:
     update_period_ms = property(lambda self: self._session_get("update_period_ms"),
                                 lambda self, v: self._session_set("update_period_ms", v),
                                 doc="Minimum time between update cycles.")
+    scripts = property(lambda self: self._session_get("scripts"),
+                       lambda self, v: self._session_set("scripts", [
+                           {"command": e} if isinstance(e, str) else e for e in v]),
+                       doc='The session\'s scripts: a list of {"command": ..., "restart": "never" or '
+                           '"on_crash"}; a plain string is a command. Run when the session is opened '
+                           '(after the user trusts them); saved with it.')
     window_state = property(lambda self: self._session_get("window_state"),
                             lambda self, v: self._session_set("window_state", v),
                             doc='"normal", "minimized", "maximized" or "hidden".')
