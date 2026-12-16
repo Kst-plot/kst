@@ -257,10 +257,11 @@ impl StreamBuilder {
             params["buffer"] = b.clone();
         }
         let mut conn = Client::connect_path(&self.socket)?;
-        let r = conn.request("stream.open", params)?;
+        let r = conn.request("stream.open", params.clone())?;
         let index = self.fields.iter().enumerate().map(|(i, f)| (f.name.clone(), i)).collect();
         Ok(Stream {
             conn,
+            params,
             name: self.name,
             fields: self.fields,
             index,
@@ -279,6 +280,8 @@ impl StreamBuilder {
 /// connection; the data stays in kst.
 pub struct Stream {
     conn: Client,
+    /// The `stream.open` params, for [`Stream::reopen`].
+    params: Value,
     name: String,
     fields: Vec<FieldSpec>,
     index: HashMap<String, usize>,
@@ -438,6 +441,23 @@ impl Stream {
             Some(e) => Err(e),
             None => Ok(()),
         }
+    }
+
+    /// Opens the stream again, on a new connection to the kst that `client` is connected to:
+    /// after [`Client::reconnect`] (kst restarted), or to start a new run. The source starts
+    /// again with run and frame numbers from 0 (section 11.2); what was pending is dropped.
+    pub fn reopen(&mut self, client: &Client) -> Result<()> {
+        let mut conn = Client::connect_path(client.socket())?;
+        let r = conn.request("stream.open", self.params.clone())?;
+        // The old connection is replaced without flushing: its kst may be gone.
+        let _ = std::mem::replace(&mut self.conn, conn);
+        self.run = r["run"].as_i64().unwrap_or(0);
+        self.data_source = r["data_source"].as_str().unwrap_or("").to_string();
+        self.buffer = r["buffer"].clone();
+        self.frame_count = 0;
+        self.in_flight.clear();
+        self.error = None;
+        Ok(())
     }
 
     /// Sends what is pending, stops producing (the data stays in kst) and closes the

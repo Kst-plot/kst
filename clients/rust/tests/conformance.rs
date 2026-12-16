@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use kstrs::{
-    as_f64, float, json, ActionOptions, Array, Attachments, CloseReason, Client, CreateOptions, Error, ErrorKind,
-    ExportOptions, Icon, NotificationKind, StartOptions, ViewEvent, Where,
+    as_f64, float, json, ActionOptions, Array, Attachments, CloseReason, Client, CreateOptions, DataRange, Error,
+    ErrorKind, ExportOptions, Icon, NotificationKind, StartOptions, ViewEvent, Where,
 };
 
 fn kst() -> Option<PathBuf> {
@@ -622,4 +622,82 @@ fn session_scripts() {
     assert!(ran.trim().ends_with("session.kst"));
     drop(k);
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reconnect_restart() {
+    let Some(mut k) = start() else { return };
+    k.add_action_with("run", "Start run", Where::Toolbar, &ActionOptions {
+        checkable: true,
+        checked: true,
+        icon: Some(Icon::Theme("media-playback-start".into())),
+        ..Default::default()
+    })
+    .unwrap();
+    k.set_action("run", json!({"text": "Stop run"})).unwrap();
+    k.add_action("gone", "Gone", Where::Curve).unwrap();
+    k.remove_action("gone").unwrap();
+    k.watch(true, false).unwrap();
+    let first_pid = k.session_info().unwrap()["pid"].clone();
+    let mut s = k.stream("re").field("x").open().unwrap();
+    k.quit().unwrap();
+    assert!(k.tabs().is_err());
+    assert!(!k.connected());
+    k.reconnect(Duration::from_secs(30), true).unwrap();
+    assert!(k.connected());
+    assert_ne!(k.session_info().unwrap()["pid"], first_pid);
+    let actions = k.list_actions().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(
+        (actions[0]["id"].clone(), actions[0]["text"].clone(), actions[0]["checked"].clone(), actions[0]["icon"].clone()),
+        (json!("run"), json!("Stop run"), json!(true), json!("media-playback-start"))
+    );
+    // The data watch is back.
+    k.editable_vector(&[1.0, 2.0]).unwrap();
+    k.wait_for_data().unwrap();
+    let n = k.next_notification(Some(Duration::from_secs(5))).unwrap();
+    assert!(n.is_some());
+    // Streams are reopened by the program: a new run on the new kst.
+    s.reopen(&k).unwrap();
+    s.push(2).values("x", &[1.0, 2.0]).send().unwrap();
+    s.flush().unwrap();
+    assert_eq!(s.frame_count(), 2);
+    assert!(k.streams().unwrap().iter().any(|v| v["name"] == json!("re")));
+    s.close().unwrap();
+}
+
+#[test]
+fn reconnect_rules() {
+    let Some(k) = start() else { return };
+    let mut other = Client::connect_path(k.socket()).unwrap();
+    assert!(matches!(other.reconnect(Duration::from_secs(1), true), Err(Error::InvalidArgument(_))));
+    // Without restart: a connected client gets a new connection to the same kst.
+    other.watch_view(true, false).unwrap();
+    other.reconnect(Duration::from_secs(5), false).unwrap();
+    assert!(other.connected());
+    assert!(!other.tabs().unwrap().is_empty());
+    drop(other);
+    drop(k);
+}
+
+#[test]
+fn view_item_helpers() {
+    let Some(mut k) = start() else { return };
+    let p1 = k.create("plot", json!({})).unwrap();
+    let p2 = k.create("plot", json!({})).unwrap();
+    let l = k.label("x^2").unwrap();
+    assert_eq!(k.type_of(&l).unwrap(), "label");
+    assert_eq!(k.get_prop(&l, "text").unwrap(), json!("x^2"));
+    k.set(&l, json!({"parent": p1, "data_pos": [0.5, 0.5]})).unwrap();
+    assert_eq!(k.get_prop(&l, "parent").unwrap(), json!(p1));
+    let lg = k.legend(&p1).unwrap();
+    assert_eq!(k.legend(&p1).unwrap(), lg);
+    assert_eq!(k.get_prop(&p1, "legend").unwrap(), json!(lg));
+    let b = k.shared_axis_box(&[&p1, &p2]).unwrap();
+    assert_eq!(k.get_prop(&p2, "shared_axis_box").unwrap(), json!(b));
+    k.delete(&b, false).unwrap();
+    assert_eq!(k.get_prop(&p2, "shared_axis_box").unwrap(), json!(null));
+    k.data_range(DataRange::Reload, None).unwrap();
+    k.data_range(DataRange::Back, Some(0.5)).unwrap();
+    assert_eq!(kind(k.data_range(DataRange::ReadToEnd, Some(2.0))), ErrorKind::InvalidParams);
 }

@@ -272,6 +272,11 @@ pub(crate) struct Started {
 }
 
 impl Started {
+    /// Whether kst has exited.
+    pub(crate) fn exited(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+
     fn output(&self) -> String {
         fs::read(self.directory.join("kst.log"))
             .map(|b| String::from_utf8_lossy(&b).into_owned())
