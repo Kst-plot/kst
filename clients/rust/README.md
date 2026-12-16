@@ -154,6 +154,10 @@ loop {
   replaced has `stale: true` and no handles.
 - `curve_data` returns a curve's samples inside an x and/or y range, selected
   in kst.
+- `examples/visible_stats.rs` uses all of these: a curve menu entry that
+  draws the mean of the samples in view, a checkable *Follow zoom* toolbar
+  entry with an icon that redraws it at each zoom, and a *Clear mean* menu
+  entry (`cargo run --example visible_stats`).
 - kst calls the client by the program's file name (in tooltips, its log and
   `ping`); `kstrs::set_client_name` changes it.
 
