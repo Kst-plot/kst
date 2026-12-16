@@ -2013,7 +2013,7 @@ also in `describe`'s pseudo-type `session`):
 - `session.scripts` → `{"scripts": [{"command", "restart", "state",
   "pid", "exit_code", "restarts"}, ...]}` reports each entry's state:
   `not_started`, `waiting_for_trust` (the prompt is showing),
-  `not_trusted` (the user said no), `refused` (12.4.2), `running`, `exited` (with
+  `not_trusted` (the user said no), `running`, `exited` (with
   `exit_code`), `crashed` (gave up restarting), `disabled` (non-interactive
   mode without the opt-in, 12.4.5). A read.
 
@@ -2030,12 +2030,12 @@ also in `describe`'s pseudo-type `session`):
 - The first word is the program. With a `/` in it, it is a path, relative
   ones resolved against that folder (`./producer`, `venv/bin/python`); without
   one, it is looked up in `$PATH` (`python3`, `cargo`).
-- **The interpreter must be named in the command** (decided 2026-12-15):
-  `python3 alert.py`, `venv/bin/python alert.py`, `sh run.sh`, so the
-  trust dialog shows what will interpret what. A program that is a script
-  with a `#!` line (`./alert.py`) is refused (state `refused`, with the
-  reason in the log and in *File → Session Scripts…*); compiled programs
-  (`./producer`) run directly. kst does not activate environments.
+- **kst never chooses an interpreter** (no guessing from `.py` or other
+  file extensions; decided 2026-12-15): it is named in the command
+  (`python3 alert.py`, `venv/bin/python alert.py`, `sh run.sh`), or comes
+  from the program's own `#!` line (`./alert.py`), exactly as when the
+  command is typed in a terminal. Compiled programs (`./producer`) run
+  directly. kst does not activate environments.
 - **No variables:** `$HOME`, `${X}`, `~` and the like are not expanded;
   they are passed on as written.
 - Arguments are passed as they are; relative file names in them work
@@ -2229,8 +2229,9 @@ also return these events.
   file's folder, which is the working directory; a command names its
   interpreter by path or from `$PATH` (12.4.2).
 - *(decided 2026-12-15, by the user)* The working directory is the
-  canonical folder of the `.kst` file; the interpreter must be named in
-  the command (`#!` scripts are refused); no variables are expanded.
+  canonical folder of the `.kst` file; the interpreter is named in
+  the command or comes from the program's `#!` line, never guessed by kst;
+  no variables are expanded.
   `--run-session-scripts` means *Run Once* without asking, in headless and
   interactive kst alike. pykst: `@k.action(...)`, `Action` objects,
   `@k.on("click")`, `@k.on("range")`, `run_forever()`. Client actions at
