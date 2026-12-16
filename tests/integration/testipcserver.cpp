@@ -9,7 +9,13 @@
 //
 // The last test starts the kst binary itself (--headless --ipc-socket --ipc-owned).
 
+#include <QBuffer>
+#include <QDialog>
 #include <QDir>
+#include <QImage>
+#include <QMenu>
+#include <QPushButton>
+#include <QToolBar>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
@@ -23,6 +29,8 @@
 #include <functional>
 #include <memory>
 
+#include <signal.h>
+
 #include "application.h"
 #include "applicationsettingsdialog.h"
 #include "config.h"
@@ -32,6 +40,7 @@
 #include "matrix.h"
 #include "namedobject.h"
 #include "interactive.h"
+#include "ipcinteraction.h"
 #include "ipcprotocol.h"
 #include "ipcregistry.h"
 #include "ipcserver.h"
@@ -40,6 +49,7 @@
 #include "notificationlabel.h"
 #include "plotitem.h"
 #include "plotitemmanager.h"
+#include "sessionscripts.h"
 #include "tabwidget.h"
 
 using namespace Kst;
@@ -1894,6 +1904,625 @@ private Q_SLOTS:
     p = result(c->call("object.get", obj({{"handle", a}}))).value("props").toObject();
     QCOMPARE(p.value("description").toString(), QStringLiteral("high"));
     QCOMPARE(p.value("log").toBool(), false);
+  }
+
+  // ---- Interaction (section 12)
+
+private:
+  // A plot showing the curve x = 1..100, y = x^2, with fixed ranges [0, 100] x [0, 10000].
+  struct PlotWithCurve {
+    QString plot, curve;
+    PlotItem *item = nullptr;
+  };
+  PlotWithCurve makePlotWithCurve(Client &c) {
+    PlotWithCurve r;
+    const QString ds = result(c.call("object.create", obj({{"type", "data_source"},
+                                                           {"props", obj({{"file", _data}})}}))).value("handle").toString();
+    auto vec = [&](const char *field) {
+      return result(c.call("object.create", obj({{"type", "data_vector"},
+                                                 {"props", obj({{"data_source", ds}, {"field", field}})}})))
+               .value("handle").toString();
+    };
+    const QString x = vec("Column 1"), y = vec("Column 2");
+    r.curve = result(c.call("object.create", obj({{"type", "curve"}, {"props", obj({{"x", x}, {"y", y}})}})))
+                .value("handle").toString();
+    r.plot = result(c.call("object.create", obj({{"type", "plot"}}))).value("handle").toString();
+    c.call("object.call", obj({{"handle", r.plot}, {"method", "add"}, {"args", obj({{"object", r.curve}})}}));
+    c.call("object.set", obj({{"handle", r.plot}, {"props", obj({{"x_range", QJsonArray{0, 100}},
+                                                                 {"y_range", QJsonArray{0, 10000}}})}}));
+    c.call("session.wait_for_data");
+    r.item = qobject_cast<PlotItem *>(Ipc::Objects::find(window()->document()->objectStore(), r.plot).item.data());
+    return r;
+  }
+
+  // The scene position of a point given in data coordinates.
+  static QPointF sceneAt(PlotItem *plot, double x, double y) {
+    return plot->mapToScene(plot->mapToPlot(QPointF(x, y)));
+  }
+
+  static QAction *findAction(const QMenu &menu, const QString &text) {
+    for (QAction *a : menu.actions()) {
+      if (a->text() == text) {
+        return a;
+      }
+    }
+    return nullptr;
+  }
+
+private Q_SLOTS:
+  void actionsAddListSetRemove() {
+    auto c = connectClient();
+    Ipc::Interaction *in = Ipc::Interaction::self();
+    QVERIFY(in);
+    QVERIFY(c->call("action.add", obj({{"id", "run"}, {"text", "Start run"}, {"where", "toolbar"},
+                                        {"checkable", true}, {"tooltip", "Starts it"}})).contains("result"));
+    QVERIFY(c->call("action.add", obj({{"id", "m"}, {"text", "Menu entry"}, {"where", "menu"}})).contains("result"));
+    QVERIFY(c->call("action.add", obj({{"id", "p"}, {"text", "On the plot"}})).contains("result"));
+    QCOMPARE(errorName(c->call("action.add", obj({{"id", "x"}, {"text", "X"}, {"where", "nowhere"}}))),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("action.add", obj({{"id", ""}, {"text", "X"}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("action.add", obj({{"id", "x"}}))), QStringLiteral("invalid_params"));
+
+    QJsonArray list = result(c->call("action.list")).value("actions").toArray();
+    QCOMPARE(list.size(), 3);
+    QCOMPARE(list.at(0).toObject().value("id").toString(), QStringLiteral("run"));
+    QCOMPARE(list.at(0).toObject().value("where").toString(), QStringLiteral("toolbar"));
+    QCOMPARE(list.at(2).toObject().value("where").toString(), QStringLiteral("plot"));
+    QVERIFY(list.at(0).toObject().value("icon").isNull());
+
+    QVERIFY(in->toolBar());
+    QVERIFY(!in->toolBar()->isHidden());
+    QCOMPARE(in->toolBar()->actions().size(), 1);
+    QVERIFY(in->toolBar()->actions().first()->toolTip().startsWith(QStringLiteral("Starts it (client ")));
+    QVERIFY(in->menu());
+    QVERIFY(in->menu()->menuAction()->isVisible());
+
+    // Another client's actions are its own.
+    auto other = connectClient();
+    QVERIFY(result(other->call("action.list")).value("actions").toArray().isEmpty());
+    QCOMPARE(errorName(other->call("action.remove", obj({{"id", "run"}}))), QStringLiteral("invalid_params"));
+    QVERIFY(other->call("action.add", obj({{"id", "run"}, {"text", "Other"}, {"where", "toolbar"}})).contains("result"));
+    QCOMPARE(in->toolBar()->actions().size(), 3);   // with a separator between the clients
+
+    // Choosing a toolbar entry: an event for its client only.
+    QAction *run = nullptr;
+    for (QAction *a : in->toolBar()->actions()) {
+      if (a->text() == QLatin1String("Start run")) {
+        run = a;
+      }
+    }
+    QVERIFY(run);
+    c->dropEvents();
+    run->trigger();
+    QJsonObject ev = c->takeEvent("action.triggered");
+    QCOMPARE(ev.value("params").toObject().value("id").toString(), QStringLiteral("run"));
+    QCOMPARE(ev.value("params").toObject().value("checked").toBool(), true);
+    QCOMPARE(ev.value("params").toObject().value("tab").toInt(), 0);
+    QVERIFY(ev.value("params").toObject().contains("plot"));
+    QVERIFY(other->takeEvent("action.triggered", 200).isEmpty());
+    run->trigger();
+    ev = c->takeEvent("action.triggered");
+    QCOMPARE(ev.value("params").toObject().value("checked").toBool(), false);
+
+    // action.set
+    QVERIFY(c->call("action.set", obj({{"id", "run"}, {"text", "Stop run"}, {"enabled", false},
+                                        {"checked", true}})).contains("result"));
+    list = result(c->call("action.list")).value("actions").toArray();
+    QCOMPARE(list.at(0).toObject().value("text").toString(), QStringLiteral("Stop run"));
+    QCOMPARE(list.at(0).toObject().value("enabled").toBool(), false);
+    QCOMPARE(list.at(0).toObject().value("checked").toBool(), true);
+    QCOMPARE(errorName(c->call("action.set", obj({{"id", "nope"}, {"text", "x"}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("action.set", obj({{"id", "run"}, {"where", "menu"}}))), QStringLiteral("invalid_params"));
+
+    // An icon: a theme name, or image bytes (a 1x1 PNG).
+    QVERIFY(c->call("action.set", obj({{"id", "m"}, {"icon", "no-such-icon-anywhere"}})).contains("result"));
+    QImage img(1, 1, QImage::Format_ARGB32);
+    img.fill(Qt::red);
+    QByteArray png;
+    QBuffer buf(&png);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "PNG");
+    QVERIFY(c->callWithBlobs("action.set", obj({{"id", "p"}, {"icon", blobRef(0, "u1", QJsonArray{png.size()})}}),
+                             {png}).contains("result"));
+    list = result(c->call("action.list")).value("actions").toArray();
+    QCOMPARE(list.at(1).toObject().value("icon").toString(), QStringLiteral("no-such-icon-anywhere"));
+    QCOMPARE(list.at(2).toObject().value("icon").toBool(), true);
+    QVERIFY(c->call("action.set", obj({{"id", "p"}, {"icon", QJsonValue::Null}})).contains("result"));
+    QVERIFY(result(c->call("action.list")).value("actions").toArray().at(2).toObject().value("icon").isNull());
+
+    QVERIFY(c->call("action.remove", obj({{"id", "m"}})).contains("result"));
+    QCOMPARE(result(c->call("action.list")).value("actions").toArray().size(), 2);
+    QVERIFY(!in->menu()->menuAction()->isVisible());
+
+    // A client's actions go with it.
+    c.reset();
+    other.reset();
+    QVERIFY(QTest::qWaitFor([in]() { return in->toolBar()->isHidden(); }, Timeout));
+  }
+
+  void contextMenuActions() {
+    auto c = connectClient();
+    const PlotWithCurve p = makePlotWithCurve(*c);
+    QVERIFY(p.item);
+    QVERIFY(p.item->plotRect().width() > 50);
+    c->call("action.add", obj({{"id", "fit"}, {"text", "Fit Lorentzian"}, {"where", "curve"}}));
+    c->call("action.add", obj({{"id", "note"}, {"text", "Note"}, {"where", "plot"}}));
+    c->call("action.add", obj({{"id", "img"}, {"text", "Image thing"}, {"where", "image"}}));
+    c->call("action.add", obj({{"id", "bar"}, {"text", "Bar"}, {"where", "toolbar"}}));
+    Ipc::Interaction *in = Ipc::Interaction::self();
+
+    // On the curve (x = 50, y = 2500): the entry acts on it.
+    {
+      QMenu menu;
+      in->addToContextMenu(menu, p.item, sceneAt(p.item, 50, 2500));
+      QVERIFY(!findAction(menu, "Image thing"));   // no image in the plot
+      QVERIFY(!findAction(menu, "Bar"));
+      QAction *fit = findAction(menu, "Fit Lorentzian");
+      QVERIFY(fit);
+      QVERIFY(!fit->menu());
+      c->dropEvents();
+      fit->trigger();
+      const QJsonObject ev = c->takeEvent("action.triggered").value("params").toObject();
+      QCOMPARE(ev.value("id").toString(), QStringLiteral("fit"));
+      QCOMPARE(ev.value("plot").toString(), p.plot);
+      QCOMPARE(ev.value("curve").toString(), p.curve);
+      QVERIFY(ev.value("image").isNull());
+      QCOMPARE(ev.value("x_range").toArray(), (QJsonArray{0, 100}));
+      QCOMPARE(ev.value("y_range").toArray(), (QJsonArray{0, 10000}));
+      QVERIFY(qAbs(ev.value("point").toArray().at(0).toDouble() - 50) < 1);
+      QVERIFY(ev.value("checked").isNull());
+      QCOMPARE(ev.value("tab").toInt(), 0);
+    }
+    // Away from it (x = 80, y = 500): a submenu of the plot's curves.
+    {
+      QMenu menu;
+      in->addToContextMenu(menu, p.item, sceneAt(p.item, 80, 500));
+      QAction *fit = findAction(menu, "Fit Lorentzian");
+      QVERIFY(fit);
+      QVERIFY(fit->menu());
+      QCOMPARE(fit->menu()->actions().size(), 1);
+      QAction *note = findAction(menu, "Note");
+      QVERIFY(note);
+      c->dropEvents();
+      note->trigger();
+      QJsonObject ev = c->takeEvent("action.triggered").value("params").toObject();
+      QCOMPARE(ev.value("id").toString(), QStringLiteral("note"));
+      QVERIFY(ev.value("curve").isNull());
+      fit->menu()->actions().first()->trigger();
+      ev = c->takeEvent("action.triggered").value("params").toObject();
+      QCOMPARE(ev.value("id").toString(), QStringLiteral("fit"));
+      QCOMPARE(ev.value("curve").toString(), p.curve);
+    }
+    // A client that has gone: its entries are not offered, and a menu still open sends nothing.
+    {
+      QMenu menu;
+      in->addToContextMenu(menu, p.item, sceneAt(p.item, 50, 2500));
+      QAction *note = findAction(menu, "Note");
+      QVERIFY(note);
+      c.reset();
+      QVERIFY(QTest::qWaitFor([in, &p]() {
+        QMenu m;
+        in->addToContextMenu(m, p.item, sceneAt(p.item, 50, 2500));
+        return m.actions().isEmpty();
+      }, Timeout));
+      note->trigger();   // nothing to send it to; must not crash
+    }
+  }
+
+  void viewClicks() {
+    auto c = connectClient();
+    const PlotWithCurve p = makePlotWithCurve(*c);
+    Ipc::Interaction *in = Ipc::Interaction::self();
+    const QPointF onCurve = p.item->mapToPlot(QPointF(50, 2500));
+    // Not watching: nothing.
+    in->plotClicked(p.item, onCurve, Qt::NoModifier);
+    QVERIFY(c->takeEvent("view.clicked", 200).isEmpty());
+    QVERIFY(c->call("session.watch", obj({{"clicks", true}})).contains("result"));
+    in->plotClicked(p.item, onCurve, Qt::ShiftModifier | Qt::ControlModifier);
+    QJsonObject ev = c->takeEvent("view.clicked").value("params").toObject();
+    QCOMPARE(ev.value("plot").toString(), p.plot);
+    QCOMPARE(ev.value("curve").toString(), p.curve);
+    QVERIFY(ev.value("image").isNull());
+    QCOMPARE(ev.value("modifiers").toArray(), (QJsonArray{"shift", "ctrl"}));
+    QVERIFY(qAbs(ev.value("point").toArray().at(0).toDouble() - 50) < 1);
+    QVERIFY(qAbs(ev.value("point").toArray().at(1).toDouble() - 2500) < 50);
+    const QPointF px = onCurve - p.item->plotRect().topLeft();
+    QCOMPARE(ev.value("pixel").toArray().at(0).toInt(), qRound(px.x()));
+    // Away from the curve: no curve.
+    in->plotClicked(p.item, p.item->mapToPlot(QPointF(80, 500)), Qt::NoModifier);
+    ev = c->takeEvent("view.clicked").value("params").toObject();
+    QVERIFY(ev.value("curve").isNull());
+    QCOMPARE(ev.value("modifiers").toArray(), QJsonArray());
+    // Several clicks are each sent, in order.
+    for (int i = 0; i < 3; ++i) {
+      in->plotClicked(p.item, p.item->mapToPlot(QPointF(10 + i, 500)), Qt::NoModifier);
+    }
+    for (int i = 0; i < 3; ++i) {
+      ev = c->takeEvent("view.clicked").value("params").toObject();
+      QVERIFY(qAbs(ev.value("point").toArray().at(0).toDouble() - (10 + i)) < 1);
+    }
+    QVERIFY(c->call("session.watch", obj({{"clicks", false}})).contains("result"));
+    in->plotClicked(p.item, onCurve, Qt::NoModifier);
+    QVERIFY(c->takeEvent("view.clicked", 200).isEmpty());
+  }
+
+  void imageClick() {
+    auto c = connectClient();
+    // A 4x3 matrix from x 0..4, y 0..3, value = 10*row + column.
+    QVector<double> v;
+    for (int row = 0; row < 3; ++row) {
+      for (int col = 0; col < 4; ++col) {
+        v << 10 * row + col;
+      }
+    }
+    const QString m = result(c->callWithBlobs("object.create", obj({{"type", "editable_matrix"},
+      {"props", obj({{"values", blobRef(0, "f8", QJsonArray{3, 4})}})}}), {doubles(v)})).value("handle").toString();
+    const QString image = result(c->call("object.create", obj({{"type", "image"}, {"props", obj({{"matrix", m}})}})))
+                            .value("handle").toString();
+    const QString plot = result(c->call("object.create", obj({{"type", "plot"}}))).value("handle").toString();
+    c->call("object.call", obj({{"handle", plot}, {"method", "add"}, {"args", obj({{"object", image}})}}));
+    c->call("object.set", obj({{"handle", plot}, {"props", obj({{"x_range", QJsonArray{-1, 5}},
+                                                                {"y_range", QJsonArray{-1, 4}}})}}));
+    c->call("session.wait_for_data");
+    PlotItem *item = qobject_cast<PlotItem *>(Ipc::Objects::find(window()->document()->objectStore(), plot).item.data());
+    QVERIFY(item);
+    c->call("session.watch", obj({{"clicks", true}}));
+    Ipc::Interaction::self()->plotClicked(item, item->mapToPlot(QPointF(2.5, 1.5)), Qt::NoModifier);
+    const QJsonObject ev = c->takeEvent("view.clicked").value("params").toObject();
+    const QJsonObject im = ev.value("image").toObject();
+    QCOMPARE(im.value("handle").toString(), image);
+    QCOMPARE(im.value("matrix").toString(), m);
+    QCOMPARE(im.value("index").toArray(), (QJsonArray{2, 1}));
+    QCOMPARE(im.value("value").toDouble(), 12.0);
+    // The image context action, with the image under the cursor.
+    c->call("action.add", obj({{"id", "i"}, {"text", "Image thing"}, {"where", "image"}}));
+    QMenu menu;
+    Ipc::Interaction::self()->addToContextMenu(menu, item, sceneAt(item, 2.5, 1.5));
+    QAction *a = findAction(menu, "Image thing");
+    QVERIFY(a && !a->menu());
+    a->trigger();
+    QCOMPARE(c->takeEvent("action.triggered").value("params").toObject().value("image").toString(), image);
+  }
+
+  void rangeEvents() {
+    auto c = connectClient();
+    const PlotWithCurve p = makePlotWithCurve(*c);
+    QVERIFY(c->call("session.watch", obj({{"ranges", true}})).contains("result"));
+    QTest::qWait(150);
+    c->dropEvents();
+    // A zoom by a script (any zoom counts): one event, latest ranges.
+    c->call("object.set", obj({{"handle", p.plot}, {"props", obj({{"x_range", QJsonArray{10, 20}}})}}));
+    c->call("object.set", obj({{"handle", p.plot}, {"props", obj({{"x_range", QJsonArray{10, 30}}})}}));
+    // The two zooms may straddle a check (every 100 ms): at most two events, the last with the
+    // latest ranges.
+    QJsonObject ev = c->takeEvent("view.range_changed").value("params").toObject();
+    if (ev.value("plots").toArray().at(0).toObject().value("x_range").toArray() != QJsonArray{10, 30}) {
+      ev = c->takeEvent("view.range_changed").value("params").toObject();
+    }
+    QJsonArray plots = ev.value("plots").toArray();
+    QCOMPARE(plots.size(), 1);
+    QJsonObject e = plots.at(0).toObject();
+    QCOMPARE(e.value("plot").toString(), p.plot);
+    QCOMPARE(e.value("x_range").toArray(), (QJsonArray{10, 30}));
+    QCOMPARE(e.value("x_zoom_mode").toString(), QStringLiteral("fixed"));
+    QCOMPARE(e.value("y_range").toArray(), (QJsonArray{0, 10000}));
+    QVERIFY(ev.value("generation").isDouble());
+    QVERIFY(c->takeEvent("view.range_changed", 300).isEmpty());
+    // Back to autoscale: the mode changed, so an event.
+    c->call("object.call", obj({{"handle", p.plot}, {"method", "auto_zoom"}}));
+    ev = c->takeEvent("view.range_changed").value("params").toObject();
+    QCOMPARE(ev.value("plots").toArray().at(0).toObject().value("x_zoom_mode").toString(), QStringLiteral("auto"));
+    // Autoscaling that follows the data: no event.
+    QTest::qWait(150);
+    c->dropEvents();
+    const QJsonArray vectors = result(c->call("object.list", obj({{"type", "data_vector"}}))).value("objects").toArray();
+    for (const QJsonValue &v : vectors) {
+      c->call("object.set", obj({{"handle", v.toObject().value("handle")},
+                                 {"props", obj({{"count_from_end", true}, {"num_frames", 10}})}}));
+    }
+    c->call("session.wait_for_data");
+    QVERIFY(c->takeEvent("view.range_changed", 400).isEmpty());
+    QVERIFY(c->call("session.watch", obj({{"ranges", false}})).contains("result"));
+    c->call("object.set", obj({{"handle", p.plot}, {"props", obj({{"x_range", QJsonArray{1, 2}}})}}));
+    QVERIFY(c->takeEvent("view.range_changed", 300).isEmpty());
+  }
+
+  void curveData() {
+    auto c = connectClient();
+    const PlotWithCurve p = makePlotWithCurve(*c);
+    auto data = [&](const QJsonObject &args) {
+      const QJsonObject r = c->call("object.call", obj({{"handle", p.curve}, {"method", "data"}, {"args", args}}));
+      return result(r).value("value").toObject();
+    };
+    QJsonObject d = data(obj({{"x_range", QJsonArray{20, 10}}}));   // either order
+    QList<QByteArray> blobs = c->lastBlobs;
+    QVector<double> x = blobDoubles(d.value("x"), blobs);
+    QVector<double> y = blobDoubles(d.value("y"), blobs);
+    QCOMPARE(x.size(), 11);
+    QCOMPARE(x.first(), 10.0);
+    QCOMPARE(x.last(), 20.0);
+    QCOMPARE(y.first(), 100.0);
+    QCOMPARE(d.value("index").toObject().value("dtype").toString(), QStringLiteral("i8"));
+    const QByteArray ib = blobs.value(d.value("index").toObject().value("$blob").toInt());
+    QCOMPARE(ib.size(), 11 * 8);
+    QCOMPARE(qFromLittleEndian<qint64>(ib.constData()), qint64(9));
+    QVERIFY(!d.contains("x_error"));
+    // Both ranges: the rectangle.
+    d = data(obj({{"x_range", QJsonArray{0, 100}}, {"y_range", QJsonArray{0, 50}}}));
+    QCOMPARE(blobDoubles(d.value("x"), c->lastBlobs), (QVector<double>{1, 2, 3, 4, 5, 6, 7}));
+    // No range: everything.
+    d = data(QJsonObject());
+    QCOMPARE(blobDoubles(d.value("y"), c->lastBlobs).size(), 100);
+    // Nothing inside.
+    d = data(obj({{"x_range", QJsonArray{1000, 2000}}}));
+    QCOMPARE(d.value("x").toObject().value("shape").toArray(), (QJsonArray{0}));
+    QCOMPARE(errorName(c->call("object.call", obj({{"handle", p.curve}, {"method", "data"},
+                                                   {"args", obj({{"x_range", 3}})}}))),
+             QStringLiteral("invalid_params"));
+  }
+
+  // ---- Session scripts (section 12.4)
+
+  void sessionScriptsProperty() {
+    auto c = connectClient();
+    QCOMPARE(result(c->call("session.get", obj({{"props", QJsonArray{"scripts"}}}))).value("props").toObject()
+               .value("scripts").toArray(), QJsonArray());
+    const QJsonArray scripts{obj({{"command", "python3 alert.py --limit 45"}, {"restart", "on_crash"}}),
+                             obj({{"command", "./producer"}})};
+    QVERIFY(c->call("session.set", obj({{"props", obj({{"scripts", scripts}})}})).contains("result"));
+    const QJsonArray got = result(c->call("session.get", obj({{"props", QJsonArray{"scripts"}}})))
+                             .value("props").toObject().value("scripts").toArray();
+    QCOMPARE(got.size(), 2);
+    QCOMPARE(got.at(0).toObject().value("restart").toString(), QStringLiteral("on_crash"));
+    QCOMPARE(got.at(1).toObject().value("restart").toString(), QStringLiteral("never"));
+    QVERIFY(window()->document()->isChanged());
+    // Nothing was started.
+    const QJsonArray status = result(c->call("session.scripts")).value("scripts").toArray();
+    QCOMPARE(status.size(), 2);
+    QCOMPARE(status.at(0).toObject().value("state").toString(), QStringLiteral("not_started"));
+    QCOMPARE(errorName(c->call("session.set", obj({{"props", obj({{"scripts", QJsonArray{obj({{"command", ""}})}}})}}))),
+             QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.set", obj({{"props", obj({{"scripts",
+               QJsonArray{obj({{"command", "x"}, {"restart", "always"}})}}})}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(errorName(c->call("session.set", obj({{"props", obj({{"scripts",
+               QJsonArray{obj({{"command", "x"}, {"args", "y"}})}}})}}))), QStringLiteral("invalid_params"));
+    // Saved and loaded with the session.
+    const QString file = _dir.filePath("scripts-prop.kst");
+    QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray xml = f.readAll();
+    QVERIFY(xml.contains("<script command=\"python3 alert.py --limit 45\" restart=\"on_crash\"/>"));
+    QVERIFY(xml.contains("<script command=\"./producer\"/>"));
+    c->call("session.clear");
+    QCOMPARE(result(c->call("session.scripts")).value("scripts").toArray().size(), 0);
+    QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
+    QCOMPARE(result(c->call("session.get", obj({{"props", QJsonArray{"scripts"}}}))).value("props").toObject()
+               .value("scripts").toArray(), got);
+    // Not interactive (the tests run offscreen) and no opt-in: not run.
+    QVERIFY(QTest::qWaitFor([&]() {
+      return result(c->call("session.scripts")).value("scripts").toArray().at(0).toObject()
+               .value("state").toString() == QLatin1String("disabled");
+    }, Timeout));
+  }
+
+private:
+  // Writes a .kst file with these scripts (and nothing else) into dir.
+  static QString writeKst(const QString &dir, const QStringList &commands, bool restart = false) {
+    const QString file = QDir(dir).filePath("session.kst");
+    QFile f(file);
+    if (!f.open(QIODevice::WriteOnly)) {
+      return QString();
+    }
+    QByteArray xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kst version=\"2.0\">\n<data/><variables/>"
+                     "<objects/><relations/><graphics currentTab=\"0\"><view name=\"Tab 1\" width=\"100\" "
+                     "height=\"100\"/></graphics>\n<scripts>\n";
+    for (const QString &cmd : commands) {
+      xml += "<script command=\"" + cmd.toHtmlEscaped().toUtf8() + "\"" + (restart ? " restart=\"on_crash\"" : "")
+             + "/>\n";
+    }
+    xml += "</scripts>\n</kst>\n";
+    f.write(xml);
+    return file;
+  }
+
+  static bool pidAlive(qint64 pid) {
+    return pid > 0 && ::kill(pid_t(pid), 0) == 0;
+  }
+
+private Q_SLOTS:
+  void sessionScriptWords() {
+    // 12.4.2: split like a shell, nothing expanded.
+    QCOMPARE(SessionScripts::commandWords("python3  alert.py --limit 45"),
+             (QStringList{"python3", "alert.py", "--limit", "45"}));
+    QCOMPARE(SessionScripts::commandWords("sh -c 'echo $HOME; ls'"), (QStringList{"sh", "-c", "echo $HOME; ls"}));
+    QCOMPARE(SessionScripts::commandWords("a \"b \\\"c\\\\\" d\\ e '' ~/x"),
+             (QStringList{"a", "b \"c\\", "d e", "", "~/x"}));
+    QVERIFY(SessionScripts::commandWords("a 'b").isEmpty());
+    QVERIFY(SessionScripts::commandWords("a \"b").isEmpty());
+  }
+
+  void sessionScriptsRun() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    SessionScripts::setGrantsFile(dir.filePath("grants.ini"));
+    // A script that records its environment and working directory, starts a
+    // child of its own (to check that stopping reaches it), and waits.
+    const QString script = QDir(dir.path()).filePath("s.sh");
+    {
+      QFile f(script);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write("echo \"$KST_SESSION\" > env.txt\n"
+              "echo \"$KST_SESSION_FILE\" >> env.txt\n"
+              "pwd >> env.txt\n"
+              "echo \"arg=$1\" >> env.txt\n"
+              "sleep 60 &\n"
+              "echo $! > child.txt\n"
+              "echo started\n"
+              "echo oops >&2\n"
+              "wait\n");
+    }
+    const QString kst = writeKst(dir.path(), {"sh s.sh \"two words\""});
+    SessionScripts::setRunWithoutAsking(true);
+    const auto restore = qScopeGuard([]() { SessionScripts::setRunWithoutAsking(false); });
+    auto c = connectClient();
+    QVERIFY(c->call("session.open", obj({{"file", kst}})).contains("result"));
+    auto state = [&]() {
+      return result(c->call("session.scripts")).value("scripts").toArray().at(0).toObject();
+    };
+    QVERIFY(QTest::qWaitFor([&]() { return QFileInfo::exists(dir.filePath("child.txt"))
+                                           && QFileInfo(dir.filePath("child.txt")).size() > 0; }, Timeout));
+    QJsonObject s = state();
+    QCOMPARE(s.value("state").toString(), QStringLiteral("running"));
+    QVERIFY(s.value("pid").toDouble() > 0);
+    QCOMPARE(s.value("trusted").toBool(), false);   // --run-session-scripts records no grant
+    QFile env(dir.filePath("env.txt"));
+    QVERIFY(QTest::qWaitFor([&]() { env.open(QIODevice::ReadOnly); const int n = env.readAll().count('\n');
+                                    env.close(); return n >= 4; }, Timeout));
+    QVERIFY(env.open(QIODevice::ReadOnly));
+    const QStringList lines = QString::fromUtf8(env.readAll()).split('\n');
+    QCOMPARE(lines.at(0), _socket);
+    QCOMPARE(lines.at(1), QFileInfo(kst).absoluteFilePath());
+    QCOMPARE(lines.at(2), QFileInfo(dir.path()).canonicalFilePath());
+    QCOMPARE(lines.at(3), QStringLiteral("arg=two words"));
+    // Output goes to the log and the dialog's buffer.
+    QVERIFY(QTest::qWaitFor([&]() { return window()->sessionScripts()->output(0).contains("oops"); }, Timeout));
+    QVERIFY(window()->sessionScripts()->output(0).contains("started"));
+    QFile childFile(dir.filePath("child.txt"));
+    QVERIFY(childFile.open(QIODevice::ReadOnly));
+    const qint64 child = childFile.readAll().trimmed().toLongLong();
+    const qint64 pid = qint64(s.value("pid").toDouble());
+    QVERIFY(pidAlive(child));
+    // Closing the session stops it and what it started (its process group).
+    c->call("session.clear");
+    QVERIFY(QTest::qWaitFor([&]() { return !pidAlive(pid) && !pidAlive(child); }, Timeout));
+    SessionScripts::setRunWithoutAsking(false);
+  }
+
+  void sessionScriptsRestart() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    SessionScripts::setGrantsFile(dir.filePath("grants.ini"));
+    const QString kst = writeKst(dir.path(), {"sh -c 'echo x >> runs.txt; exit 3'", "sh -c 'echo y >> ok.txt'"}, true);
+    SessionScripts::setRunWithoutAsking(true);
+    const auto restore = qScopeGuard([]() { SessionScripts::setRunWithoutAsking(false); });
+    auto c = connectClient();
+    QVERIFY(c->call("session.open", obj({{"file", kst}})).contains("result"));
+    auto status = [&](int i) { return result(c->call("session.scripts")).value("scripts").toArray().at(i).toObject(); };
+    // The crashing one restarts after 1 s, then after 2 s.
+    QVERIFY(QTest::qWaitFor([&]() { return status(0).value("restarts").toInt() >= 2; }, 8000));
+    QFile runs(dir.filePath("runs.txt"));
+    QVERIFY(runs.open(QIODevice::ReadOnly));
+    QVERIFY(runs.readAll().count('x') >= 2);
+    // The one that exits with 0 is done.
+    QCOMPARE(status(1).value("state").toString(), QStringLiteral("exited"));
+    QCOMPARE(status(1).value("exit_code").toInt(), 0);
+    QCOMPARE(status(1).value("restarts").toInt(), 0);
+    // Closing the session stops the restarting.
+    c->call("session.clear");
+    QTest::qWait(1500);
+    runs.close();
+    QVERIFY(runs.open(QIODevice::ReadOnly));
+    const int before = int(runs.readAll().count('x'));
+    QTest::qWait(2500);
+    runs.close();
+    QVERIFY(runs.open(QIODevice::ReadOnly));
+    QCOMPARE(int(runs.readAll().count('x')), before);
+    SessionScripts::setRunWithoutAsking(false);
+  }
+
+  void sessionScriptsTrust() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    SessionScripts::setGrantsFile(dir.filePath("grants.ini"));
+    QDir(dir.path()).mkdir("sub");
+    const QString kst = writeKst(dir.path(), {"sh -c 'echo $$ > pid.txt; exec sleep 60'"});
+    const QString other = writeKst(dir.filePath("sub"), {"sh -c 'echo $$ > pid.txt; exec sleep 60'"});
+    auto c = connectClient();
+    auto status = [&]() { return result(c->call("session.scripts")).value("scripts").toArray().at(0).toObject(); };
+    auto prompt = [&]() -> QDialog * {
+      for (QWidget *w : QApplication::topLevelWidgets()) {
+        if (QDialog *d = qobject_cast<QDialog *>(w); d && d->isVisible()
+            && d->windowTitle() == QLatin1String("Kst: Run Session Scripts?")) {
+          return d;
+        }
+      }
+      return nullptr;
+    };
+    auto press = [&](const QString &text) {
+      QDialog *d = prompt();
+      if (!d) {
+        return false;
+      }
+      for (QPushButton *b : d->findChildren<QPushButton *>()) {
+        if (b->text() == text) {
+          b->click();
+          return true;
+        }
+      }
+      return false;
+    };
+    const bool wasInteractive = isInteractive();
+    setInteractive(true);
+    const auto restore = qScopeGuard([wasInteractive]() { setInteractive(wasInteractive); });
+
+    // First time: the prompt; "Don't Run" (the default button) runs nothing.
+    QVERIFY(c->call("session.open", obj({{"file", kst}})).contains("result"));
+    QVERIFY(QTest::qWaitFor([&]() { return prompt() != nullptr; }, Timeout));
+    QCOMPARE(status().value("state").toString(), QStringLiteral("waiting_for_trust"));
+    for (QPushButton *b : prompt()->findChildren<QPushButton *>()) {
+      if (b->text() == QLatin1String("&Don't Run")) {
+        QVERIFY(b->isDefault());
+      }
+    }
+    QVERIFY(press("&Don't Run"));
+    QCOMPARE(status().value("state").toString(), QStringLiteral("not_trusted"));
+
+    // Again: Run Once starts it and records nothing.
+    QVERIFY(c->call("session.open", obj({{"file", kst}})).contains("result"));
+    QVERIFY(QTest::qWaitFor([&]() { return prompt() != nullptr; }, Timeout));
+    QVERIFY(press("Run &Once"));
+    QCOMPARE(status().value("state").toString(), QStringLiteral("running"));
+    QCOMPARE(status().value("trusted").toBool(), false);
+
+    // Again (which stops it first): Run and Trust.
+    QVERIFY(c->call("session.open", obj({{"file", kst}})).contains("result"));
+    QVERIFY(QTest::qWaitFor([&]() { return prompt() != nullptr; }, Timeout));
+    QVERIFY(press("Run and &Trust"));
+    QCOMPARE(status().value("state").toString(), QStringLiteral("running"));
+    QCOMPARE(status().value("trusted").toBool(), true);
+    QCOMPARE(window()->sessionScripts()->grants().size(), 1);
+    QCOMPARE(window()->sessionScripts()->grants().first().folder, QFileInfo(dir.path()).canonicalFilePath());
+
+    // From now on it runs without asking...
+    QVERIFY(c->call("session.open", obj({{"file", kst}})).contains("result"));
+    QVERIFY(QTest::qWaitFor([&]() { return status().value("state").toString() == QLatin1String("running"); }, Timeout));
+    QVERIFY(!prompt());
+    // ...but not from another folder,
+    QVERIFY(c->call("session.open", obj({{"file", other}})).contains("result"));
+    QVERIFY(QTest::qWaitFor([&]() { return prompt() != nullptr; }, Timeout));
+    QVERIFY(press("&Don't Run"));
+    // and not a changed command: extra spaces do not count, other words do.
+    QVERIFY(window()->sessionScripts()->isTrusted(QFileInfo(dir.path()).canonicalFilePath(),
+                                                  "sh  -c   'echo $$ > pid.txt; exec sleep 60'"));
+    QVERIFY(!window()->sessionScripts()->isTrusted(QFileInfo(dir.path()).canonicalFilePath(),
+                                                   "sh -c 'echo $$ > pid.txt; exec sleep 61'"));
+    // A symlink to the folder is the same folder.
+    const QString link = QDir(dir.path()).filePath("link");
+    QVERIFY(QFile::link(dir.path(), link));
+    QVERIFY(c->call("session.open", obj({{"file", QDir(link).filePath("session.kst")}})).contains("result"));
+    QVERIFY(QTest::qWaitFor([&]() { return status().value("state").toString() == QLatin1String("running"); }, Timeout));
+    QVERIFY(!prompt());
+    // Replacing the session closes an open prompt.
+    QVERIFY(c->call("session.open", obj({{"file", other}})).contains("result"));
+    QVERIFY(QTest::qWaitFor([&]() { return prompt() != nullptr; }, Timeout));
+    c->call("session.clear");
+    QVERIFY(QTest::qWaitFor([&]() { return prompt() == nullptr; }, Timeout));
+    // Revoking.
+    window()->sessionScripts()->revoke(QFileInfo(dir.path()).canonicalFilePath(),
+                                       "sh -c 'echo $$ > pid.txt; exec sleep 60'");
+    QVERIFY(window()->sessionScripts()->grants().isEmpty());
+    setInteractive(wasInteractive);
   }
 
   // ---- Execution model

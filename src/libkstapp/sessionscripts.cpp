@@ -542,8 +542,59 @@ QStringList SessionScripts::output(int index) const {
 /* Trust                                                                   */
 /***************************************************************************/
 
+// Splits like a POSIX shell, without expanding anything (12.4.2): words are
+// separated by unquoted white space; '...' is literal; "..." is literal
+// except that \ escapes " \ $ ` and newline; outside quotes \ escapes the
+// next character.  An unterminated quote: no words (the command is invalid).
 QStringList SessionScripts::commandWords(const QString &command) {
-  return QProcess::splitCommand(command);
+  QStringList words;
+  QString word;
+  bool inWord = false;
+  const int n = command.size();
+  for (int i = 0; i < n; ++i) {
+    const QChar ch = command.at(i);
+    if (ch == QLatin1Char('\'')) {
+      const int end = command.indexOf(QLatin1Char('\''), i + 1);
+      if (end < 0) {
+        return QStringList();
+      }
+      word += command.mid(i + 1, end - i - 1);
+      inWord = true;
+      i = end;
+    } else if (ch == QLatin1Char('"')) {
+      int j = i + 1;
+      for (; j < n && command.at(j) != QLatin1Char('"'); ++j) {
+        if (command.at(j) == QLatin1Char('\\') && j + 1 < n
+            && QStringLiteral("\"\\$`\n").contains(command.at(j + 1))) {
+          ++j;
+        }
+        word += command.at(j);
+      }
+      if (j >= n) {
+        return QStringList();
+      }
+      inWord = true;
+      i = j;
+    } else if (ch == QLatin1Char('\\')) {
+      if (i + 1 < n) {
+        word += command.at(++i);
+      }
+      inWord = true;
+    } else if (ch.isSpace()) {
+      if (inWord) {
+        words << word;
+        word.clear();
+        inWord = false;
+      }
+    } else {
+      word += ch;
+      inWord = true;
+    }
+  }
+  if (inWord) {
+    words << word;
+  }
+  return words;
 }
 
 static std::unique_ptr<QSettings> grantSettings() {
