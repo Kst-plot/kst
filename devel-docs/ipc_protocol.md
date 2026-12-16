@@ -2038,14 +2038,22 @@ A `.kst` file from someone else must not run code silently (`ipc_plan.md`,
 "Security"). When a session has finished loading (from the GUI, the
 command line or `session.open`):
 
-1. Scripts the user **trusts** start at once.
+1. Scripts the user **trusts** (12.4.4) start at once.
 2. For the others, kst shows **one** dialog listing each command exactly as
-   it will run (program path resolved, working directory, and the files
-   that make up the trust key, 12.4.4), with *Run* (start them and trust
-   them from now on), and *Don't Run* (do not start them; ask again next
-   time this file is opened). The dialog is not modal and does not hold
-   up loading or scripting (no nested event loop); the scripts start when
-   the user answers. If the session is replaced first, the dialog goes.
+   written, with its working directory (the `.kst` file's folder), and
+   three buttons that apply to all the commands listed:
+
+   | button | what happens |
+   |---|---|
+   | *Run Once* | start them now; ask again the next time a session with them is opened. Restarts after a crash (12.4.6) still happen while this session is open |
+   | *Run and Trust* | start them now, and trust them from now on (12.4.4) |
+   | *Don't Run* (the default button, also Escape and closing the dialog) | do not start them; ask again the next time |
+
+   The dialog is not modal and does not hold up loading or scripting (no
+   nested event loop); the scripts start when the user answers. If the
+   session is replaced first, the dialog goes. To answer differently for
+   different commands, choose *Don't Run* and use *File → Session
+   Scripts…*, which has the same three choices per script.
 3. A session loaded with no file (a new session) runs nothing.
 
 The user can see, start, stop and forget the trust of the session's scripts
@@ -2054,22 +2062,32 @@ last lines of its output.
 
 #### 12.4.4 The trust key
 
-*To be settled in the spec review (question a).* Proposed: trust is
-recorded per user (in kst's settings) under a key made of
+*(decided 2026-12-15, by the user)* Trust is a grant: "run this command
+with this working directory". It is recorded per user, in kst's settings,
+as the pair
 
-- the canonical path of the `.kst` file's folder (its working directory),
-- the command, exactly as written, and
-- a SHA-256 of the **content** of each file the command names: the program
-  when it is given as a path (`./producer`, `venv/bin/python`, after
-  following symlinks), and every argument that names an existing file
-  (`alert.py`, `config.toml`), resolved against the working directory.
+- the **canonical path of the `.kst` file's folder** (symlinks resolved),
+  which is the script's working directory, and
+- the **command**, compared word for word after splitting it into words
+  (12.4.2), so extra spaces or different quoting of the same words do not
+  matter.
 
-So editing the script or rebuilding the binary asks again, and so does
-moving the `.kst` file, while the same command in another folder (another
-`alert.py`) is not trusted by accident. A program found in `$PATH`
-(`python3`) is not hashed: upgrading the system's Python does not ask
-again. A virtualenv's `venv/bin/python` is hashed (it is a path), so
-recreating the virtualenv on another Python asks again.
+A grant applies to every `.kst` file in that folder that has that command.
+The same command from another folder (another `alert.py`), a `.kst` file in
+a subfolder, a moved or copied session, or any change to the command (an
+argument too) is a different pair and asks again. Settings that do not
+change what runs (`restart`) are not part of it.
+
+What a trusted command does is not checked: if the files it runs or reads
+change, it runs the new ones, like any script one runs on one's own
+computer. This is deliberate (decided with the user): hashing the files
+a command names would protect only the top-level script, not the modules,
+libraries or programs it uses, and would ask again at every edit or
+rebuild. The protection that matters, that a `.kst` file from someone
+else never runs anything without being asked, comes from the folder being
+part of the grant.
+
+Grants are listed, and can be revoked, in *File → Session Scripts…*.
 
 #### 12.4.5 Headless and non-interactive kst
 
@@ -2189,13 +2207,13 @@ also return these events.
 
 - *(decided 2026-12-15)* No x-range selection tool in this phase;
   context-action events carry the plot's visible ranges.
+- *(decided 2026-12-15, by the user)* Session scripts are commands with
+  arguments. Trust is a grant for a (folder, command) pair (12.4.4), with
+  no file hashes; the trust dialog offers *Run Once*, *Run and Trust* and
+  *Don't Run* (12.4.3). Relative paths are resolved against the `.kst`
+  file's folder, which is the working directory; a command names its
+  interpreter by path or from `$PATH` (12.4.2).
 - **Open, for the spec review:**
-  - (a) the trust key (12.4.4): command and folder only, or also hashes of
-    the files it names (proposed)?
-  - (b) relative paths resolved against the `.kst` file's folder, which is
-    also the working directory (proposed, 12.4.2)?
-  - (c) interpreters named in the command, by path or from `$PATH`, no
-    environment activation (proposed, 12.4.2)?
   - (d) the opt-in for headless / non-interactive runs (12.4.5)?
   - (e) pykst style: decorator `@k.action(...)` plus `Action` objects and
     `run_forever()`, as in 12.6?
