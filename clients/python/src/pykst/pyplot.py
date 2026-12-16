@@ -327,14 +327,17 @@ def text(x: float, y: float, s: str, **kwargs: Any) -> "pykst.Label":
 # labels, ranges, decorations ---------------------------------------------------------------
 
 def xlabel(s: str) -> None:
+    """The current plot's x axis label."""
     gca().x_label = s
 
 
 def ylabel(s: str) -> None:
+    """The current plot's y axis label."""
     gca().y_label = s
 
 
 def title(s: str) -> None:
+    """The current plot's title."""
     gca().title = s or " "
 
 
@@ -365,10 +368,12 @@ def _scale(axis: str, value: str) -> None:
 
 
 def xscale(value: str) -> None:
+    """``"linear"`` or ``"log"`` x axis."""
     _scale("x", value)
 
 
 def yscale(value: str) -> None:
+    """``"linear"`` or ``"log"`` y axis."""
     _scale("y", value)
 
 

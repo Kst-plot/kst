@@ -29,19 +29,13 @@ What changed
 * Export: :meth:`Client.export <pykst.Client.export>` writes PNG, SVG,
   PDF, ... or returns the bytes (see :doc:`export`).
 
-Not there yet
--------------
-
-These parts of the old pykst have no replacement in this version; they are
-planned for later ones:
-
-* labels, legends, boxes, lines, arrows, pictures and the other view items
-  besides plots;
-* options for data source plugins (see :doc:`objects`).
+* Labels, legends, boxes, lines, arrows, pictures and the other view items
+  are placed in fractions of the tab, and inside another item only when
+  given a ``parent`` (see :doc:`views`).
+* ``pykstplot`` is now :mod:`pykst.pyplot` (see :doc:`pyplot`).
 
 Gone
 ----
 
-* ``pykstplot``, the small matplotlib.pyplot-like interface, is not part of
-  pykst 3.
-* Buttons and line edits that scripts could put in kst's window.
+* Buttons and line edits that scripts could put in kst's window; scripts
+  add entries to kst's menus and toolbar instead (see :doc:`interaction`).

@@ -32,6 +32,7 @@ standard library, and replaces the Python 2 pykst of kst 2.x (see
    install
    sessions
    objects
+   views
    arrays
    plugins
    export
@@ -39,6 +40,8 @@ standard library, and replaces the Python 2 pykst of kst 2.x (see
    interaction
    streams
    batches
+   pyplot
+   notebooks
    examples
    changes
    reference
