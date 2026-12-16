@@ -159,3 +159,7 @@ with ``--run-session-scripts`` (``pykst.start(run_session_scripts=True)``):
 that runs them all, like *Run Once*, and remembers nothing.
 :meth:`k.session_scripts() <pykst.Client.session_scripts>` tells their
 state.
+
+``examples/battery_session.py`` makes such a session to try: ``battery.kst``,
+whose script ``battery_alert.py`` writes live data, raises alarms and adds an
+*Alarms* toggle to the Scripts toolbar (see :doc:`examples`).
