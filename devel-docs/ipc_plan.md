@@ -278,9 +278,14 @@ wizard, equations over fields, and save/reload of `.kst` layouts.
 
 ### Session-launched scripts
 A `.kst` file may declare companion processes to launch on load.
-- **Trust prompt:** first launch shows the exact command and asks; trust is
-  recorded per user, keyed on the command (hash) so edits re-prompt (cf. VS Code
-  workspace trust).
+- **Trust prompt:** first launch shows the exact command and asks (*Run
+  Once*, *Run and Trust*, *Don't Run*). **Changed 2026-12-15:** trust is a
+  per-user grant for the pair (canonical folder of the `.kst` file, exact
+  command); any `.kst` in that folder with that command runs it; another
+  folder or another command asks again. No file hashes: they would protect
+  only the top-level script, not what it imports or calls, and re-prompt at
+  every edit; trusting a command is like running any script of one's own.
+  See `ipc_protocol.md` 12.4.4.
 - kst sets `$KST_SESSION` for the child; sends SIGTERM when the session closes
   or kst exits; child stdout/stderr go to kst's debug log; optional restart on
   crash.
