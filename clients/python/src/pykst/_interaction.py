@@ -175,9 +175,10 @@ class Action:
 
     def triggered(self, fn: Callable[[ActionEvent], None]) -> Callable[[ActionEvent], None]:
         """Decorator: calls ``fn(event)`` (an :class:`ActionEvent`) each time the user chooses
-        the action, in pykst's callback thread (see :meth:`Client.on`)."""
-        from ._live import add_action_handler
-        self._handlers.append(fn)
+        the action, in pykst's callback thread (see :meth:`Client.on`); an ``async def`` one on
+        the event loop running when it was registered."""
+        from ._live import add_action_handler, as_callback
+        self._handlers.append(as_callback(fn))
         add_action_handler(self._client)
         return fn
 

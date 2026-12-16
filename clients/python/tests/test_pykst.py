@@ -1288,6 +1288,257 @@ class TestOldKst(unittest.TestCase):
 
 
 @unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestReconnect(unittest.TestCase):
+    """Section 13.8.3."""
+
+    def test_restart_restores_what_was_set_up(self):
+        k = pykst.start(kst=KST, headless=True, keep=False, client_name="reconnect-test")
+        try:
+            lost, back = threading.Event(), []
+            k.on("disconnect")(lambda ev: lost.set())
+            k.on("reconnect")(lambda ev: back.append(ev.kind))
+            seen = []
+            k.on("data")(lambda ev: seen.append(ev.kind))
+            run = k.action("Run", where="toolbar", checkable=True, checked=True)
+            first_pid = k.session_info()["pid"]
+            s = k.stream("re", fields=["x"])
+            k.quit()
+            self.assertTrue(lost.wait(10))
+            self.assertFalse(k.connected)
+            with self.assertRaises(errors.ConnectionClosed):
+                k.tabs()
+            k.reconnect(timeout=30, restart=True)
+            self.assertTrue(k.connected)
+            self.assertEqual(back, ["reconnect"])
+            self.assertNotEqual(k.session_info()["pid"], first_pid)
+            actions = k._read("action.list", {})["actions"]
+            self.assertEqual([(a["id"], a["checked"]) for a in actions], [(run.id, True)])
+            # Watches are back: a change sends a data event to the callback again.
+            k.editable_vector(values=[1.0, 2.0])
+            k.wait_for_data()
+            deadline = time.monotonic() + 5
+            while not seen and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(seen)
+            # Streams are not reopened by reconnect; reopen() starts a new run.
+            with self.assertRaises(errors.ConnectionClosed):
+                for _ in range(100):
+                    s.append(x=[1.0])
+                    s.flush()
+            s.reopen()
+            s.append(x=[1.0, 2.0])
+            s.flush()
+            self.assertEqual(s.frame_count, 2)
+            s.close()
+        finally:
+            k.close()
+
+    def test_restart_only_what_pykst_started(self):
+        k = pykst.start(kst=KST, headless=True, keep=False)
+        try:
+            other = pykst.connect(path=k.socket)
+            try:
+                with self.assertRaises(errors.PykstError):
+                    other.reconnect(restart=True)
+            finally:
+                other.close()
+        finally:
+            k.close()
+
+    def test_auto_reconnect(self):
+        k = pykst.start(kst=KST, headless=True, keep=False)
+        try:
+            other = pykst.connect(path=k.socket, auto_reconnect=True)
+            other._conn.close()   # as if the connection were lost; kst runs on
+            self.assertFalse(other.connected)
+            self.assertTrue(other.tabs())   # reconnects first
+            self.assertTrue(other.connected)
+            other.close()
+        finally:
+            k.close()
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestAsyncAndDisplay(unittest.TestCase):
+    """Sections 13.8.2 and 13.8.4."""
+
+    def setUp(self):
+        self.k = pykst.start(kst=KST, headless=True, keep=False)
+
+    def tearDown(self):
+        self.k.close()
+
+    def test_async(self):
+        import asyncio
+        k = self.k
+        w = k.watch(data=True)   # made before the loop runs: binds when first awaited
+
+        async def main():
+            got = asyncio.Event()
+            calls = []
+
+            @k.on("data")
+            async def changed(ev):
+                await asyncio.sleep(0)
+                calls.append(ev.kind)
+                got.set()
+
+            v = await k.call_async("object.create", {"type": "editable_vector", "props": {"values": [1, 2]}})
+            await k.wait_for_data_async()
+            ev = await w.next_async(timeout=5)
+            self.assertIsNotNone(ev)
+            self.assertEqual(ev.kind, "data")
+            await asyncio.wait_for(got.wait(), 5)
+            self.assertIn("data", calls)
+            png = await k.export_async(format="png", size=(100, 80))
+            self.assertTrue(png.startswith(b"\x89PNG"))
+            return v
+
+        self.assertTrue(asyncio.run(main())["handle"].startswith("V"))
+        w.close()
+        with self.assertRaises(RuntimeError):   # an async handler needs a running loop
+            @k.on("data")
+            async def nowhere(ev):
+                pass
+
+    def test_async_handler_errors_are_logged(self):
+        import asyncio
+        k = self.k
+
+        async def main():
+            done = asyncio.Event()
+
+            @k.on("data")
+            async def broken(ev):
+                done.set()
+                raise ValueError("boom")
+
+            with self.assertLogs("pykst", level="ERROR") as logs:
+                k.editable_vector(values=[1.0])
+                await k.wait_for_data_async()
+                await asyncio.wait_for(done.wait(), 5)
+                await asyncio.sleep(0.1)
+            self.assertTrue(any("boom" in line or "broken" in line for line in logs.output))
+
+        asyncio.run(main())
+
+    def test_wait_closed(self):
+        import asyncio
+        k = self.k
+
+        async def main():
+            waiter = asyncio.ensure_future(k.wait_closed())
+            await asyncio.sleep(0.1)
+            self.assertFalse(waiter.done())
+            k.quit()
+            await asyncio.wait_for(waiter, 10)
+
+        asyncio.run(main())
+
+    def test_display(self):
+        k = self.k
+        p = k.plot()
+        p.add(object=k.curve(x=k.editable_vector(values=[0.0, 1, 2]), y=k.editable_vector(values=[0.0, 1, 4])))
+        k.wait_for_data()
+        png = p._repr_png_()
+        self.assertTrue(png.startswith(b"\x89PNG"))
+        old = pykst.display_size
+        try:
+            pykst.display_size = (200, 100)
+            snap = k.snapshot()
+            self.assertIsInstance(snap, pykst.Snapshot)
+            self.assertEqual(snap._repr_png_(), snap.png)
+            import struct
+            self.assertEqual(struct.unpack(">II", snap.png[16:24]), (200, 100))
+        finally:
+            pykst.display_size = old
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestPyplot(unittest.TestCase):
+    """Section 13.8.5."""
+
+    @classmethod
+    def setUpClass(cls):
+        import pykst.pyplot as plt
+        cls.plt = plt
+        cls.dir = tempfile.mkdtemp(prefix="pykst-pyplot-")
+        cls.k = pykst.start(kst=KST, headless=True, keep=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.k.close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.k.clear()
+        self.plt.use(self.k)
+
+    def test_plots(self):
+        plt, k = self.plt, self.k
+        x = np.linspace(0, 10, 101)
+        top = plt.subplot(2, 1, 1)
+        c = plt.plot(x, np.sin(x), "r--", label="sin")
+        self.assertEqual(c.color, "#ff0000")
+        self.assertEqual(c.line_style, "dash")
+        self.assertTrue(c.has_lines)
+        pts = plt.plot(x, np.cos(x), "bo")
+        self.assertTrue(pts.has_points)
+        self.assertFalse(pts.has_lines)
+        plt.title("waves")
+        plt.xlabel("t")
+        plt.grid(True)
+        lg = plt.legend()
+        self.assertEqual(top.legend.handle, lg.handle)
+        self.assertEqual(top.title, "waves")
+        self.assertTrue(top.x_major_grid)
+        bottom = plt.subplot(212)
+        self.assertNotEqual(bottom.handle, top.handle)
+        self.assertEqual(plt.subplot(2, 1, 1).handle, top.handle)   # the same place, the same plot
+        plt.subplot(2, 1, 2)
+        plt.semilogy(x, np.exp(x), "k.")
+        self.assertTrue(plt.gca().y_log)
+        plt.ylim(1, 1e4)
+        self.assertEqual(plt.ylim(), (1.0, 1e4))
+        lbl = plt.text(2, 100, "here")
+        self.assertEqual(lbl.parent.handle, bottom.handle)
+        self.assertAlmostEqual(lbl.data_pos[1], 100, places=3)
+        top_w, top_h = top.size
+        self.assertAlmostEqual(top_h, 0.5, places=2)
+        self.assertLess(top.pos[1], bottom.pos[1])   # row 1 above row 2
+        out = os.path.join(self.dir, "waves.png")
+        plt.savefig(out, size=(400, 300))
+        with open(out, "rb") as f:
+            self.assertTrue(f.read(8).startswith(b"\x89PNG"))
+        plt.show()   # not in a notebook: nothing
+        plt.clf()
+        self.assertEqual(k.objects(type="plot"), [])
+
+    def test_plot_y_only_and_errorbar(self):
+        plt = self.plt
+        c = plt.plot([1.0, 4.0, 9.0])
+        self.assertEqual(list(c.x.values), [0.0, 1.0, 2.0])
+        e = plt.errorbar([1, 2, 3], [1, 4, 9], yerr=0.5)
+        self.assertEqual(list(e.y_error.values), [0.5, 0.5, 0.5])
+        with self.assertRaises(ValueError):
+            plt.plot([1, 2], [1, 2], "q")
+
+    def test_hist_and_imshow(self):
+        plt, k = self.plt, self.k
+        h, c = plt.hist(np.arange(100.0), bins=5, range=(0, 100))
+        k.wait_for_data()
+        self.assertEqual(list(h.counts.values), [20, 20, 20, 20, 20])
+        self.assertTrue(c.has_bars)
+        a = np.array([[1.0, 2.0], [3.0, 4.0]])
+        im = plt.imshow(a, cmap="gray", vmin=0, vmax=5)
+        self.assertEqual(im.palette, "grayscale")
+        # Row 0 on top: kst holds the rows flipped (its row 0 is at y_min).
+        self.assertEqual(im.matrix.values.tolist(), [[3.0, 4.0], [1.0, 2.0]])
+        low = plt.imshow(a, origin="lower")
+        self.assertEqual(low.matrix.values.tolist(), a.tolist())
+
+
 class TestLifecycle(unittest.TestCase):
 
     def test_owned_session_exits_with_its_client(self):

@@ -38,8 +38,27 @@ from ._stream import Stream, field, matrix_field
 from ._live import data_vector_reader as _data_vector_reader
 from . import conditions
 from ._generated import DataVector as _DataVector
+from ._generated import ViewItem as _ViewItem
+from ._display import Snapshot
+from ._display import view_item_png as _view_item_png
+from ._display import snapshot as _snapshot
 
 _DataVector.reader = _data_vector_reader
+_ViewItem._repr_png_ = _view_item_png
+
+#: The size, in pixels, of the pictures of plots and tabs a notebook shows
+#: (``_repr_png_``, :meth:`Client.snapshot`).
+display_size = (640, 480)
+
+
+def _client_snapshot(self: Client, tab: Optional[int] = None, size: Optional[Sequence[float]] = None) -> Snapshot:
+    """A picture of a tab (default: the current one), drawn by kst, as a :class:`Snapshot`:
+    ``.png`` (bytes), ``.save(path)``, and shown inline in a notebook. ``size`` in pixels
+    (default :data:`pykst.display_size`)."""
+    return _snapshot(self, tab, size)
+
+
+Client.snapshot = _client_snapshot
 from .errors import (Blocked, Cancelled, ConnectionClosed, DataSourceError, DependencyFailed, InUse,  # noqa: F401
                      InvalidParams, KstError, KstTooOld, KstUnresponsive, NoSuchObject, NoSuchType, NotRunning,
                      OperationFailed, PykstError, StartupFailed, Timeout, UnknownMethod, VersionMismatch)
@@ -71,7 +90,8 @@ def _program_name() -> str:
 
 
 def connect(name: Optional[str] = None, *, path: Optional[str] = None, file=None, most_recent: bool = False,
-            start: bool = False, client_name: Optional[str] = None, **start_args) -> Client:
+            start: bool = False, client_name: Optional[str] = None, auto_reconnect: bool = False,
+            **start_args) -> Client:
     """Connects to a running kst session.
 
     Which one:
@@ -88,17 +108,29 @@ def connect(name: Optional[str] = None, *, path: Optional[str] = None, file=None
 
     ``client_name`` is what kst calls this script (in its toolbar's tooltips, its log and
     ``ping``); by default the script's file name.
+
+    ``auto_reconnect=True``: a call made when the connection is known to be gone (kst quit or
+    was restarted) first tries :meth:`Client.reconnect` once. A call that was in flight when
+    the connection broke is not sent again (it may have been carried out): it raises
+    :class:`ConnectionClosed`, and the next call reconnects.
     """
     if client_name is None:
         client_name = _program_name()
+    if file is not None:
+        file = os.path.abspath(os.fspath(file))
     try:
         socket = _resolve(name, path=path, most_recent=most_recent, file=file)
-        return Client(Connection(socket, client_name, __version__))
+        client = Client(Connection(socket, client_name, __version__))
     except NotRunning:
         if not start:
             raise
-    return globals()["start"](name=name if name and "/" not in name else None,
-                              client_name=client_name, **start_args)
+        client = globals()["start"](name=name if name and "/" not in name else None,
+                                    client_name=client_name, **start_args)
+    else:
+        client._how = {"kind": "connect", "name": name, "path": path, "file": file,
+                       "most_recent": most_recent, "client_name": client_name}
+    client._auto_reconnect = bool(auto_reconnect)
+    return client
 
 
 def start(*, headless: bool = False, kst: Optional[str] = None, name: Optional[str] = None,
@@ -133,12 +165,15 @@ def start(*, headless: bool = False, kst: Optional[str] = None, name: Optional[s
     connection, process = _start_process(headless=headless, kst=kst, name=name, args=tuple(args),
                                          timeout=timeout, keep=keep, client_name=client_name,
                                          client_version=__version__)
-    return Client(connection, process)
+    client = Client(connection, process)
+    client._how = {"kind": "start", "headless": headless, "kst": kst, "name": name, "args": tuple(args),
+                   "timeout": timeout, "keep": keep, "client_name": client_name}
+    return client
 
 
 __all__ = list(_generated_all) + [
     "connect", "start", "sessions", "runtime_directory", "SessionInfo", "Client", "KstObject",
     "Batch", "Tab", "UNSET", "errors", "Watcher", "Event", "FrameReader", "Action", "ActionEvent", "ClickEvent", "ImageHit", "RangeEvent", "conditions", "PROTOCOL_VERSIONS", "PykstError", "KstError", "NotRunning",
     "ConnectionClosed", "Timeout", "KstUnresponsive", "StartupFailed", "KstTooOld",
-    "Stream", "field", "matrix_field",
+    "Stream", "field", "matrix_field", "Snapshot", "display_size",
 ]

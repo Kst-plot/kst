@@ -2337,8 +2337,11 @@ A client says where an item belongs; kst does not guess from geometry.
   Moving or resizing it (`pos`, `size`) never changes its parent.
 - `parent` names an item that accepts children (a plot, box, ellipse, ...,
   on the same tab; else `invalid_params`). The child need not lie inside
-  its parent: kst does not clip children, so a child sticking out is drawn
-  in full. A child moves, and is deleted, with its parent.
+  its parent: kst does not clip children to their parent, so a child
+  sticking out is drawn. One exception: the part of a plot's child that
+  lies over the plot's own margin (where its title and axis labels are) is
+  hidden; outside the plot it shows again. A child moves, and is deleted,
+  with its parent.
 - Setting `parent` later moves the item into another item, or onto the tab
   with `null`, keeping its place on the tab. An item cannot be put inside
   itself or one of its own children (→ `invalid_params`).
@@ -2630,9 +2633,9 @@ Not wire protocol.
 The generated layer gains `Label`, `Legend`, `Box`, `Ellipse`, `Circle`,
 `Line`, `Arrow`, `Picture`, `Svg`, `SharedAxisBox`, `AsciiSource` and
 `SsdbSource`, with factory methods as for other types
-(`k.label("x^2", pos=(0.3, 0.2), font_size=14)`,
+(`k.label(text="x^2", pos=(0.3, 0.2), font_size=14)`,
 `k.shared_axis_box(plots=[p1, p2], share_y=False)`,
-`k.ascii_source("run.txt", data_line=3, column_type="custom", column_delimiter=",")`).
+`k.ascii_source(file="run.txt", data_line=3, column_type="custom", column_delimiter=",")`; factory arguments are keywords, as for every type).
 `Picture`/`Svg` take `image=` as a path (`str`/`pathlib.Path`, sent as a
 path) or `bytes`. `k.data_range("back", scale=0.2)`.
 
@@ -2749,9 +2752,9 @@ plt.show()
 | function | does |
 |---|---|
 | `figure()` | a new tab, made current |
-| `subplot(nrows, ncols, index)` (also `subplot(211)`) | the plot at that grid place on the current tab, created if needed (by `pos`/`size`) |
+| `subplot(nrows, ncols, index)` (also `subplot(211)`) | the plot at that grid place on the current tab, created if needed (by `pos`/`size`, with a blank title rather than kst's automatic one) |
 | `gca()`, `gcf()` | the current `Plot`, the current tab index |
-| `plot(x, y, fmt, **kw)`, `plot(y)` | a curve; NumPy data become editable vectors, pykst vectors are used as they are. `fmt`: colour `bgrcmykw`, marker `.o+x*sd^v`, line `-`, `--`, `:`, `-.`; keywords `color`, `linewidth`/`lw`, `marker`, `markersize`/`ms`, `linestyle`/`ls`, `label`. Returns the `Curve` |
+| `plot(x, y, fmt, **kw)`, `plot(y)` | a curve; NumPy data become editable vectors, pykst vectors are used as they are. `fmt`: colour `bgrcmykw`, marker `.,o+x*sDd^v` (a marker alone draws points without lines), line `-`, `--`, `:`, `-.`; keywords `color`, `linewidth`/`lw`, `marker`, `markersize`/`ms`, `linestyle`/`ls`, `label`. Returns the `Curve` |
 | `semilogx`, `semilogy`, `loglog` | `plot` with log axes |
 | `errorbar(x, y, yerr=, xerr=, fmt=)` | a curve with error vectors |
 | `hist(data, bins=10, range=)` | a histogram and its bar curve |

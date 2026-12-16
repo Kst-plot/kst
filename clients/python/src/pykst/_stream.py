@@ -13,7 +13,7 @@ groups of complete frames. kst shows it as a data source like a growing file::
 from __future__ import annotations
 
 import collections
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
 
 import numpy as np
 
@@ -75,7 +75,8 @@ class Stream:
     :meth:`close`; the data stays in kst either way.
     """
 
-    def __init__(self, path: str, name: str, fields: Sequence[Union[str, Mapping[str, Any]]],
+    def __init__(self, path: Union[str, Callable[[], str]], name: str,
+                 fields: Sequence[Union[str, Mapping[str, Any]]],
                  scalars: Optional[Mapping[str, float]] = None, strings: Optional[Mapping[str, str]] = None,
                  buffer_frames: Optional[int] = None, buffer_bytes: Optional[int] = None):
         if buffer_frames is not None and buffer_bytes is not None:
@@ -93,14 +94,20 @@ class Stream:
             params["buffer"] = {"frames": int(buffer_frames)}
         elif buffer_bytes is not None:
             params["buffer"] = {"bytes": int(buffer_bytes)}
+        self._path = path
+        self._params = params
+        self._name = name
+        self._open()
+
+    def _open(self) -> None:
         from . import __version__
+        path = self._path() if callable(self._path) else self._path
         self._conn = Connection(path, "pykst stream", __version__)
         try:
-            r = self._conn.request("stream.open", params)
+            r = self._conn.request("stream.open", self._params)
         except BaseException:
             self._conn.close()
             raise
-        self._name = name
         self._run: int = r["run"]
         self._data_source: str = r["data_source"]
         self._buffer: Dict[str, Optional[int]] = r["buffer"]
@@ -108,6 +115,15 @@ class Stream:
         self._in_flight: collections.deque = collections.deque()
         self._error: Optional[BaseException] = None
         self._closed = False
+
+    def reopen(self) -> None:
+        """Opens the source again, with the same fields and options, on a new connection: after
+        kst restarted (see :meth:`pykst.Client.reconnect`), or after :meth:`close`. This starts
+        a new run: frames count from 0 again, and what was not yet sent is dropped."""
+        if not self._closed:
+            self._closed = True
+            self._conn.close()
+        self._open()
 
     # facts --------------------------------------------------------------------
 
@@ -230,16 +246,8 @@ class Stream:
                 data[f["name"]] = p[start * spf:stop * spf]
         while len(self._in_flight) >= IN_FLIGHT:
             self._wait_oldest()
-        conn = self._conn
-        rid = conn.new_id()
-        with conn._cv:
-            conn._waiting[rid] = rid
-        try:
-            conn._send({"jsonrpc": "2.0", "id": rid, "method": "stream.append",
-                        "params": {"name": self._name, "frames": stop - start, "data": data}})
-        except BaseException:
-            conn._forget([rid])
-            raise
+        rid = self._conn.send_request("stream.append",
+                                      {"name": self._name, "frames": stop - start, "data": data})
         self._in_flight.append(rid)
         self._take_answers()
 
@@ -257,17 +265,17 @@ class Stream:
                 self._frame_count = max(self._frame_count, n)
 
     def _take_answers(self) -> None:
-        conn = self._conn
-        with conn._cv:
-            while self._in_flight and self._in_flight[0] in conn._responses:
-                rid = self._in_flight.popleft()
-                conn._waiting.pop(rid, None)
-                self._file(conn._responses.pop(rid))
+        while self._in_flight:
+            response = self._conn.take_response(self._in_flight[0])
+            if response is None:
+                break
+            self._in_flight.popleft()
+            self._file(response)
 
     def _wait_oldest(self) -> None:
         rid = self._in_flight[0]
         try:
-            response = self._conn._wait([rid], rid, None, "stream.append")
+            response = self._conn.wait_response(rid, "stream.append")
         finally:
             if self._in_flight and self._in_flight[0] == rid:
                 self._in_flight.popleft()
