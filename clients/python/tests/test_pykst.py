@@ -641,6 +641,28 @@ class TestViewItems(unittest.TestCase):
         self.assertIsNone(p1.parent)
         self.assertIsNone(p1.shared_axis_box)
 
+    def test_open_skips_unknown_sections(self):
+        # Section 13.7: a section a newer kst wrote is skipped, whatever it holds.
+        k = self.k
+        p = self.sine_plot()
+        lab = k.label(text="kept", parent=p)
+        file = os.path.join(self.dir, "future.kst")
+        k.save(file)
+        with open(file) as f:
+            text = f.read()
+        text = text.replace("</kst>", "<future version=\"9\"><data><source/></data><graphics/></future>\n</kst>")
+        with open(file, "w") as f:
+            f.write(text)
+        k.open(file)
+        labels = k._read("object.list", {"type": "label"})["objects"]
+        self.assertEqual([o["handle"] for o in labels], [lab.handle])
+        # Not a kst file at all is still an error.
+        bad = os.path.join(self.dir, "bad.kst")
+        with open(bad, "w") as f:
+            f.write("<other><kst/></other>")
+        with self.assertRaises(errors.KstError):
+            k.open(bad)
+
     def test_plot_axes(self):
         p = self.sine_plot()
         p.x_reversed = True
@@ -662,6 +684,52 @@ class TestViewItems(unittest.TestCase):
         p.y_range = (-1, 1)
         p.normalize_x_to_y()
         p.normalize_y_to_x()
+
+
+@unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")
+class TestDataRange(unittest.TestCase):
+    """Section 13.6."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="pykst-range-")
+        old = os.environ.get("XDG_CONFIG_HOME")   # the Range menu saves dialog defaults
+        os.environ["XDG_CONFIG_HOME"] = os.path.join(self.dir, "config")
+        try:
+            self.k = pykst.start(kst=KST, headless=True, keep=False)
+        finally:
+            if old is None:
+                del os.environ["XDG_CONFIG_HOME"]
+            else:
+                os.environ["XDG_CONFIG_HOME"] = old
+
+    def tearDown(self):
+        self.k.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_range(self):
+        k = self.k
+        src = k.data_source(file=write_data(self.dir))
+        v = k.data_vector(data_source=src, field="Column 1", start=0, num_frames=10)
+        k.wait_for_data()
+        self.assertEqual(v.values[0], 1)
+        k.data_range("forward")
+        k.wait_for_data()
+        self.assertEqual(v.values[0], 11)
+        k.data_range("back", scale=0.5)
+        k.wait_for_data()
+        self.assertEqual(v.values[0], 6)
+        k.data_range("read_from_end")
+        k.wait_for_data()
+        self.assertTrue(v.count_from_end)
+        self.assertEqual(v.values[-1], 100)
+        k.data_range("read_to_end")
+        k.wait_for_data()
+        self.assertEqual(v.values[-1], 100)
+        k.data_range("reload")
+        with self.assertRaises(errors.InvalidParams):
+            k.data_range("sideways")
+        with self.assertRaises(errors.InvalidParams):
+            k.data_range("reload", scale=2)
 
 
 @unittest.skipUnless(KST, "no kst binary (set KST_BINARY)")

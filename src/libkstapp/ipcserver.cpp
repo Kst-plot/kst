@@ -1057,6 +1057,37 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
     r.insert(QStringLiteral("scripts"), mw->sessionScripts()->status());
     return r;
   }
+  if (method == QLatin1String("session.data_range")) {
+    // The Range menu (section 13.6), for every data vector and matrix.
+    checkKnown(params, {QStringLiteral("action"), QStringLiteral("scale")}, method);
+    static const QStringList actions{QStringLiteral("back"), QStringLiteral("forward"),
+                                     QStringLiteral("read_from_end"), QStringLiteral("read_to_end"),
+                                     QStringLiteral("reload")};
+    const Value action = param(ctx, params, QStringLiteral("action"), TypeDesc::String, method, true);
+    if (!actions.contains(action.s)) {
+      QJsonObject d = paramData(method, QStringLiteral("action"));
+      d.insert(QStringLiteral("allowed"), QJsonArray::fromStringList(actions));
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: action is one of %2").arg(method, actions.join(QStringLiteral(", "))), d);
+    }
+    const Value scale = param(ctx, params, QStringLiteral("scale"), TypeDesc::Float, method, false);
+    if (!scale.isNull && (!(scale.d > 0) || !std::isfinite(scale.d))) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: scale is > 0").arg(method),
+           paramData(method, QStringLiteral("scale")));
+    }
+    if (!scale.isNull && action.s != QLatin1String("back") && action.s != QLatin1String("forward")) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: scale is for back and forward").arg(method),
+           paramData(method, QStringLiteral("scale")));
+    }
+    const double s = scale.isNull ? 1.0 : scale.d;
+    *changedSession = true;
+    if (action.s == QLatin1String("back")) mw->back(s);
+    else if (action.s == QLatin1String("forward")) mw->forward(s);
+    else if (action.s == QLatin1String("read_from_end")) mw->readFromEnd();
+    else if (action.s == QLatin1String("read_to_end")) mw->readToEnd();
+    else mw->reload();
+    return QJsonObject();
+  }
   if (method == QLatin1String("session.wait_for_data")) {
     checkKnown(params, {}, method);
     UpdateManager::self()->doUpdates(true);
@@ -1674,6 +1705,9 @@ QJsonObject Server::describe(const QJsonObject &params) const {
     {"session.cleanup_layout", true, "Cleans up a tab's layout: {tab?, columns?}."},
     {"session.scripts", false, "The session scripts and their state: -> {scripts: [{command, restart, state, pid, "
                                "exit_code, restarts, trusted, error}]}."},
+    {"session.data_range", true, "The Range menu, for every data vector and matrix: {action: back | forward | "
+                                 "read_from_end | read_to_end | reload, scale?}. scale (default 1) is the "
+                                 "fraction of the range shown that back and forward move by."},
     {"session.wait_for_data", true, "Runs an update cycle now and answers when it is done."},
     {"session.quit", true, "Quits kst without asking to save."},
     {"session.export", false, "Renders tabs or one view item to a graphics file, or returns the file's bytes: "

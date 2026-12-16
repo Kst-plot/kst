@@ -85,6 +85,10 @@
    "doc": "Clears the session (File > New Session).",
    "writes": true
   },
+  "session.data_range": {
+   "doc": "The Range menu, for every data vector and matrix: {action: back | forward | read_from_end | read_to_end | reload, scale?}. scale (default 1) is the fraction of the range shown that back and forward move by.",
+   "writes": true
+  },
   "session.export": {
    "doc": "Renders tabs or one view item to a graphics file, or returns the file's bytes: {file?, format?, tabs?, item?, size?} -> {files} or {data}, and {format}.",
    "writes": false

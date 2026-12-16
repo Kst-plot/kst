@@ -680,6 +680,17 @@ class Client:
         """Runs an update cycle now and returns when data sources have been read."""
         self._write("session.wait_for_data", {})
 
+    def data_range(self, action: str, scale: Optional[float] = None) -> None:
+        """The *Range* menu, applied to every data vector and matrix.
+
+        ``action`` is ``"back"`` or ``"forward"`` (by ``scale`` of the range shown, default 1;
+        0.2 is the small step), ``"read_from_end"`` (count from end), ``"read_to_end"``, or
+        ``"reload"`` (re-read every data source)."""
+        params: Dict[str, Any] = {"action": action}
+        if scale is not None:
+            params["scale"] = float(scale)
+        self._write("session.data_range", params)
+
     def quit(self) -> None:
         """Quits kst without asking to save."""
         try:
