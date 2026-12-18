@@ -353,7 +353,8 @@ not yet reserved.
   network for cargo. kstrs: crates.io needs the first version uploaded by hand
   (`cargo publish`, with a token the user makes); later versions can come
   from the same workflow on `kstrs-v<version>` tags once a trusted publisher
-  is set up. Client tags go only to the github remote. kst's own tags
+  is set up. Client tags go to both remotes (github publishes; invent keeps
+  the record). kst's own tags
   (`3.3.0`, no `v`) are untouched.
 - **Docs:** pykst's manual on Read the Docs (`.readthedocs.yaml`,
   pykst.readthedocs.io; needs only Sphinx and NumPy); kstrs on docs.rs.
