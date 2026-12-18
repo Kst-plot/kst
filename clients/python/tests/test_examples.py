@@ -139,10 +139,17 @@ class TestExamples(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
 
+    def test_pyplot_demo(self):
+        png = os.path.join(self.dir, "pyplot_demo.png")
+        out = self.run_example("pyplot_demo.py", png)
+        self.assertIn("saved " + png, out)
+        self.assertGreater(os.path.getsize(png), 10000)
+        self.assertIn("image plot", out)
+
     def test_every_example_is_tested(self):
         tested = {"first_plot.py", "data_file.py", "live_sine.py", "batch_save.py", "image_viewer.py",
                   "batch_export.py", "fit_gaussian.py", "battery_session.py", "battery_alert.py",
-                  "boxcar_filter.py", "alert.py", "simulation.py"}
+                  "boxcar_filter.py", "alert.py", "simulation.py", "pyplot_demo.py"}
         present = {f for f in os.listdir(EXAMPLES) if f.endswith(".py")}
         self.assertEqual(present, tested)
 
