@@ -52,6 +52,12 @@ kst_add_test(testipcprotocol
   LIBS Kst6App
   LABELS unit)
 
+# The ring buffer of IPC data sources (devel-docs/ipc_protocol.md, section 11)
+kst_add_test(testipcstream
+  SOURCES testipcstream.cpp
+  LIBS Kst6App
+  LABELS unit)
+
 # 1D rail-clustering and span-equalization cleanup layout solver (devel-docs/CLEANUP_LAYOUT_SPEC.md)
 kst_add_test(testcleanuplayout
   SOURCES testcleanuplayout.cpp ${PROJECT_SOURCE_DIR}/src/libkstapp/cleanuplayoutsolver.cpp
@@ -81,6 +87,12 @@ kst_add_test(testsampleplugins
     KST_SAMPLE_DATASOURCE_PLUGIN="$<TARGET_FILE:datasource_sampledatasource>"
   LABELS unit)
 add_dependencies(testsampleplugins sampleplugin datasource_sampledatasource)
+
+# A failing basic plugin logs its failure once, not on every update (devel-docs/messages_plan.md)
+kst_add_test(testbasicpluginlog
+  SOURCES testbasicpluginlog.cpp
+  LIBS Kst6Math
+  LABELS unit)
 
 # The handbook built from docbook/ (if meinproc was found): Help finds it, and its links resolve
 kst_add_test(testhandbook

@@ -113,6 +113,9 @@ class KSTMATH_EXPORT BasicPlugin : public DataObject {
     void updateOutput() const;
 
     QString _pluginName;
+    // The failure last logged; a failure that repeats on every update is
+    // logged once (devel-docs/messages_plan.md, §3).
+    QString _loggedFailure;
 };
 
 typedef SharedPtr<BasicPlugin> BasicPluginPtr;

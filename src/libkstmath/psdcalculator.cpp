@@ -180,7 +180,7 @@ int PSDCalculator::calculatePowerSpectrum(
   }
 
   if (output_len != calculateOutputVectorLength(input_len, average, average_len)) {
-    Kst::Debug::self()->log(Kst::Debug::tr("in PSDCalculator::calculatePowerSpectrum: received output array with wrong length."), Kst::Debug::Error);
+    Kst::Debug::self()->log(Kst::Debug::tr("in PSDCalculator::calculatePowerSpectrum: received output array with wrong length."), Kst::Debug::Trace);
     return -1;
   }
 

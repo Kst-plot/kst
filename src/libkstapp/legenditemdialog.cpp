@@ -167,6 +167,13 @@ void LegendItemDialog::saveLegend(LegendItem *legendItem, bool save_relations) {
   legendItem->update();
 }
 
+
+
+void LegendItemDialog::reloadFromTarget() {
+  ViewItemDialog::reloadFromTarget();
+  setupLegend();
+}
+
 }
 
 // vim: ts=2 sw=2 et

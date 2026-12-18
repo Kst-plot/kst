@@ -18,6 +18,9 @@
 #include "datacollection.h"
 #include "document.h"
 #include "objectstore.h"
+#include "expressioncheck.h"
+#include "enodes.h"
+#include "updateserver.h"
 
 #include "eventmonitorentry.h"
 #include "updatemanager.h"
@@ -25,10 +28,21 @@
 namespace Kst {
 
 EventMonitorTab::EventMonitorTab(QWidget *parent)
-  : DataTab(parent), _logLevelDirty(false) {
+  : DataTab(parent), _logLevelDirty(false), _store(0L) {
 
   setupUi(this);
   setTabTitle(tr("Event Monitor"));
+
+  // Bad expressions are refused here, with a message saying what is wrong
+  // (devel-docs/messages_plan.md, §2).
+  _eventCheck = new ExpressionCheck(_equation, _equationMessage,
+                                    [this](const QString &text, QString *message) {
+    return !_store || Equations::check(_store, text, message);
+  });
+  connect(UpdateServer::self(), &UpdateServer::objectListsChanged, this, [this]() {
+    _eventCheck->refresh();
+    emit optionsChanged();
+  });
 
   connect(_equation, SIGNAL(textChanged(QString)), this, SLOT(selectionChanged()));
   connect(_equationOperator, SIGNAL(currentTextChanged(QString)), this, SLOT(equationOperatorUpdate(QString)));
@@ -107,6 +121,11 @@ QString EventMonitorTab::kstEvent() const {
 
 bool EventMonitorTab::eventDirty() const {
   return !_equation->text().isEmpty();
+}
+
+
+bool EventMonitorTab::eventValid(bool emptyAllowed) const {
+  return _eventCheck->isValid(emptyAllowed);
 }
 
 
@@ -225,6 +244,7 @@ void EventMonitorTab::setLogELOG(const bool logELOG) {
 
 
 void EventMonitorTab::setObjectStore(ObjectStore *store) {
+  _store = store;
   _vectorSelector->setObjectStore(store);
   _scalarSelector->setObjectStore(store);
 }
@@ -308,7 +328,12 @@ void EventMonitorDialog::configureTab(ObjectPtr object) {
 
 
 void EventMonitorDialog::updateButtons() {
-  _buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!_eventMonitorTab->kstEvent().isEmpty() || (editMode() == EditMultiple));
+  _buttonBox->button(QDialogButtonBox::Ok)->setEnabled(dialogValid());
+}
+
+
+bool EventMonitorDialog::dialogValid() const {
+  return _eventMonitorTab->eventValid(editMode() == EditMultiple);
 }
 
 
@@ -384,6 +409,12 @@ ObjectPtr EventMonitorDialog::editExistingDataObject() const {
     }
   }
   return dataObject();}
+
+
+
+void EventMonitorDialog::configureFromObject() {
+  configureTab(dataObject());
+}
 
 }
 

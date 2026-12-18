@@ -323,11 +323,6 @@ QRectF ViewItem::parentRect() const {
 void ViewItem::applyDataLockedDimensions() {
   PlotRenderItem *render_item = dynamic_cast<PlotRenderItem *>(parentViewItem());
   if (render_item) {
-    qreal parentWidth = render_item->width();
-    qreal parentHeight = render_item->height();
-    qreal parentX = render_item->rect().x();
-    qreal parentY = render_item->rect().y();
-
     qreal aspectRatio;
     if (rect().width() > 0) {
       aspectRatio = qreal(rect().height()) / qreal(rect().width());
@@ -335,21 +330,19 @@ void ViewItem::applyDataLockedDimensions() {
       aspectRatio = 10000.0;
     }
 
-    qreal relativeWidth = _dataRelativeRect.width()/(render_item->plotItem()->xMax() - render_item->plotItem()->xMin());
-    qreal relativeHeight = _dataRelativeRect.height()/(render_item->plotItem()->yMax() - render_item->plotItem()->yMin());
-    qreal relativeX = (_dataRelativeRect.center().x() - render_item->plotItem()->xMin())/
-        (render_item->plotItem()->xMax() - render_item->plotItem()->xMin());
-    qreal relativeY = (_dataRelativeRect.center().y() - render_item->plotItem()->yMin())/
-        (render_item->plotItem()->yMax() - render_item->plotItem()->yMin());
+    // The corners of the data rectangle on the plot: mapToPlot handles log
+    // and reversed axes.
+    const QPointF P1 = render_item->plotItem()->mapToPlot(_dataRelativeRect.topLeft());
+    const QPointF P2 = render_item->plotItem()->mapToPlot(_dataRelativeRect.bottomRight());
 
-    qreal width = relativeWidth * parentWidth;
+    qreal width = fabs(P2.x() - P1.x());
     qreal height;
     if (lockAspectRatio()) {
       height = width * aspectRatio;
     } else {
-      height = relativeHeight * parentHeight;
+      height = fabs(P2.y() - P1.y());
     }
-    setPos(parentX + relativeX*parentWidth, parentY + (1.0-relativeY)*parentHeight);
+    setPos((P1 + P2) * 0.5);
     setViewRect(-width/2, -height/2, width, height);
 
     updateRelativeSize();
@@ -1233,7 +1226,7 @@ void ViewItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
   QMenu menu;
 
   addTitle(&menu);
-
+  addClientActions(menu, event->scenePos());
 
   //if (!(lockParent() || (parentViewItem() && parentViewItem()->lockParent()))) {
   QMenu *layoutMenu = menu.addMenu(tr("Cleanup Layout"));
@@ -1271,6 +1264,11 @@ bool ViewItem::dataPosLockable() const {
 
 void ViewItem::addToMenuForContextEvent(QMenu &menu) {
   Q_UNUSED(menu);
+}
+
+void ViewItem::addClientActions(QMenu &menu, const QPointF &scenePos) {
+  Q_UNUSED(menu);
+  Q_UNUSED(scenePos);
 }
 
 void ViewItem::startDragging(QWidget *widget, const QPointF& hotspot) {

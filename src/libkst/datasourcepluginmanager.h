@@ -37,6 +37,10 @@ class KSTCORE_EXPORT DataSourcePluginManager
     static void init();
     static void cleanupForExit();
     static void initPlugins();
+    /** Adds a data source plugin compiled into the application (e.g. the
+        IPC stream source, which is fed by the application itself).  Takes
+        ownership.  Call before sources are loaded. */
+    static void registerBuiltinPlugin(DataSourcePluginInterface *plugin);
 
     /** Returns a list of plugins found on the system. */
     static QStringList pluginList();
@@ -59,6 +63,9 @@ class KSTCORE_EXPORT DataSourcePluginManager
 
     static bool sourceHasConfigWidget(const QString& filename, const QString& type = QString());
     static DataSourceConfigWidget *configWidgetForSource(const QString& filename, const QString& type = QString());
+
+    /** The plugin that provides this source type (DataSource::fileType()), or null. */
+    static SharedPtr<DataSourcePluginInterface> pluginProviding(const QString& type);
 
     static bool pluginHasConfigWidget(const QString& plugin);
     static DataSourceConfigWidget *configWidgetForPlugin(const QString& plugin);

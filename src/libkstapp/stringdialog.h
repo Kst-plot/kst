@@ -105,6 +105,9 @@ class StringDialog : public DataDialog {
   private:
     StringTab *_stringTab;
 
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

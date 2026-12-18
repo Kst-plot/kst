@@ -46,7 +46,7 @@ namespace Ipc {
 
 // A type descriptor, {"kind": ...} in describe.
 struct KSTAPP_EXPORT TypeDesc {
-  enum Kind { Bool, Int, Float, String, Color, Path, Range, Point, Size, Object, Enum, Handle, List, Array };
+  enum Kind { Bool, Int, Float, String, Color, Path, Range, Point, Size, Object, Enum, Handle, List, Array, Image };
   Kind kind = String;
   QStringList values;                 // Enum
   QString of;                         // Handle: an IPC type name
@@ -96,6 +96,7 @@ struct KSTAPP_EXPORT Value {
   QList<Value> list;
   QVector<double> array;   // Array: the elements, C order
   QList<qint64> shape;     // Array
+  QByteArray bytes;        // Image given as bytes (a path is in s)
   // A Handle with orValue given a value instead of a handle: the number is
   // in d (scalar), the string in s (string).
   bool literal = false;
@@ -106,6 +107,11 @@ struct KSTAPP_EXPORT Context {
   ObjectStore *store = nullptr;
   quint64 connection = 0;
   QJsonObject createExtra;   // extra members of an object.create result
+  // Set by a writing handler that changed only temporary objects (section
+  // 10.4): the session is then not marked modified.
+  bool temporaryOnly = false;
+  // Set by the server when a request of the job changed anything else.
+  bool permanentWrite = false;
   // Binary attachments (section 9): the request frame's, and the reply's.
   const QList<QByteArray> *blobsIn = nullptr;
   QList<QByteArray> *blobsOut = nullptr;
@@ -170,6 +176,13 @@ struct KSTAPP_EXPORT TypeInfo {
   // Called after props were applied by create or set; throws to report a
   // problem (e.g. an equation that does not parse).
   std::function<void(const Target &)> check;
+  // Called with the props of a create (target null) or set, after each was
+  // converted and before any is applied: rejects combinations (e.g. pos
+  // with data_pos).  Called for the type and each of its ancestors.
+  std::function<void(const Target &, const QHash<QString, Value> &)> validate;
+  // object.create of this type does not take replace: true (a legend:
+  // there is one per plot, nothing to match by name).
+  bool noReplace = false;
 };
 
 class KSTAPP_EXPORT Registry {
@@ -237,6 +250,17 @@ namespace Objects {
   KSTAPP_EXPORT QJsonObject remove(Context &ctx, const QJsonObject &params);
   // Does object.call of this request write?  (For the execution gate.)
   KSTAPP_EXPORT bool callWrites(ObjectStore *store, const QJsonObject &params);
+
+  // Temporary objects (section 10.4).  Whether an object is temporary (its
+  // own owner, or its provider's); makes permanent every temporary object
+  // that something permanent uses (a data object, a primitive, a plot);
+  // and deletes what a connection still owns.
+  KSTAPP_EXPORT bool isTemporary(const Object *object);
+  KSTAPP_EXPORT void promoteTemporaries(ObjectStore *store);
+  KSTAPP_EXPORT void deleteTemporaries(ObjectStore *store, quint64 connection);
+  // Whether something uses this object, and only temporary objects do: a
+  // data source read only by a script's temporary vectors is not saved.
+  KSTAPP_EXPORT bool usedOnlyByTemporaries(ObjectStore *store, ObjectPtr object);
 }
 
 }

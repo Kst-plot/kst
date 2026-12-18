@@ -4,7 +4,7 @@
 <para>
 Programs can control a running &kst;: open data files, create vectors,
 equations, histograms, spectra, fits, filters and the other plugins, curves,
-images and plots, send it arrays of
+images, plots, labels, legends and the other view items, send it arrays of
 numbers and read them back, export plots to graphics files, and save the
 session. A script can set up a session that you then work with in the &kst;
 window, or run &kst; without a window to build sessions and export plots in
@@ -13,18 +13,22 @@ batch jobs.
 
 <para>
 Scripts talk to &kst; over a local socket, using &kst;'s scripting protocol.
-There are client libraries for two languages, in the <filename>clients</filename>
-directory of &kst;'s sources:
+There are client libraries for two languages, developed in the
+<filename>clients</filename> directory of &kst;'s sources:
 </para>
 
 <itemizedlist>
   <listitem><para>
-    <application>pykst</application>, for Python 3. Its manual
-    (<filename>clients/python/docs</filename>) describes connecting to &kst;,
-    creating objects, live data, and every type and property, with examples.
+    <application>pykst</application>, for Python 3: <command>pip install pykst</command>,
+    or on Ubuntu with &kst; from the &kst; PPA, the <filename>python3-pykst</filename>
+    package. Its manual (<ulink url="https://pykst.readthedocs.io/">pykst.readthedocs.io</ulink>)
+    describes connecting to &kst;, creating objects, live data, and every type
+    and property, with examples.
   </para></listitem>
   <listitem><para>
-    <application>kstrs</application>, for Rust (<filename>clients/rust</filename>).
+    <application>kstrs</application>, for Rust: <literal>kstrs</literal> on crates.io
+    (<command>cargo add kstrs</command>), documented on
+    <ulink url="https://docs.rs/kstrs">docs.rs/kstrs</ulink>.
   </para></listitem>
 </itemizedlist>
 
@@ -141,6 +145,215 @@ per tab, named after the tab.
 </para>
 </sect1>
 
+<sect1 id="scripting-view-items">
+<title>Labels, legends and data file options</title>
+
+<para>
+Scripts can add labels, legends, boxes, circles, ellipses, lines, arrows,
+pictures and SVG drawings, and group plots that share their axes, as
+<menuchoice><guimenu>Create</guimenu><guisubmenu>Annotation</guisubmenu></menuchoice>
+and <guilabel>Share Plots in Box</guilabel> do. Positions and sizes are
+fractions of the tab. One thing differs from the mouse: an item dropped
+with the mouse goes into the plot or item under it, but a script's item is
+inside another only when the script says so (its <literal>parent</literal>).
+Inside a plot, a script can pin an item to data coordinates, as
+<guilabel>Lock Position to Data</guilabel> does:
+</para>
+
+<programlisting>
+p = k.plot()
+p.add(object=k.curve(x=x, y=y))
+k.wait_for_data()
+k.label(text="peak", parent=p, data_pos=(1.57, 0.9))
+k.legend(plot=p)
+</programlisting>
+
+<para>
+A script can open a text file with the options of the ASCII reader's
+configuration dialog, for example <literal>k.ascii_source(file="run.txt",
+data_line=3)</literal>. As with the dialog, the options are saved with the
+session and remembered for that file: &kst; opens it with them next time.
+<menuchoice><guimenu>Range</guimenu></menuchoice> menu actions are available
+to scripts too.
+</para>
+
+<para>
+<application>pykst</application> also has <literal>pykst.pyplot</literal>,
+which draws in &kst; the way <application>matplotlib</application>'s
+<literal>pyplot</literal> does (<literal>plt.plot(x, y, "r--")</literal>,
+<literal>plt.subplot(2, 1, 1)</literal>, <literal>plt.savefig(...)</literal>),
+and in a <application>Jupyter</application> notebook a cell that ends with a
+plot shows a picture of it, drawn by &kst;.
+</para>
+</sect1>
+
+<sect1 id="scripting-live">
+<title>Watching live data</title>
+
+<para>
+A script can keep watching data while &kst; plots it, to raise an alarm or
+keep a summary up to date. &kst; does not send values to it; the script
+reads what it needs whenever it likes. To save it from checking blindly,
+&kst; tells a script that asks when looking again is worthwhile: after an
+update in which something changed, or when the view changed (zoom, layout,
+tabs). This example warns in &kst;'s status bar while a battery is too hot:
+</para>
+
+<programlisting>
+temp = k.data_vector(data_source=ds, field="TEMP_BATT", count_from_end=True,
+                     num_frames=50, temporary=True)
+with k.watch(data=True) as w:
+    for ev in w:
+        if temp.max > 45:
+            k.notify("Battery over temperature", level="error")
+</programlisting>
+
+<para>
+Messages a script sends with <function>notify</function> appear in the
+status bar: warnings in orange, errors in red; both are also written to
+&kst;'s log. Objects created with <literal>temporary=True</literal> belong to
+the script: &kst; deletes them when the script ends, and does not save them,
+unless something you made in &kst; uses them, in which case they stay.
+They do not count as changes to the session, so &kst; does not ask you to
+save a session a script only watched.
+</para>
+
+<para>
+A script can also read only the samples that arrived since it last looked,
+so that it misses nothing however rarely it checks; the
+<application>pykst</application> manual shows how, including how to watch
+for a condition that holds for some time. &kst; itself can watch a
+condition sample by sample with an event monitor
+(<menuchoice><guimenu>Create</guimenu><guimenuitem>Event Monitor</guimenuitem></menuchoice>),
+which counts and logs the samples that match.
+</para>
+</sect1>
+
+<sect1 id="scripting-interaction">
+<title>Scripts in menus, clicks and zooms</title>
+
+<para>
+A script can add entries to &kst;'s menus and toolbar, so that you drive it
+from the &kst; window. This one adds <guimenuitem>Fit Lorentzian</guimenuitem>
+to the context menu of curves; zoom in on a peak, right-click it and choose
+the entry, and the script fits the samples in view and draws the fit:
+</para>
+
+<programlisting>
+@k.action("Fit Lorentzian", where="curve")
+def fit(ev):
+    d = ev.curve.data(x_range=ev.x_range)     # only the samples in view
+    ...
+k.run_forever()
+</programlisting>
+
+<para>
+A script's entries go at the top of a plot's context menu (acting on the
+plot, or on the curve or image under the cursor), or in the
+<guilabel>Scripts</guilabel> toolbar and the <guimenu>Scripts</guimenu>
+menu, which appear while some script has entries there. Their tooltips say
+which script they belong to. They disappear when the script ends, and are
+never saved with the session.
+</para>
+
+<para>
+A script can also ask to hear about your clicks in plots (with the point
+clicked, and the curve or image element there) and about zooms (with the
+ranges a plot then shows). Zooms are yours, or a script's, or those of a
+tied zoom; a plot that scales itself to new data does not count.
+</para>
+</sect1>
+
+<sect1 id="scripting-session-scripts">
+<title>Scripts a session starts</title>
+
+<para>
+A session can name scripts that &kst; starts when you open it, for example
+the script that raises alarms for a monitoring session.
+<menuchoice><guimenu>File</guimenu><guimenuitem>Session Scripts...</guimenuitem></menuchoice>
+lists them: add, edit or remove commands there, and choose whether &kst;
+restarts a script that fails. The list is saved with the session.
+</para>
+
+<para>
+A command is a program and its arguments, such as
+<userinput>python3 alert.py --limit 45</userinput>. It is split into words
+like a shell would split it, but no shell runs it: for pipes or variables,
+name the shell (<userinput>sh -c '...'</userinput>). It runs in the folder of
+the <literal>.kst</literal> file, so paths relative to that folder work.
+&kst; sets <envar>KST_SESSION</envar>, so a script's
+<function>connect()</function> finds this &kst;, and
+<envar>KST_SESSION_FILE</envar>. What a script prints goes to &kst;'s log.
+&kst; stops the scripts when you close the session or quit.
+</para>
+
+<para>
+A script runs with your rights, so opening a session file never runs one
+without asking. The first time, &kst; shows the commands and offers three
+choices: <guibutton>Run Once</guibutton> runs them this time;
+<guibutton>Run and Trust</guibutton> runs them and remembers that you trust
+these commands in this folder, so that next time they start without asking;
+<guibutton>Don't Run</guibutton> (the default) runs nothing. A session file
+in another folder, or with a changed command, asks again. Do not trust a
+session file from someone else unless you have read what its commands run.
+The <guilabel>Session Scripts</guilabel> dialog shows each script's state
+and output, starts and stops scripts, and lists what you trust, so that you
+can revoke it.
+</para>
+
+<para>
+&kst; without a window cannot ask, so it runs no session scripts, unless it
+is started with <option>--run-session-scripts</option>, which runs them all
+as <guibutton>Run Once</guibutton> does and remembers nothing.
+</para>
+</sect1>
+
+<sect1 id="scripting-streams">
+<title>Streaming data from a program</title>
+
+<para>
+A program that produces data, such as a simulation or an instrument
+reader, can send it to &kst; directly instead of writing a file. &kst;
+shows it as a data source named <literal>IPC:<replaceable>name</replaceable></literal>,
+which behaves like a data file growing on disk: vectors, matrices, scalars
+and strings are made on it in the usual dialogs or by scripts, and plots
+follow the new data. A frame holds a fixed set of fields, each with its
+own number of samples per frame and its own quantity and units; a field
+can also hold one image per frame. The program sends groups of complete
+frames, and &kst; adds an <literal>INDEX</literal> field, the frame number.
+</para>
+
+<programlisting>
+s = k.stream("sim1", fields=[kst.field("t", quantity="Time", units="s"),
+                              kst.field("x", spf=10, units="m")],
+             buffer_frames=1000000)
+while running:
+    t, x = step()
+    s.append(t=t, x=x)
+</programlisting>
+
+<para>
+&kst; keeps the newest frames in memory, as many as the program asked for;
+older frames are dropped and read as missing data, so scrolling plots
+(<guilabel>Count from end</guilabel> in the data range) suit a stream best.
+&kst; takes in the data whatever it is doing, so a busy plot, an open
+dialog or pausing &kst; never holds up the program.
+</para>
+
+<para>
+The data belongs to the program, like a file it writes. It stays in &kst;
+when the program ends; deleting the data source, or opening another
+session, does not remove it while the program is still connected. It is
+freed when neither a program nor a data source of the session uses it any
+more. A session file can refer to <literal>IPC:<replaceable>name</replaceable></literal>:
+opened before the program has started sending, it loads anyway and fills in
+when the data arrives. The program opening the stream again starts a new
+run, which &kst; shows as if the file had been rewritten from the start.
+The <application>pykst</application> manual and the <application>kstrs</application>
+README describe the details.
+</para>
+</sect1>
+
 <sect1 id="scripting-sessions">
 <title>Sessions and the command line</title>
 
@@ -148,7 +361,8 @@ per tab, named after the tab.
 Each running &kst; is a <emphasis>session</emphasis>, which scripts find
 through a socket in <filename>$XDG_RUNTIME_DIR/kst</filename> (or
 <filename>/tmp/kst-<replaceable>uid</replaceable></filename>). When several
-are running, scripts choose one by its name. Programs that &kst; itself
+are running, scripts choose one by its name, or by the <literal>.kst</literal>
+file it has open. Programs that &kst; itself
 runs find their session through the <envar>KST_SESSION</envar> environment
 variable. These command line options control scripting:
 </para>
@@ -161,6 +375,11 @@ variable. These command line options control scripting:
   <varlistentry>
     <term><option>--headless</option></term>
     <listitem><para>Run without a window.</para></listitem>
+  </varlistentry>
+  <varlistentry>
+    <term><option>--run-session-scripts</option></term>
+    <listitem><para>Run the scripts of the sessions opened without asking,
+    and without remembering them as trusted (see <xref linkend="scripting-session-scripts"/>).</para></listitem>
   </varlistentry>
   <varlistentry>
     <term><option>--no-ipc</option></term>

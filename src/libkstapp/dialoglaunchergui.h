@@ -24,16 +24,17 @@ class DialogLauncherGui : public DialogLauncher {
     DialogLauncherGui();
     virtual ~DialogLauncherGui();
 
-    virtual void showDataSourceDialog(QString &datasourcename, ObjectPtr datasource = 0, bool modal = false);
+    void showDataSourceDialog(ObjectPtr datasource = 0) override;
 
     //primitives
-    virtual void showVectorDialog(QString &vectorname, ObjectPtr objectPtr = 0, bool modal = false);
+    void showVectorDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn(),
+                          const QString &field = QString()) override;
 
-    virtual void showMatrixDialog(QString &matrixName, ObjectPtr objectPtr = 0, bool modal = false);
+    void showMatrixDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn()) override;
 
-    virtual void showScalarDialog(QString &scalarname, ObjectPtr objectPtr = 0, bool modal = false);
+    void showScalarDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn()) override;
 
-    virtual void showStringDialog(QString &stringname, ObjectPtr objectPtr = 0, bool modal = false);
+    void showStringDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn()) override;
 
     //standard objects
     virtual void showCurveDialog(ObjectPtr objectPtr = 0, VectorPtr vector = 0, PlotItemInterface *plotItem = 0);

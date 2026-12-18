@@ -40,11 +40,24 @@ class KSTCORE_EXPORT Debug : public QObject {
       QDateTime date;
       QString msg;
       LogLevel level;
+      // Whether the user interface should draw attention to it (the status
+      // bar).  False when it was shown already, or logged while
+      // announcements are held (holdAnnouncements).
+      bool announce = true;
     };
     static Debug *self();
 
     void clear();
-    void log(const QString& msg, LogLevel level = Notice);
+    // announce false: the message was shown to the user already; it is only
+    // recorded (devel-docs/messages_plan.md).
+    void log(const QString& msg, LogLevel level = Notice, bool announce = true);
+
+    // While held (calls nest), messages are logged with announce false and
+    // warnings and errors are counted, e.g. while a session loads, so that
+    // one summary can be shown instead.  releaseAnnouncements returns the
+    // counts since the outermost hold.
+    void holdAnnouncements();
+    void releaseAnnouncements(int *errors, int *warnings);
     void setLimit(bool applyLimit, int limit);
     QString text();
 
@@ -89,6 +102,9 @@ class KSTCORE_EXPORT Debug : public QObject {
     QMap<QString,int> _drawCounter;
 #endif
     QPointer<QObject> _handler;
+    int _hold;
+    int _heldErrors;
+    int _heldWarnings;
     QString _kstRevision;
 };
 

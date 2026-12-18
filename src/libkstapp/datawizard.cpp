@@ -186,11 +186,12 @@ QStringList DataWizardPageDataSource::dataSourceFieldList() const {
 
 void DataWizardPageDataSource::configureSource() {
   if (!_dataSource) return;
-  QPointer<DataSourceConfigureDialog> dialog = new DataSourceConfigureDialog(DataDialog::New, _dataSource, this);
-  if ( dialog->exec() == QDialog::Accepted ) {
-    sourceChanged(_dataSource->fileName());
-  }
-  delete dialog;
+  DataSourceConfigureDialog *dialog = new DataSourceConfigureDialog(DataDialog::New, _dataSource, this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &QDialog::accepted, this, [this, dialog]() {
+    sourceChanged(dialog->dataSource()->fileName());
+  });
+  dialog->open();
 }
 
 

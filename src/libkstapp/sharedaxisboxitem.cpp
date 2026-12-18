@@ -206,6 +206,37 @@ bool SharedAxisBoxItem::acceptItems() {
   return bReturn;
 }
 
+bool SharedAxisBoxItem::acceptPlots(const QList<PlotItem*> &plots, bool fromRanges) {
+  _loaded = true;
+  _sharedPlots.clear();
+  if (plots.isEmpty()) {
+    return false;
+  }
+  QRectF maxSize;
+  foreach (PlotItem *plotItem, plots) {
+    const QRectF r = QRectF(plotItem->mapToParent(plotItem->viewRect().topLeft()),
+                            plotItem->mapToParent(plotItem->viewRect().bottomRight())).normalized();
+    maxSize = maxSize.isNull() ? r : maxSize.united(r);
+  }
+  foreach (PlotItem *plotItem, plots) {
+    plotItem->setSharedAxisBox(this);
+    _sharedPlots << plotItem;
+    connect(plotItem, SIGNAL(breakShareTriggered()), this, SLOT(breakShare()));
+    connect(plotItem, SIGNAL(shareXAxisTriggered()), this, SLOT(shareXAxis()));
+    connect(plotItem, SIGNAL(shareYAxisTriggered()), this, SLOT(shareYAxis()));
+  }
+  storePen(QPen(Qt::white));
+  setBrush(Qt::white);
+  if (fromRanges) {
+    ViewGridLayout::updateProjections(this);
+  }
+  _dirty = true;
+  setPos(maxSize.topLeft());
+  setViewRect(QRectF(mapFromParent(maxSize.topLeft()), mapFromParent(maxSize.bottomRight())));
+  return true;
+}
+
+
 int SharedAxisBoxItem::nRows() {
   QList<PlotItem*> plotList = getSharedPlots();
   QList<ViewItem*> viewItemList;
@@ -295,6 +326,36 @@ void SharedAxisBoxItem::lockItems() {
     storePen(QPen(Qt::white));
     //setBrush(Qt::white);
   }
+}
+
+
+void SharedAxisBoxItem::matchSharedRanges() {
+  QRectF r;
+  bool first = true;
+  foreach (PlotItem *plotItem, _sharedPlots) {
+    const QRectF p = plotItem->projectionRect().normalized();
+    r = first ? p : r.united(p);
+    first = false;
+  }
+  foreach (PlotItem *plotItem, _sharedPlots) {
+    if (_shareX && _shareY) {
+      plotItem->zoomFixedExpression(r, true);
+    } else if (_shareX) {
+      plotItem->zoomXRange(r, true);
+    } else if (_shareY) {
+      plotItem->zoomYRange(r, true);
+    }
+  }
+}
+
+
+void SharedAxisBoxItem::setSharing(bool x, bool y) {
+  setXAxisShared(x);
+  setYAxisShared(y);
+  _firstPaint = false;
+  _sharedIsDirty = true;
+  _dirty = true;
+  update();
 }
 
 

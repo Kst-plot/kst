@@ -105,6 +105,9 @@ class ScalarDialog : public DataDialog {
   private:
     ScalarTab *_scalarTab;
 
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

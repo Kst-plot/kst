@@ -291,26 +291,22 @@ void DataManager::showEditDialog(int row) {
 
 
 void DataManager::showVectorDialog() {
-  QString tmp;
-  DialogLauncher::self()->showVectorDialog(tmp);
+  DialogLauncher::self()->showVectorDialog();
 }
 
 
 void DataManager::showMatrixDialog() {
-  QString tmp;
-  DialogLauncher::self()->showMatrixDialog(tmp);
+  DialogLauncher::self()->showMatrixDialog();
 }
 
 
 void DataManager::showScalarDialog() {
-  QString scalarName;
-  DialogLauncher::self()->showScalarDialog(scalarName);
+  DialogLauncher::self()->showScalarDialog();
 }
 
 
 void DataManager::showStringDialog() {
-  QString stringName;
-  DialogLauncher::self()->showStringDialog(stringName);
+  DialogLauncher::self()->showStringDialog();
 }
 
 

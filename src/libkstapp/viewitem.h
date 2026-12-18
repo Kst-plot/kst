@@ -328,6 +328,9 @@ class ViewItem : public QObject, public NamedObject, public QGraphicsRectItem
   protected:
     virtual void contextMenuEvent(QGraphicsSceneContextMenuEvent *event);
     virtual void addToMenuForContextEvent(QMenu &menu);
+    // Entries scripting clients added (ipc_protocol.md 12.1.1), placed right
+    // after the menu's title.
+    virtual void addClientActions(QMenu &menu, const QPointF &scenePos);
     virtual void mouseMoveEvent(QGraphicsSceneMouseEvent *event);
     virtual void mousePressEvent(QGraphicsSceneMouseEvent *event);
     virtual void mouseReleaseEvent(QGraphicsSceneMouseEvent *event);

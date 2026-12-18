@@ -176,14 +176,16 @@ private Q_SLOTS:
   }
 
   void versions() {
-    QCOMPARE(QString::fromLatin1(ProtocolVersion), QStringLiteral("0.3"));
-    QCOMPARE(negotiateVersion({QStringLiteral("0.3")}), QStringLiteral("0.3"));
-    QCOMPARE(negotiateVersion({QStringLiteral("1.0"), QStringLiteral("0.3")}), QStringLiteral("0.3"));
-    // In 0.x the minor version must match exactly.
-    QVERIFY(negotiateVersion({QStringLiteral("0.2")}).isEmpty());
-    QVERIFY(negotiateVersion({QStringLiteral("0.4")}).isEmpty());
+    QCOMPARE(QString::fromLatin1(ProtocolVersion), QStringLiteral("1.0"));
+    QCOMPARE(negotiateVersion({QStringLiteral("1.0")}), QStringLiteral("1.0"));
+    QCOMPARE(negotiateVersion({QStringLiteral("2.0"), QStringLiteral("1.0")}), QStringLiteral("1.0"));
+    QCOMPARE(negotiateVersion({QStringLiteral("0.7"), QStringLiteral("1.0")}), QStringLiteral("1.0"));
+    // A 1.0 server speaks no newer minor and no other major; the 0.x
+    // development versions are gone.
+    QVERIFY(negotiateVersion({QStringLiteral("1.1")}).isEmpty());
+    QVERIFY(negotiateVersion({QStringLiteral("2.0")}).isEmpty());
+    QVERIFY(negotiateVersion({QStringLiteral("0.7")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("0.0")}).isEmpty());
-    QVERIFY(negotiateVersion({QStringLiteral("1.0")}).isEmpty());
     QVERIFY(negotiateVersion({QStringLiteral("garbage")}).isEmpty());
     QVERIFY(negotiateVersion({}).isEmpty());
   }

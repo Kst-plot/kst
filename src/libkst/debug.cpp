@@ -54,6 +54,9 @@ Debug::Debug()
   _applyLimit = false;
   _limit = 10000;
   _hasNewError = false;
+  _hold = 0;
+  _heldErrors = 0;
+  _heldWarnings = 0;
 }
 
 
@@ -83,13 +86,21 @@ void Debug::setHandler(QObject *handler) {
 }
 
 
-void Debug::log(const QString& msg, LogLevel level) {
+void Debug::log(const QString& msg, LogLevel level, bool announce) {
   QMutexLocker ml(&_lock);
   LogMessage message;
 
   message.date  = QDateTime::currentDateTime();
   message.msg   = msg;
   message.level = level;
+  message.announce = announce && _hold == 0;
+  if (_hold > 0) {
+    if (level == Error) {
+      ++_heldErrors;
+    } else if (level == Warning) {
+      ++_heldWarnings;
+    }
+  }
 
   _messages.append(message);
   if (_applyLimit && int(_messages.size()) > _limit) {
@@ -114,6 +125,29 @@ void Debug::log(const QString& msg, LogLevel level) {
     LogEvent *e = new LogEvent(LogEvent::LogAdded);
     e->_msg = message;
     QApplication::postEvent(_handler, e);
+  }
+}
+
+
+void Debug::holdAnnouncements() {
+  QMutexLocker ml(&_lock);
+  if (_hold++ == 0) {
+    _heldErrors = 0;
+    _heldWarnings = 0;
+  }
+}
+
+
+void Debug::releaseAnnouncements(int *errors, int *warnings) {
+  QMutexLocker ml(&_lock);
+  if (_hold > 0) {
+    --_hold;
+  }
+  if (errors) {
+    *errors = _heldErrors;
+  }
+  if (warnings) {
+    *warnings = _heldWarnings;
   }
 }
 

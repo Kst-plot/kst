@@ -70,6 +70,15 @@ bool Shared::hasQueued() const {
   return !_ring.isEmpty();
 }
 
+bool Shared::connectionIdle(quint64 connection) const {
+  QMutexLocker l(&_mutex);
+  if (_running.active && _running.connection == connection) {
+    return false;
+  }
+  auto it = _queues.constFind(connection);
+  return it == _queues.constEnd() || it->empty();
+}
+
 Shared::CancelResult Shared::cancel(quint64 connection, const QJsonArray &ids) {
   QMutexLocker l(&_mutex);
   CancelResult r;

@@ -11,6 +11,8 @@
  ***************************************************************************/
 
 #include "document.h"
+#include "sessionscripts.h"
+#include "ipcregistry.h"
 #include "mainwindow.h"
 #include "sessionmodel.h"
 #include "tabwidget.h"
@@ -130,6 +132,9 @@ bool Document::save(const QString& to) {
   Q_ASSERT(objectStore());
 
   objectStore()->cleanUpDataSourceList();
+  // Scripts' temporary objects are not saved; those that something saved
+  // uses have become permanent first (ipc_protocol.md section 10.4).
+  Ipc::Objects::promoteTemporaries(objectStore());
 
   _fileName = file;
 
@@ -145,37 +150,51 @@ bool Document::save(const QString& to) {
 
   xml.writeStartElement("data");
   foreach (DataSourcePtr s, objectStore()->dataSourceList()) {
-    s->saveSource(xml);
+    if (!Ipc::Objects::usedOnlyByTemporaries(objectStore(), ObjectPtr(s))) {
+      s->saveSource(xml);
+    }
   }
   xml.writeEndElement();
 
   xml.writeStartElement("variables");
 
   foreach (VectorPtr s, objectStore()->getObjects<Vector>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   foreach (MatrixPtr s, objectStore()->getObjects<Matrix>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   foreach (ScalarPtr s, objectStore()->getObjects<Scalar>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   foreach (StringPtr s, objectStore()->getObjects<String>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   xml.writeEndElement();
 
   xml.writeStartElement("objects");
   ObjectList<DataObject> dataObjects = sortedDataObjectList();
   foreach (DataObjectPtr s, dataObjects) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   dataObjects.clear();
   xml.writeEndElement();
 
   xml.writeStartElement("relations");
   foreach (RelationPtr s, objectStore()->getObjects<Relation>()) {
-    s->save(xml);
+    if (!s->temporaryOwner()) {
+      s->save(xml);
+    }
   }
   xml.writeEndElement();
 
@@ -191,6 +210,22 @@ bool Document::save(const QString& to) {
     xml.writeEndElement();
   }
   xml.writeEndElement();
+
+  // Programs the session runs (ipc_protocol.md section 12.4).  Written only
+  // when there are some: kst 3.2 and older refuse files with this element.
+  const QList<SessionScripts::Script> scripts = _win->sessionScripts()->scripts();
+  if (!scripts.isEmpty()) {
+    xml.writeStartElement("scripts");
+    for (const SessionScripts::Script &script : scripts) {
+      xml.writeStartElement("script");
+      xml.writeAttribute("command", script.command);
+      if (script.restartOnCrash) {
+        xml.writeAttribute("restart", "on_crash");
+      }
+      xml.writeEndElement();
+    }
+    xml.writeEndElement();
+  }
 
   xml.writeEndDocument();
 
@@ -268,14 +303,17 @@ bool Document::open(const QString& file) {
   QXmlStreamReader xml;
   xml.setDevice(&f);
 
-  enum State { Unknown=0, Data, Variables, Objects, Relations, Graphics, View };
+  enum State { Unknown=0, Data, Variables, Objects, Relations, Graphics, View, Scripts };
+  QList<SessionScripts::Script> scripts;
   State state = Unknown;
   int currentTab = 0;
+  bool inKst = false;
 
   while (!xml.atEnd()) {
     if (xml.isStartElement()) {
       QString n = xml.name().toString();
       if (n == "kst") {
+        inKst = true;
         QXmlStreamAttributes attrs = xml.attributes();
         objectStore()->sessionVersionString = attrs.value("version").toString();
         objectStore()->sessionVersion = ObjectStore::encodedSessionVersion(objectStore()->sessionVersionString);
@@ -314,6 +352,11 @@ bool Document::open(const QString& file) {
         state = Graphics;
         QXmlStreamAttributes attrs = xml.attributes();
         currentTab = attrs.value("currentTab").toString().toInt();
+      } else if (n == "scripts") {
+        if (state != Unknown) {
+          malformed();
+        }
+        state = Scripts;
       } else {
         switch (state) {
           case Objects:
@@ -396,8 +439,25 @@ bool Document::open(const QString& file) {
           case Relations:
             RelationFactory::parse(objectStore(), xml);
             break;
+          case Scripts:
+            if (n == "script") {
+              SessionScripts::Script script;
+              script.command = xml.attributes().value("command").toString();
+              script.restartOnCrash = xml.attributes().value("restart") == QLatin1String("on_crash");
+              if (!script.command.trimmed().isEmpty()) {
+                scripts << script;
+              }
+            }
+            break;
           case Unknown:
-            malformed();
+            if (!inKst) {
+              malformed();
+            }
+            // A section this kst does not know (a newer kst wrote it):
+            // skipped whole, so the rest of the file still loads.
+            Debug::self()->log(QObject::tr("%1: skipped <%2>, which this version of kst does not read.")
+                                   .arg(file, n), Debug::Warning);
+            xml.skipCurrentElement();
             break;
         }
       }
@@ -422,6 +482,8 @@ bool Document::open(const QString& file) {
       } else if (n == "relations") {
         state = Unknown;
       } else if (n == "graphics") {
+        state = Unknown;
+      } else if (n == "scripts") {
         state = Unknown;
       }
     }
@@ -494,6 +556,9 @@ bool Document::open(const QString& file) {
 
 
   UpdateServer::self()->requestUpdateSignal();
+
+  // Start the session's scripts, or ask (section 12.4.3).
+  _win->sessionScripts()->sessionLoaded(file, scripts);
 
   return _isOpen = true;
 }

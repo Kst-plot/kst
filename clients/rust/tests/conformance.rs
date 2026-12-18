@@ -3,10 +3,14 @@
 //! Needs a kst binary in $KST_BINARY; each test passes without doing anything if it is unset.
 
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use kstrs::{as_f64, float, json, Array, Attachments, CloseReason, Client, Error, ErrorKind, ExportOptions, StartOptions};
+use kstrs::{
+    as_f64, float, json, ActionOptions, Array, Attachments, CloseReason, Client, CreateOptions, DataRange, Error,
+    ErrorKind, ExportOptions, Icon, NotificationKind, StartOptions, ViewEvent, Where,
+};
 
 fn kst() -> Option<PathBuf> {
     let path = PathBuf::from(std::env::var_os("KST_BINARY")?);
@@ -40,7 +44,7 @@ fn kind<T: std::fmt::Debug>(r: Result<T, Error>) -> ErrorKind {
 #[test]
 fn hello_and_info() {
     let Some(mut k) = start() else { return };
-    assert_eq!(k.protocol_version(), "0.3");
+    assert_eq!(k.protocol_version(), "1.0");
     assert!(!k.kst_version().is_empty());
     let info = k.session_info().unwrap();
     assert_eq!(info["private"], json!(true));
@@ -52,7 +56,9 @@ fn objects() {
     let Some(mut k) = start() else { return };
     let file = data_file("objects.dat");
     let ds = k.create("data_source", json!({"file": kstrs::path(&file)})).unwrap();
-    assert_eq!(k.type_of(&ds).unwrap(), "data_source");
+    // An ASCII file is an ascii_source, a data_source subtype (section 13.5).
+    assert_eq!(k.type_of(&ds).unwrap(), "ascii_source");
+    assert_eq!(k.get(&ds, &["data_line"]).unwrap()["data_line"], json!(1));
     let x = k.create("data_vector", json!({"data_source": ds, "field": "Column 1"})).unwrap();
     let y = k.create("data_vector", json!({"data_source": ds, "field": "Column 2", "name": "squares"})).unwrap();
     k.wait_for_data().unwrap();
@@ -144,7 +150,7 @@ fn session_calls() {
     k.open(&file).unwrap();
     assert_eq!(k.list(None, Some("answer")).unwrap().len(), 1);
     assert_eq!(k.tabs().unwrap()[0].0, 0);
-    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.3"));
+    assert_eq!(k.describe().unwrap()["protocol_version"], json!("1.0"));
 }
 
 #[test]
@@ -358,4 +364,340 @@ fn plugins() {
     assert!(k.get_prop(&g, "matrix").unwrap().as_str().unwrap().starts_with('M'));
     assert_eq!(kind(k.delete(&fit, false)), ErrorKind::InUse);
     assert!(k.delete(&fit, true).unwrap().contains(&fit));
+}
+
+#[test]
+fn live_updates() {
+    let Some(mut k) = start() else { return };
+    let file = data_file("live.dat");
+    let ds = k.create("data_source", json!({"file": file.to_str().unwrap()})).unwrap();
+    let v = k.create("data_vector", json!({"data_source": ds, "field": "Column 1"})).unwrap();
+    k.wait_for_data().unwrap();
+    let all = k.read_frames(&v, None).unwrap();
+    assert_eq!((all.from_frame, all.to_frame, all.values.len()), (0, 100, 100));
+    assert!(k.read_frames(&v, Some(all.to_frame)).unwrap().values.is_empty());
+
+    let generation = k.watch(true, false).unwrap();
+    k.poll_notifications().unwrap();
+    let text: String = (101..=103).map(|i| format!("{} {}\n", i, i * i)).collect();
+    fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(text.as_bytes()).unwrap();
+    k.wait_for_data().unwrap();
+    let n = k.next_notification(Some(Duration::from_secs(10))).unwrap().expect("a notification");
+    assert_eq!(n.kind, NotificationKind::Data);
+    assert_eq!(n.generation, generation);
+    assert!(!n.reset);
+    let new = k.read_frames(&v, Some(all.to_frame)).unwrap();
+    assert_eq!(new.values, vec![101.0, 102.0, 103.0]);
+    k.poll_notifications().unwrap();
+    assert_eq!(k.next_notification(Some(Duration::from_millis(500))).unwrap(), None);
+
+    k.clear().unwrap();
+    let n = k.next_notification(Some(Duration::from_secs(10))).unwrap().expect("a notification");
+    assert!(n.reset);
+
+    k.notify_user("hello", "warning", Some(100)).unwrap();
+    assert_eq!(kind(k.notify_user("hello", "alarm", None)), ErrorKind::InvalidParams);
+}
+
+#[test]
+fn temporary_and_replace() {
+    let Some(mut k) = start() else { return };
+    let (t, replaced) = k
+        .create_with("generated_vector", json!({"name": "helper"}), CreateOptions { temporary: true, replace: false })
+        .unwrap();
+    assert!(!replaced);
+    assert_eq!(k.get_prop(&t, "temporary").unwrap(), json!(true));
+    let (a, _) = k.create_with("scalar", json!({"name": "s", "value": 1}), CreateOptions { replace: true, ..Default::default() }).unwrap();
+    let (b, replaced) = k.create_with("scalar", json!({"name": "s", "value": 2}), CreateOptions { replace: true, ..Default::default() }).unwrap();
+    assert_eq!((a.as_str(), replaced), (b.as_str(), true));
+    assert_eq!(as_f64(&k.get_prop(&b, "value").unwrap()), Some(2.0));
+}
+
+// ---- IPC data sources (section 11)
+
+fn vector(k: &mut Client, ds: &str, field: &str) -> String {
+    k.create("data_vector", json!({"data_source": ds, "field": field})).unwrap()
+}
+
+#[test]
+fn stream_appends_pipelined() {
+    let Some(mut k) = start() else { return };
+    let mut s = k
+        .stream("rs1")
+        .field("t")
+        .units("Time", "s")
+        .field_spf("x", 4, kstrs::Dtype::I2)
+        .matrix("cam", kstrs::Dtype::U1)
+        .units("Intensity", "counts")
+        .geometry(0.0, 0.0, 0.5, 0.5)
+        .scalar("gain", 2.5)
+        .string("cfg", "fast")
+        .buffer_frames(1000)
+        .open()
+        .unwrap();
+    assert_eq!(s.run(), 1);
+    assert_eq!(s.buffer()["frames"], json!(1000));
+    let ds = s.data_source().to_string();
+    // 100 groups without waiting for answers; f64 values go in as i2 and u1.
+    for g in 0..100 {
+        let t = [g as f64];
+        let x: Vec<f64> = (0..4).map(|i| (g * 4 + i) as f64).collect();
+        let img: Vec<u8> = (0..6).map(|i| (g + i) as u8).collect();
+        s.push(1).values("t", &t).values("x", &x).matrix("cam", &img, 2, 3).send().unwrap();
+    }
+    // Matrices of two sizes in one group.
+    s.push(2).values("t", &[100.0, 101.0]).values("x", &[0i16; 8]).matrix("cam", &[1u8], 1, 1).matrix("cam", &[7u8; 4], 2, 2).send().unwrap();
+    s.flush().unwrap();
+    assert_eq!(s.frame_count(), 102);
+    k.wait_for_data().unwrap();
+    let t = vector(&mut k, &ds, "t");
+    let x = vector(&mut k, &ds, "x");
+    k.wait_for_data().unwrap();
+    let tv = k.values(&t).unwrap().to_f64();
+    assert_eq!(tv.len(), 102);
+    assert_eq!(tv[99], 99.0);
+    assert_eq!(k.values(&x).unwrap().to_f64()[5], 5.0);
+    let m = k.create("data_matrix", json!({"data_source": ds, "field": "cam", "frame": 101})).unwrap();
+    k.wait_for_data().unwrap();
+    assert_eq!(k.get_prop(&m, "width").unwrap(), json!(2));
+    let props = k.get(&ds, &["type", "producer", "scalars", "strings"]).unwrap();
+    assert_eq!(props["type"], json!("ipc_source"));
+    assert_eq!(props["producer"], json!(true));
+    // Errors come back from a later call.
+    let e = s.push(1).values("t", &[1.0]).send();
+    assert!(matches!(e, Err(Error::InvalidArgument(_))), "{:?}", e);
+    s.close().unwrap();
+    assert_eq!(k.get(&ds, &["producer"]).unwrap()["producer"], json!(false));
+    assert!(k.streams().unwrap().iter().any(|v| v["name"] == json!("rs1")));
+}
+
+#[test]
+fn stream_in_use_and_delete() {
+    let Some(mut k) = start() else { return };
+    let s = k.stream("rs2").field("a").open().unwrap();
+    let e = k.stream("rs2").field("a").open();
+    assert_eq!(kind(e.map(|_| ())), ErrorKind::InUse);
+    // A session data source before any producer: it waits, then fills in.
+    let ds = k.create("data_source", json!({"file": kstrs::path("IPC:rs3")})).unwrap();
+    assert_eq!(k.get_prop(&ds, "initialized").unwrap(), json!(false));
+    let mut p = k.stream("rs3").field("a").open().unwrap();
+    p.push(3).values("a", &[1.0, 2.0, 3.0]).send().unwrap();
+    p.flush().unwrap();
+    k.wait_for_data().unwrap();
+    let v = vector(&mut k, &ds, "a");
+    k.wait_for_data().unwrap();
+    assert_eq!(k.values(&v).unwrap().to_f64(), vec![1.0, 2.0, 3.0]);
+    k.delete_stream("rs3").unwrap();
+    k.wait_for_data().unwrap();
+    assert_eq!(k.get_prop(&ds, "initialized").unwrap(), json!(false));
+    drop(s);
+    drop(p);
+}
+
+#[test]
+fn stream_big_group_is_split() {
+    let Some(k) = start() else { return };
+    // 3 frames of a 1500×1500 f8 matrix: 54 MB, more than 16 MiB: sent as 3 appends.
+    let mut s = k.stream("rs4").field("t").matrix("m", kstrs::Dtype::F8).open().unwrap();
+    let img = vec![1.5f64; 3 * 1500 * 1500];
+    s.push(3).values("t", &[0.0, 1.0, 2.0]).matrix("m", &img, 1500, 1500).send().unwrap();
+    s.flush().unwrap();
+    assert_eq!(s.frame_count(), 3);
+}
+
+// ---- interaction (section 12)
+
+fn plot_with_curve(k: &mut Client, file: &str) -> (String, String) {
+    let file = data_file(file);
+    let ds = k.create("data_source", json!({"file": kstrs::path(&file)})).unwrap();
+    let x = vector(k, &ds, "Column 1");
+    let y = vector(k, &ds, "Column 2");
+    let c = k.create("curve", json!({"x": x, "y": y})).unwrap();
+    let p = k.create("plot", json!({})).unwrap();
+    k.call(&p, "add", json!({"object": c})).unwrap();
+    k.set(&p, json!({"x_range": [0, 100], "y_range": [0, 10000]})).unwrap();
+    k.wait_for_data().unwrap();
+    (p, c)
+}
+
+#[test]
+fn actions() {
+    let Some(mut k) = start() else { return };
+    k.add_action("fit", "Fit Lorentzian", Where::Curve).unwrap();
+    k.add_action_with("run", "Start run", Where::Toolbar, &ActionOptions {
+        checkable: true,
+        tooltip: Some("Starts it".into()),
+        icon: Some(Icon::Theme("media-playback-start".into())),
+        ..Default::default()
+    })
+    .unwrap();
+    let list = k.list_actions().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0]["where"], json!("curve"));
+    assert_eq!(list[1]["icon"], json!("media-playback-start"));
+    assert_eq!(list[1]["checkable"], json!(true));
+    k.set_action("run", json!({"enabled": false, "text": "Stop run"})).unwrap();
+    k.set_action_icon("run", Some(Icon::Image(b"not an image".to_vec()))).unwrap();
+    let list = k.list_actions().unwrap();
+    assert_eq!((list[1]["enabled"].clone(), list[1]["text"].clone()), (json!(false), json!("Stop run")));
+    assert_eq!(list[1]["icon"], json!(true));
+    k.set_action_icon("run", None).unwrap();
+    assert_eq!(k.list_actions().unwrap()[1]["icon"], json!(null));
+    assert_eq!(kind(k.set_action("nope", json!({"enabled": true}))), ErrorKind::InvalidParams);
+    assert_eq!(kind(k.request("action.add", json!({"id": "x", "text": "x", "where": "nowhere"}))), ErrorKind::InvalidParams);
+    k.remove_action("fit").unwrap();
+    assert_eq!(k.list_actions().unwrap().len(), 1);
+}
+
+#[test]
+fn range_events() {
+    let Some(mut k) = start() else { return };
+    let (p, _c) = plot_with_curve(&mut k, "ranges.dat");
+    k.watch_view(false, true).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = k.poll_events().unwrap();
+    k.set(&p, json!({"x_range": [10, 30]})).unwrap();
+    let mut found = None;
+    while let Some(e) = k.next_event(Some(Duration::from_secs(5))).unwrap() {
+        if let ViewEvent::Range(r) = e {
+            if r.x_range == (10.0, 30.0) {
+                found = Some(r);
+                break;
+            }
+        }
+    }
+    let r = found.expect("a range event");
+    assert_eq!(r.plot.as_deref(), Some(p.as_str()));
+    assert_eq!(r.y_range, (0.0, 10000.0));
+    assert_eq!(r.x_zoom_mode, "fixed");
+    assert!(!r.stale);
+}
+
+#[test]
+fn curve_data() {
+    let Some(mut k) = start() else { return };
+    let (_p, c) = plot_with_curve(&mut k, "curvedata.dat");
+    let d = k.curve_data(&c, Some((20.0, 10.0)), None, false).unwrap();
+    assert_eq!(d.x, (10..=20).map(f64::from).collect::<Vec<_>>());
+    assert_eq!(d.y[0], 100.0);
+    assert_eq!(d.index, (9..=19).collect::<Vec<i64>>());
+    assert_eq!(d.x_error, None);
+    let d = k.curve_data(&c, Some((0.0, 100.0)), Some((0.0, 50.0)), false).unwrap();
+    assert_eq!(d.x, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]);
+    assert_eq!(k.curve_data(&c, None, None, false).unwrap().x.len(), 100);
+    assert!(k.curve_data(&c, Some((1000.0, 2000.0)), None, false).unwrap().x.is_empty());
+}
+
+#[test]
+fn session_scripts() {
+    let Some(kst) = kst() else { return };
+    let dir = std::env::temp_dir().join(format!("kstrs-scripts-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let session = dir.join("session.kst");
+    {
+        let mut maker = start().unwrap();
+        assert!(maker.session_scripts().unwrap().is_empty());
+        maker.set_session_scripts(&[("sh -c 'echo \"$KST_SESSION_FILE\" > ran.txt'", false)]).unwrap();
+        let listed = maker.request("session.get", json!({"props": ["scripts"]})).unwrap();
+        assert_eq!(listed["props"]["scripts"][0]["restart"], json!("never"));
+        maker.save(Some(&session)).unwrap();
+    }
+    let mut k = Client::start(StartOptions {
+        kst: Some(kst),
+        headless: true,
+        keep: false,
+        run_session_scripts: true,
+        args: vec![session.to_string_lossy().into_owned()],
+        ..Default::default()
+    })
+    .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while k.session_scripts().unwrap()[0]["state"] != json!("exited") && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let s = &k.session_scripts().unwrap()[0];
+    assert_eq!(s["exit_code"], json!(0));
+    assert_eq!(s["trusted"], json!(false));
+    let ran = fs::read_to_string(dir.join("ran.txt")).unwrap();
+    assert!(ran.trim().ends_with("session.kst"));
+    drop(k);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reconnect_restart() {
+    let Some(mut k) = start() else { return };
+    k.add_action_with("run", "Start run", Where::Toolbar, &ActionOptions {
+        checkable: true,
+        checked: true,
+        icon: Some(Icon::Theme("media-playback-start".into())),
+        ..Default::default()
+    })
+    .unwrap();
+    k.set_action("run", json!({"text": "Stop run"})).unwrap();
+    k.add_action("gone", "Gone", Where::Curve).unwrap();
+    k.remove_action("gone").unwrap();
+    k.watch(true, false).unwrap();
+    let first_pid = k.session_info().unwrap()["pid"].clone();
+    let mut s = k.stream("re").field("x").open().unwrap();
+    k.quit().unwrap();
+    assert!(k.tabs().is_err());
+    assert!(!k.connected());
+    k.reconnect(Duration::from_secs(30), true).unwrap();
+    assert!(k.connected());
+    assert_ne!(k.session_info().unwrap()["pid"], first_pid);
+    let actions = k.list_actions().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(
+        (actions[0]["id"].clone(), actions[0]["text"].clone(), actions[0]["checked"].clone(), actions[0]["icon"].clone()),
+        (json!("run"), json!("Stop run"), json!(true), json!("media-playback-start"))
+    );
+    // The data watch is back.
+    k.editable_vector(&[1.0, 2.0]).unwrap();
+    k.wait_for_data().unwrap();
+    let n = k.next_notification(Some(Duration::from_secs(5))).unwrap();
+    assert!(n.is_some());
+    // Streams are reopened by the program: a new run on the new kst.
+    s.reopen(&k).unwrap();
+    s.push(2).values("x", &[1.0, 2.0]).send().unwrap();
+    s.flush().unwrap();
+    assert_eq!(s.frame_count(), 2);
+    assert!(k.streams().unwrap().iter().any(|v| v["name"] == json!("re")));
+    s.close().unwrap();
+}
+
+#[test]
+fn reconnect_rules() {
+    let Some(k) = start() else { return };
+    let mut other = Client::connect_path(k.socket()).unwrap();
+    assert!(matches!(other.reconnect(Duration::from_secs(1), true), Err(Error::InvalidArgument(_))));
+    // Without restart: a connected client gets a new connection to the same kst.
+    other.watch_view(true, false).unwrap();
+    other.reconnect(Duration::from_secs(5), false).unwrap();
+    assert!(other.connected());
+    assert!(!other.tabs().unwrap().is_empty());
+    drop(other);
+    drop(k);
+}
+
+#[test]
+fn view_item_helpers() {
+    let Some(mut k) = start() else { return };
+    let p1 = k.create("plot", json!({})).unwrap();
+    let p2 = k.create("plot", json!({})).unwrap();
+    let l = k.label("x^2").unwrap();
+    assert_eq!(k.type_of(&l).unwrap(), "label");
+    assert_eq!(k.get_prop(&l, "text").unwrap(), json!("x^2"));
+    k.set(&l, json!({"parent": p1, "data_pos": [0.5, 0.5]})).unwrap();
+    assert_eq!(k.get_prop(&l, "parent").unwrap(), json!(p1));
+    let lg = k.legend(&p1).unwrap();
+    assert_eq!(k.legend(&p1).unwrap(), lg);
+    assert_eq!(k.get_prop(&p1, "legend").unwrap(), json!(lg));
+    let b = k.shared_axis_box(&[&p1, &p2]).unwrap();
+    assert_eq!(k.get_prop(&p2, "shared_axis_box").unwrap(), json!(b));
+    k.delete(&b, false).unwrap();
+    assert_eq!(k.get_prop(&p2, "shared_axis_box").unwrap(), json!(null));
+    k.data_range(DataRange::Reload, None).unwrap();
+    k.data_range(DataRange::Back, Some(0.5)).unwrap();
+    assert_eq!(kind(k.data_range(DataRange::ReadToEnd, Some(2.0))), ErrorKind::InvalidParams);
 }

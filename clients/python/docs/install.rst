@@ -1,21 +1,34 @@
 Installing
 ==========
 
-pykst needs Python 3.9 or later, NumPy 1.21 or later, and kst 3.3 or later
-(development builds from 3.2.90 on).
+pykst needs Python 3.9 or later, NumPy 1.21 or later, and kst 3.3.0 or
+later.
 
-pykst is in kst's source tree, in ``clients/python``. Install it from there:
+From PyPI, in a virtual environment or for one user:
 
 .. code-block:: bash
 
-   pip install --user clients/python
+   pip install pykst
+
+On Ubuntu, with kst from the kst PPA, the system Python gets it as a
+package instead (it refuses ``pip install`` outside a virtual environment):
+
+.. code-block:: bash
+
+   sudo apt install python3-pykst
+
+From kst's source tree, where pykst is in ``clients/python``:
+
+.. code-block:: bash
+
+   pip install clients/python
 
 or, while developing kst, in editable mode, so changes to the tree are used
 at once:
 
 .. code-block:: bash
 
-   pip install --user -e clients/python
+   pip install -e clients/python
 
 Without installing, put ``clients/python/src`` on ``PYTHONPATH``.
 
@@ -43,12 +56,16 @@ does not find them, and its :class:`pykst.NotRunning` error says so.
 Versions
 --------
 
-pykst and kst agree on a protocol version when they connect; this pykst
-speaks protocol |version_protocol|. A kst that speaks none of the versions
-pykst does refuses the connection with :class:`pykst.VersionMismatch`.
+pykst's version is its own, not kst's. pykst and kst agree on a protocol
+version when they connect; this pykst speaks protocol |version_protocol|.
+Every kst from 3.3.0 on speaks protocol 1.x, and a kst speaking ``1.n``
+also speaks every older ``1.m``, so any pykst 3 works with any kst from
+3.3.0 on. What a newer kst adds shows up in ``describe``; this pykst's
+typed classes cover what its kst had, and the generic calls
+(``k.create(type, ...)``, ``obj.get``, ``obj.set``, ``obj.call``) reach the
+rest.
+A kst that speaks none of the versions pykst does (a later major version)
+refuses the connection with :class:`pykst.VersionMismatch`.
 ``k.kst_version`` and ``k.protocol_version`` say what was agreed.
 
-During 0.x, each protocol version works only with itself: use the pykst
-that came with your kst.
-
-.. |version_protocol| replace:: 0.3
+.. |version_protocol| replace:: 1.0

@@ -12,10 +12,15 @@
 
 #include "ipcserver.h"
 #include "ipcexport.h"
+#include "ipcinteraction.h"
+#include "sessionscripts.h"
 #include "ipciothread.h"
 #include "ipcprotocol.h"
 #include "ipcqueue.h"
 #include "ipcregistry.h"
+#include "ipcstream.h"
+#include "ipcstreamsource.h"
+#include "datasourcepluginmanager.h"
 
 #include "application.h"
 #include "config.h"
@@ -26,6 +31,8 @@
 #include "interactive.h"
 #include "mainwindow.h"
 #include "objectstore.h"
+#include "plotitem.h"
+#include "plotaxis.h"
 #include "tabwidget.h"
 #include "updatemanager.h"
 #include "updateserver.h"
@@ -33,13 +40,17 @@
 #include "viewitem.h"
 
 #include <QCoreApplication>
+#include <QDataStream>
+#include <QGraphicsScene>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPixmap>
 #include <QTabBar>
 
+#include <climits>
 #include <cmath>
 #include <signal.h>
 #include <sys/stat.h>
@@ -49,6 +60,8 @@ namespace Kst {
 namespace Ipc {
 
 static const int HeartbeatMs = 250;
+// How often the view is compared, while a client watches it (section 10.1).
+static const int UiCheckMs = 100;
 
 /***************************************************************************/
 /* Setup                                                                   */
@@ -115,6 +128,7 @@ static void removeStaleSockets(const QString &dir) {
 Server::Server(const Options &options, QObject *parent)
   : QObject(parent), _options(options), _shared(new Shared) {
   _startTime = QDateTime::currentDateTimeUtc();
+  registerStreamSource();
   connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
     if (state == Qt::ApplicationActive) {
       _lastFocusTime = QDateTime::currentDateTimeUtc();
@@ -174,6 +188,40 @@ bool Server::start() {
 
   connect(&_heartbeat, &QTimer::timeout, this, &Server::heartbeat);
   _heartbeat.start(HeartbeatMs);
+
+  // Notifications (section 10.1).
+  connect(_io, &IoServer::connectionClosed, this, &Server::connectionClosed, Qt::QueuedConnection);
+  connect(UpdateManager::self(), &UpdateManager::objectsUpdated, this, [this]() {
+    if (UpdateManager::self()->lastUpdateChanged()) {
+      markChanged(true, false);
+    }
+  });
+  // Objects created or deleted, edit dialogs applied, undo/redo: may have
+  // changed data objects or the view, and may have made something
+  // permanent use a temporary object (section 10.4).
+  connect(UpdateServer::self(), &UpdateServer::objectListsChanged, this, [this]() {
+    Objects::promoteTemporaries(store());
+    markChanged(true, true);
+  });
+  connect(DialogSignals::self(), &DialogSignals::objectsChanged, this, [this]() {
+    Objects::promoteTemporaries(store());
+    markChanged(true, true);
+  });
+  if (kstApp && kstApp->mainWindow()) {
+    connect(kstApp->mainWindow(), &MainWindow::sessionReset, this, [this]() { markChanged(true, true); });
+  }
+  // Section 12: events go to one connection, through the I/O thread.
+  _interaction = new Interaction(
+    [this](quint64 connection, const QString &method, const QJsonObject &params) {
+      if (_io && !_shutDown) {
+        QMetaObject::invokeMethod(_io, [io = _io, connection, method, params]() {
+          io->queueEvent(connection, method, params);
+        }, Qt::QueuedConnection);
+      }
+    },
+    [this](quint64 connection) { return _shared->clientName(connection); }, this);
+  _uiTimer.setInterval(UiCheckMs);
+  connect(&_uiTimer, &QTimer::timeout, this, &Server::checkUi);
   connect(qApp, &QCoreApplication::aboutToQuit, this, &Server::shutdown);
   return true;
 }
@@ -233,7 +281,13 @@ static const QStringList &readMethods() {
   static const QStringList m{QStringLiteral("describe"), QStringLiteral("object.get"),
                              QStringLiteral("object.list"), QStringLiteral("session.info"),
                              QStringLiteral("session.get"), QStringLiteral("session.tabs"),
-                             QStringLiteral("session.export")};
+                             QStringLiteral("session.export"), QStringLiteral("session.watch"),
+                             QStringLiteral("session.notify"), QStringLiteral("stream.list"),
+                             QStringLiteral("action.add"), QStringLiteral("action.set"),
+                             QStringLiteral("action.remove"), QStringLiteral("action.list"),
+                             QStringLiteral("session.scripts"),
+                             // not gated: it does not touch the session (section 11.4)
+                             QStringLiteral("stream.append")};
   return m;
 }
 
@@ -441,7 +495,8 @@ QByteArray Server::execute(const Job &job, QList<QByteArray> *blobs) {
     // What an edit dialog's Apply does after changing objects.
     UpdateManager::self()->doUpdates();
     UpdateServer::self()->requestUpdateSignal();
-    if (!changedSession) {
+    // Not for a script's temporary helpers alone: they are never saved.
+    if (!changedSession && ctx.permanentWrite) {
       kstApp->mainWindow()->document()->setChanged(true);
     }
   }
@@ -491,9 +546,13 @@ QJsonObject Server::runRequest(Context &ctx, const QJsonObject &request, QHash<Q
       data.insert(QStringLiteral("dialog"), g.dialog);
       fail(ErrorCode::Blocked, QStringLiteral("a modal dialog is open in kst: %1").arg(g.dialog), data);
     }
+    ctx.temporaryOnly = false;
     const QJsonValue result = dispatch(ctx, method.toString(), p, changedSession);
     if (writes) {
       *wrote = true;
+      if (!ctx.temporaryOnly) {
+        ctx.permanentWrite = true;
+      }
     }
     if (!hasId) {
       dropBlobs();   // nobody gets the reply
@@ -565,6 +624,284 @@ static int checkTab(const Value &v, const QString &method, const QString &name) 
   return int(v.i);
 }
 
+/***************************************************************************/
+/* Client actions: action.* (section 12.1)                                 */
+/***************************************************************************/
+
+static const qsizetype MaxIconBytes = 1024 * 1024;
+
+// The icon param: a theme name, or the bytes of an image (section 12.1).
+static void readIcon(Context &ctx, const QJsonObject &params, const QString &method, Interaction::Action *a) {
+  const QJsonValue v = params.value(QStringLiteral("icon"));
+  a->icon = QIcon();
+  a->iconName.clear();
+  a->iconImage = false;
+  if (v.isUndefined() || v.isNull()) {
+    return;
+  }
+  if (v.isString()) {
+    a->iconName = v.toString();
+    if (QIcon::hasThemeIcon(a->iconName)) {
+      a->icon = QIcon::fromTheme(a->iconName);
+    } else {
+      Debug::self()->log(QObject::tr("%1: the desktop has no icon '%2'").arg(method, a->iconName), Debug::Warning);
+    }
+    return;
+  }
+  const Value bytes = Objects::convert(ctx, TypeDesc::array(1), v, method, QStringLiteral("icon"));
+  if (bytes.array.size() > MaxIconBytes) {
+    fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'icon' is larger than 1 MiB").arg(method),
+         paramData(method, QStringLiteral("icon")));
+  }
+  QByteArray data;
+  data.resize(bytes.array.size());
+  for (qsizetype i = 0; i < bytes.array.size(); ++i) {
+    data[i] = char(quint8(qBound(0.0, bytes.array.at(i), 255.0)));
+  }
+  a->iconImage = true;
+  QPixmap pixmap;
+  if (pixmap.loadFromData(data)) {
+    a->icon = QIcon(pixmap);
+  } else {
+    Debug::self()->log(QObject::tr("%1: kst cannot read the icon image").arg(method), Debug::Warning);
+  }
+}
+
+static QJsonObject actionJson(const Interaction::Action &a) {
+  QJsonObject o;
+  o.insert(QStringLiteral("id"), a.id);
+  o.insert(QStringLiteral("text"), a.text);
+  o.insert(QStringLiteral("where"), a.where);
+  o.insert(QStringLiteral("tooltip"), a.tooltip);
+  o.insert(QStringLiteral("checkable"), a.checkable);
+  o.insert(QStringLiteral("checked"), a.checked);
+  o.insert(QStringLiteral("enabled"), a.enabled);
+  if (!a.iconName.isEmpty()) {
+    o.insert(QStringLiteral("icon"), a.iconName);
+  } else if (a.iconImage) {
+    o.insert(QStringLiteral("icon"), true);
+  } else {
+    o.insert(QStringLiteral("icon"), QJsonValue::Null);
+  }
+  return o;
+}
+
+QJsonValue Server::actionMethod(Context &ctx, const QString &method, const QJsonObject &params) {
+  if (!_interaction) {
+    fail(ErrorCode::OperationFailed, QStringLiteral("%1: kst has no main window").arg(method), QJsonObject());
+  }
+  auto idOf = [&](bool mustExist) {
+    const QString id = param(ctx, params, QStringLiteral("id"), TypeDesc::String, method, true).s;
+    if (id.isEmpty() || id.size() > 64) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'id' must have 1 to 64 characters").arg(method),
+           paramData(method, QStringLiteral("id")));
+    }
+    if (mustExist && !_interaction->hasAction(ctx.connection, id)) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: this connection has no action '%2'").arg(method, id),
+           paramData(method, QStringLiteral("id")));
+    }
+    return id;
+  };
+  auto boolParam = [&](const QString &name, bool *out) {
+    const Value v = param(ctx, params, name, TypeDesc::Bool, method, false);
+    if (!v.isNull) {
+      *out = v.b;
+    }
+  };
+  auto stringParam = [&](const QString &name, QString *out) {
+    const Value v = param(ctx, params, name, TypeDesc::String, method, false);
+    if (!v.isNull) {
+      *out = v.s;
+    }
+  };
+
+  if (method == QLatin1String("action.add")) {
+    checkKnown(params, {QStringLiteral("id"), QStringLiteral("text"), QStringLiteral("where"), QStringLiteral("tooltip"),
+                        QStringLiteral("checkable"), QStringLiteral("checked"), QStringLiteral("enabled"),
+                        QStringLiteral("icon")}, method);
+    Interaction::Action a;
+    a.id = idOf(false);
+    a.text = param(ctx, params, QStringLiteral("text"), TypeDesc::String, method, true).s;
+    a.where = QStringLiteral("plot");
+    stringParam(QStringLiteral("where"), &a.where);
+    if (!Interaction::places().contains(a.where)) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: 'where' must be one of %2, not '%3'")
+             .arg(method, Interaction::places().join(QStringLiteral(", ")), a.where),
+           paramData(method, QStringLiteral("where")));
+    }
+    stringParam(QStringLiteral("tooltip"), &a.tooltip);
+    boolParam(QStringLiteral("checkable"), &a.checkable);
+    boolParam(QStringLiteral("checked"), &a.checked);
+    boolParam(QStringLiteral("enabled"), &a.enabled);
+    readIcon(ctx, params, method, &a);
+    _interaction->addAction(ctx.connection, a);
+    return QJsonObject();
+  }
+  if (method == QLatin1String("action.set")) {
+    checkKnown(params, {QStringLiteral("id"), QStringLiteral("text"), QStringLiteral("tooltip"),
+                        QStringLiteral("checked"), QStringLiteral("enabled"), QStringLiteral("icon")}, method);
+    Interaction::Action a = _interaction->action(ctx.connection, idOf(true));
+    stringParam(QStringLiteral("text"), &a.text);
+    stringParam(QStringLiteral("tooltip"), &a.tooltip);
+    boolParam(QStringLiteral("checked"), &a.checked);
+    boolParam(QStringLiteral("enabled"), &a.enabled);
+    if (params.contains(QStringLiteral("icon"))) {
+      readIcon(ctx, params, method, &a);
+    }
+    _interaction->updateAction(ctx.connection, a);
+    return QJsonObject();
+  }
+  if (method == QLatin1String("action.remove")) {
+    checkKnown(params, {QStringLiteral("id")}, method);
+    _interaction->removeAction(ctx.connection, idOf(true));
+    return QJsonObject();
+  }
+  if (method == QLatin1String("action.list")) {
+    checkKnown(params, {}, method);
+    QJsonArray list;
+    for (const Interaction::Action &a : _interaction->actions(ctx.connection)) {
+      list.append(actionJson(a));
+    }
+    QJsonObject r;
+    r.insert(QStringLiteral("actions"), list);
+    return r;
+  }
+  QJsonObject d;
+  d.insert(QStringLiteral("method"), method);
+  fail(ErrorCode::UnknownMethod, QStringLiteral("no method '%1'").arg(method), d);
+}
+
+/***************************************************************************/
+/* IPC data sources: stream.* (section 11)                                 */
+/***************************************************************************/
+
+// The session's data source of a stream, or null.
+static DataSourcePtr streamDataSource(ObjectStore *store, const QString &name) {
+  const QString path = streamPath(name);
+  for (const DataSourcePtr &ds : store->dataSourceList()) {
+    if (ds->fileName() == path) {
+      return ds;
+    }
+  }
+  return DataSourcePtr();
+}
+
+static QJsonObject bufferJson(const StreamLayout &layout) {
+  qint64 vectorBytes = 0;
+  bool matrices = false;
+  for (const StreamField &f : layout.fields) {
+    if (f.matrix) {
+      matrices = true;
+    } else {
+      vectorBytes += qint64(f.spf) * elementSize(f.dtype);
+    }
+  }
+  QJsonObject b;
+  const QJsonValue none(QJsonValue::Null);
+  if (layout.bufferFrames > 0) {
+    b.insert(QStringLiteral("frames"), double(layout.bufferFrames));
+    b.insert(QStringLiteral("bytes"), matrices ? none : QJsonValue(double(layout.bufferFrames * vectorBytes)));
+  } else {
+    b.insert(QStringLiteral("bytes"), double(layout.bufferBytes));
+    b.insert(QStringLiteral("frames"), (matrices || vectorBytes == 0)
+                                         ? none
+                                         : QJsonValue(double(std::max<qint64>(1, layout.bufferBytes / vectorBytes))));
+  }
+  return b;
+}
+
+QJsonValue Server::streamMethod(Context &ctx, const QString &method, const QJsonObject &params) {
+  auto streamName = [&]() {
+    const QJsonValue v = params.value(QStringLiteral("name"));
+    if (!v.isString() || !validStreamName(v.toString())) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: 'name' must be 1-64 characters from A-Z a-z 0-9 _ . -").arg(method),
+           paramData(method, QStringLiteral("name")));
+    }
+    return v.toString();
+  };
+
+  if (method == QLatin1String("stream.open")) {
+    const QString name = streamName();
+    const StreamLayout layout = parseLayout(params, method);
+    StreamPtr s = StreamRegistry::self()->find(name);
+    if (s && s->producer() && s->producer() != ctx.connection) {
+      QJsonObject d = paramData(method, QStringLiteral("name"));
+      d.insert(QStringLiteral("producer"), double(s->producer()));
+      fail(ErrorCode::InUse, QStringLiteral("%1: '%2' already has a producer (connection %3)")
+                               .arg(method, name).arg(s->producer()), d);
+    }
+    s = StreamRegistry::self()->findOrCreate(name);
+    s->initialize(layout, ctx.connection);
+    DataSourcePtr ds = streamDataSource(ctx.store, name);
+    if (!ds) {
+      ds = DataSourcePluginManager::findOrLoadSource(ctx.store, streamPath(name));
+      if (!ds) {
+        fail(ErrorCode::Internal, QStringLiteral("%1: could not make the data source %2").arg(method, streamPath(name)));
+      }
+    }
+    StreamRegistry::self()->dataArrived();
+    QJsonObject r;
+    r.insert(QStringLiteral("name"), name);
+    r.insert(QStringLiteral("run"), double(s->run()));
+    r.insert(QStringLiteral("data_source"), ds->shortName());
+    r.insert(QStringLiteral("buffer"), bufferJson(layout));
+    return r;
+  }
+  if (method == QLatin1String("stream.append")) {
+    // Here only when it waited behind this connection's other requests.
+    return StreamRegistry::self()->append(ctx.connection, params, ctx.blobsIn ? *ctx.blobsIn : QList<QByteArray>());
+  }
+  if (method == QLatin1String("stream.close")) {
+    checkKnown(params, {QStringLiteral("name")}, method);
+    const QString name = streamName();
+    StreamPtr s = StreamRegistry::self()->find(name);
+    if (s && s->producer() == ctx.connection) {
+      s->setProducer(0);
+      StreamRegistry::self()->scheduleCollect();
+      StreamRegistry::self()->dataArrived();
+    }
+    return QJsonObject();
+  }
+  if (method == QLatin1String("stream.delete")) {
+    checkKnown(params, {QStringLiteral("name")}, method);
+    const QString name = streamName();
+    StreamPtr s = StreamRegistry::self()->find(name);
+    if (!s) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: there is no IPC data source '%2'").arg(method, name),
+           paramData(method, QStringLiteral("name")));
+    }
+    // Its data goes now; data sources that refer to it see an empty,
+    // unopened source.  It leaves the registry once nothing refers to it.
+    s->clear();
+    StreamRegistry::self()->dataArrived();
+    StreamRegistry::self()->scheduleCollect();
+    return QJsonObject();
+  }
+  if (method == QLatin1String("stream.list")) {
+    checkKnown(params, {}, method);
+    QJsonArray list;
+    for (const StreamPtr &s : StreamRegistry::self()->all()) {
+      const Stream::Info i = s->info();
+      QJsonObject o;
+      o.insert(QStringLiteral("name"), s->name());
+      o.insert(QStringLiteral("initialized"), i.initialized);
+      o.insert(QStringLiteral("run"), double(i.run));
+      o.insert(QStringLiteral("producer"), i.producer != 0);
+      o.insert(QStringLiteral("frame_count"), double(i.frameCount));
+      o.insert(QStringLiteral("first_frame"), double(i.firstFrame));
+      DataSourcePtr ds = streamDataSource(ctx.store, s->name());
+      o.insert(QStringLiteral("data_source"), ds ? QJsonValue(ds->shortName()) : QJsonValue(QJsonValue::Null));
+      list.append(o);
+    }
+    QJsonObject r;
+    r.insert(QStringLiteral("streams"), list);
+    return r;
+  }
+  fail(ErrorCode::UnknownMethod, QStringLiteral("unknown method %1").arg(method), paramData(method, QString()));
+}
+
 QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObject &params, bool *changedSession) {
   MainWindow *mw = kstApp->mainWindow();
   TabWidget *tabs = mw->tabWidget();
@@ -576,6 +913,9 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
   if (method == QLatin1String("object.call")) return Objects::call(ctx, params);
   if (method == QLatin1String("object.list")) return Objects::list(ctx, params);
   if (method == QLatin1String("object.delete")) return Objects::remove(ctx, params);
+
+  if (method.startsWith(QLatin1String("stream."))) return streamMethod(ctx, method, params);
+  if (method.startsWith(QLatin1String("action."))) return actionMethod(ctx, method, params);
 
   if (method == QLatin1String("session.info")) {
     checkKnown(params, {}, method);
@@ -691,6 +1031,63 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
     return QJsonObject();
   }
   if (method == QLatin1String("session.export")) return sessionExport(ctx, params);
+  if (method == QLatin1String("session.watch")) return sessionWatch(ctx, params);
+  if (method == QLatin1String("session.notify")) {
+    checkKnown(params, {QStringLiteral("message"), QStringLiteral("level"), QStringLiteral("timeout_ms")}, method);
+    const QString message = param(ctx, params, QStringLiteral("message"), TypeDesc::String, method, true).s;
+    const Value levelValue = param(ctx, params, QStringLiteral("level"), TypeDesc::String, method, false);
+    const QString level = levelValue.isNull ? QStringLiteral("info") : levelValue.s;
+    const QStringList levels{QStringLiteral("info"), QStringLiteral("warning"), QStringLiteral("error")};
+    if (!levels.contains(level)) {
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: level must be info, warning or error, not '%2'").arg(method, level),
+           paramData(method, QStringLiteral("level")));
+    }
+    const Value timeout = param(ctx, params, QStringLiteral("timeout_ms"), TypeDesc::Int, method, false);
+    if (!timeout.isNull && timeout.i < 0) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: timeout_ms must be 0 or more").arg(method),
+           paramData(method, QStringLiteral("timeout_ms")));
+    }
+    mw->notify(message, levels.indexOf(level), timeout.isNull ? 10000 : int(qMin<qint64>(timeout.i, INT_MAX)));
+    return QJsonObject();
+  }
+  if (method == QLatin1String("session.scripts")) {
+    checkKnown(params, {}, method);
+    QJsonObject r;
+    r.insert(QStringLiteral("scripts"), mw->sessionScripts()->status());
+    return r;
+  }
+  if (method == QLatin1String("session.data_range")) {
+    // The Range menu (section 13.6), for every data vector and matrix.
+    checkKnown(params, {QStringLiteral("action"), QStringLiteral("scale")}, method);
+    static const QStringList actions{QStringLiteral("back"), QStringLiteral("forward"),
+                                     QStringLiteral("read_from_end"), QStringLiteral("read_to_end"),
+                                     QStringLiteral("reload")};
+    const Value action = param(ctx, params, QStringLiteral("action"), TypeDesc::String, method, true);
+    if (!actions.contains(action.s)) {
+      QJsonObject d = paramData(method, QStringLiteral("action"));
+      d.insert(QStringLiteral("allowed"), QJsonArray::fromStringList(actions));
+      fail(ErrorCode::InvalidParams,
+           QStringLiteral("%1: action is one of %2").arg(method, actions.join(QStringLiteral(", "))), d);
+    }
+    const Value scale = param(ctx, params, QStringLiteral("scale"), TypeDesc::Float, method, false);
+    if (!scale.isNull && (!(scale.d > 0) || !std::isfinite(scale.d))) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: scale is > 0").arg(method),
+           paramData(method, QStringLiteral("scale")));
+    }
+    if (!scale.isNull && action.s != QLatin1String("back") && action.s != QLatin1String("forward")) {
+      fail(ErrorCode::InvalidParams, QStringLiteral("%1: scale is for back and forward").arg(method),
+           paramData(method, QStringLiteral("scale")));
+    }
+    const double s = scale.isNull ? 1.0 : scale.d;
+    *changedSession = true;
+    if (action.s == QLatin1String("back")) mw->back(s);
+    else if (action.s == QLatin1String("forward")) mw->forward(s);
+    else if (action.s == QLatin1String("read_from_end")) mw->readFromEnd();
+    else if (action.s == QLatin1String("read_to_end")) mw->readToEnd();
+    else mw->reload();
+    return QJsonObject();
+  }
   if (method == QLatin1String("session.wait_for_data")) {
     checkKnown(params, {}, method);
     UpdateManager::self()->doUpdates(true);
@@ -718,6 +1115,141 @@ QJsonValue Server::dispatch(Context &ctx, const QString &method, const QJsonObje
 
 static QString iso(const QDateTime &t) {
   return t.toUTC().toString(Qt::ISODateWithMs);
+}
+
+/***************************************************************************/
+/* Notifications (section 10.1)                                            */
+/***************************************************************************/
+
+QJsonObject Server::sessionWatch(Context &ctx, const QJsonObject &params) {
+  const QString method = QStringLiteral("session.watch");
+  checkKnown(params, {QStringLiteral("data"), QStringLiteral("ui"), QStringLiteral("clicks"),
+                      QStringLiteral("ranges")}, method);
+  const Value data = param(ctx, params, QStringLiteral("data"), TypeDesc::Bool, method, false);
+  const Value ui = param(ctx, params, QStringLiteral("ui"), TypeDesc::Bool, method, false);
+  const Value clicks = param(ctx, params, QStringLiteral("clicks"), TypeDesc::Bool, method, false);
+  const Value ranges = param(ctx, params, QStringLiteral("ranges"), TypeDesc::Bool, method, false);
+  const int d = data.isNull ? -1 : int(data.b);
+  const int u = ui.isNull ? -1 : int(ui.b);
+  if (_interaction) {
+    _interaction->setWatch(ctx.connection, clicks.isNull ? -1 : int(clicks.b), ranges.isNull ? -1 : int(ranges.b));
+  }
+  // Queued before this request's response, so the I/O thread has the new
+  // flags by the time the client reads the response.
+  QMetaObject::invokeMethod(_io, [io = _io, c = ctx.connection, d, u]() { io->setWatch(c, d, u); },
+                            Qt::QueuedConnection);
+  if (u == 1) {
+    _uiWatchers.insert(ctx.connection);
+  } else if (u == 0) {
+    _uiWatchers.remove(ctx.connection);
+  }
+  if (_uiWatchers.isEmpty()) {
+    _uiTimer.stop();
+  } else if (!_uiTimer.isActive()) {
+    _uiPrint = uiFingerprint();
+    _uiTimer.start();
+  }
+  QJsonObject r;
+  r.insert(QStringLiteral("generation"), double(kstApp->mainWindow()->sessionGeneration()));
+  r.insert(QStringLiteral("serial"), double(UpdateManager::self()->serial()));
+  return r;
+}
+
+void Server::connectionClosed(quint64 connection) {
+  // Its streams have no producer any more; their data stays (section 11.2).
+  StreamRegistry::self()->dropProducer(connection);
+  // Its actions leave the menus and toolbar (section 12.1).
+  if (_interaction && !_shutDown) {
+    _interaction->connectionClosed(connection);
+  }
+  if (_shutDown || !kstApp || !kstApp->mainWindow()) {
+    return;
+  }
+  // Its temporary objects go with it (section 10.4).  Not while a request
+  // runs or kst is in a nested event loop: later, from the next pass.
+  if (_executing || gate().nested) {
+    QTimer::singleShot(HeartbeatMs, this, [this, connection]() { connectionClosed(connection); });
+    return;
+  }
+  Objects::deleteTemporaries(store(), connection);
+  _uiWatchers.remove(connection);
+  if (_uiWatchers.isEmpty()) {
+    _uiTimer.stop();
+  }
+}
+
+void Server::markChanged(bool data, bool ui) {
+  if (!_io) {
+    return;
+  }
+  _pendingData = _pendingData || data;
+  _pendingUi = _pendingUi || ui;
+  if (!_notifyScheduled) {
+    // Once per event loop pass, after the request or update that caused it
+    // (and its response) is done.
+    _notifyScheduled = true;
+    QTimer::singleShot(0, this, &Server::sendNotifications);
+  }
+}
+
+void Server::sendNotifications() {
+  _notifyScheduled = false;
+  if (!_io || !(_pendingData || _pendingUi)) {
+    return;
+  }
+  const bool data = _pendingData;
+  const bool ui = _pendingUi;
+  _pendingData = _pendingUi = false;
+  if (ui) {
+    _uiPrint = uiFingerprint();   // already reported
+  }
+  const qint64 serial = UpdateManager::self()->serial();
+  const qint64 generation = kstApp->mainWindow()->sessionGeneration();
+  QMetaObject::invokeMethod(_io, [io = _io, data, ui, serial, generation]() {
+    io->notify(data, ui, serial, generation);
+  }, Qt::QueuedConnection);
+}
+
+// What a client could read from the view, condensed: the window size, the
+// tabs, and every view item's geometry (plots: also the range shown and
+// log axes).  Compared every 100 ms while someone watches the view.
+QByteArray Server::uiFingerprint() const {
+  QByteArray out;
+  MainWindow *mw = kstApp ? kstApp->mainWindow() : nullptr;
+  if (!mw) {
+    return out;
+  }
+  QDataStream ds(&out, QIODevice::WriteOnly);
+  TabWidget *tabs = mw->tabWidget();
+  ds << mw->size() << tabs->count() << tabs->currentIndex();
+  for (int i = 0; i < tabs->count(); ++i) {
+    ds << tabs->tabText(i);
+  }
+  for (View *view : tabs->views()) {
+    ds << view->size();
+    if (!view->scene()) {
+      continue;
+    }
+    for (QGraphicsItem *item : view->scene()->items()) {
+      ViewItem *vi = dynamic_cast<ViewItem *>(item);
+      if (!vi) {
+        continue;
+      }
+      ds << vi->pos() << vi->rect() << vi->rotationAngle() << vi->isVisible();
+      if (PlotItem *plot = qobject_cast<PlotItem *>(vi)) {
+        ds << plot->projectionRect() << plot->xAxis()->axisLog() << plot->yAxis()->axisLog();
+      }
+    }
+  }
+  return out;
+}
+
+void Server::checkUi() {
+  const QByteArray now = uiFingerprint();
+  if (now != _uiPrint) {
+    _uiPrint = now;
+    markChanged(false, true);
+  }
 }
 
 QJsonObject Server::sessionSnapshot() const {
@@ -758,6 +1290,9 @@ QJsonObject Server::sessionInfo() const {
   r.insert(QStringLiteral("headless"), session.value(QStringLiteral("headless")));
   r.insert(QStringLiteral("private"), session.value(QStringLiteral("private")));
   r.insert(QStringLiteral("socket"), _socketPath);
+  if (kstApp && kstApp->mainWindow()) {
+    r.insert(QStringLiteral("generation"), double(kstApp->mainWindow()->sessionGeneration()));
+  }
   r.insert(QStringLiteral("clients"), _shared->connections.load());
   r.insert(QStringLiteral("export_formats"), QJsonArray::fromStringList(exportFormats()));
   return r;
@@ -787,6 +1322,9 @@ static QList<PropInfo> sessionProps() {
       QStringLiteral("Minimum time between update cycles."));
   add(QStringLiteral("window_state"), TypeDesc::enumOf(windowStates()),
       QStringLiteral("The main window. Ignored when headless."));
+  add(QStringLiteral("scripts"), TypeDesc::listOf(TypeDesc::make(TypeDesc::Object)),
+      QStringLiteral("Programs the session runs when it is opened: [{command, restart}], restart \"never\" or "
+                     "\"on_crash\". Setting it starts and stops nothing (removing a running script stops it)."));
   return props;
 }
 
@@ -838,6 +1376,15 @@ QJsonObject Server::sessionGet(const QJsonObject &params) const {
         s = QStringLiteral("maximized");
       }
       values.insert(n, s);
+    } else if (n == QLatin1String("scripts")) {
+      QJsonArray list;
+      for (const SessionScripts::Script &script : mw->sessionScripts()->scripts()) {
+        QJsonObject o;
+        o.insert(QStringLiteral("command"), script.command);
+        o.insert(QStringLiteral("restart"), script.restartOnCrash ? QStringLiteral("on_crash") : QStringLiteral("never"));
+        list.append(o);
+      }
+      values.insert(n, list);
     }
   }
   QJsonObject r;
@@ -873,6 +1420,33 @@ QJsonObject Server::sessionSet(Context &ctx, const QJsonObject &params) {
   if (values.contains(QStringLiteral("current_tab"))) {
     checkTab(values.value(QStringLiteral("current_tab")), method, QStringLiteral("current_tab"));
   }
+  QList<SessionScripts::Script> scripts;
+  if (props.contains(QStringLiteral("scripts"))) {
+    const QString name = QStringLiteral("scripts");
+    for (const QJsonValue &v : props.value(name).toArray()) {
+      const QJsonObject o = v.toObject();
+      for (auto k = o.constBegin(); k != o.constEnd(); ++k) {
+        if (k.key() != QLatin1String("command") && k.key() != QLatin1String("restart")) {
+          fail(ErrorCode::InvalidParams, QStringLiteral("%1: a script has no member '%2'").arg(method, k.key()),
+               paramData(method, name));
+        }
+      }
+      SessionScripts::Script script;
+      script.command = o.value(QStringLiteral("command")).toString();
+      if (script.command.trimmed().isEmpty() || SessionScripts::commandWords(script.command).isEmpty()) {
+        fail(ErrorCode::InvalidParams, QStringLiteral("%1: each script needs a 'command'").arg(method),
+             paramData(method, name));
+      }
+      const QString restart = o.value(QStringLiteral("restart")).toString(QStringLiteral("never"));
+      if (restart != QLatin1String("never") && restart != QLatin1String("on_crash")) {
+        fail(ErrorCode::InvalidParams,
+             QStringLiteral("%1: 'restart' must be never or on_crash, not '%2'").arg(method, restart),
+             paramData(method, name));
+      }
+      script.restartOnCrash = restart == QLatin1String("on_crash");
+      scripts << script;
+    }
+  }
   if (values.contains(QStringLiteral("update_period_ms")) && values.value(QStringLiteral("update_period_ms")).i < 0) {
     fail(ErrorCode::InvalidParams, QStringLiteral("%1: 'update_period_ms' must be >= 0").arg(method),
          paramData(method, QStringLiteral("update_period_ms")));
@@ -899,6 +1473,11 @@ QJsonObject Server::sessionSet(Context &ctx, const QJsonObject &params) {
         mw->showMaximized();
       } else {
         mw->hide();
+      }
+    } else if (p.name == QLatin1String("scripts")) {
+      if (scripts != mw->sessionScripts()->scripts()) {
+        mw->sessionScripts()->setScripts(scripts);
+        mw->document()->setChanged(true);
       }
     }
   }
@@ -1124,10 +1703,28 @@ QJsonObject Server::describe(const QJsonObject &params) const {
     {"session.remove_tab", true, "Removes a tab and its view items: {index}."},
     {"session.rename_tab", true, "Renames a tab: {index, name}."},
     {"session.cleanup_layout", true, "Cleans up a tab's layout: {tab?, columns?}."},
+    {"session.scripts", false, "The session scripts and their state: -> {scripts: [{command, restart, state, pid, "
+                               "exit_code, restarts, trusted, error}]}."},
+    {"session.data_range", true, "The Range menu, for every data vector and matrix: {action: back | forward | "
+                                 "read_from_end | read_to_end | reload, scale?}. scale (default 1) is the "
+                                 "fraction of the range shown that back and forward move by."},
     {"session.wait_for_data", true, "Runs an update cycle now and answers when it is done."},
     {"session.quit", true, "Quits kst without asking to save."},
     {"session.export", false, "Renders tabs or one view item to a graphics file, or returns the file's bytes: "
                               "{file?, format?, tabs?, item?, size?} -> {files} or {data}, and {format}."},
+    {"stream.open", true, "Creates or re-initializes the IPC data source IPC:<name>, with this connection as its "
+                          "producer: {name, fields, buffer?, scalars?, strings?} -> {name, run, data_source, buffer}."},
+    {"stream.append", false, "Appends complete frames to a source this connection produces: "
+                             "{name, frames, data} -> {frame_count}. Never waits for the GUI."},
+    {"stream.close", true, "Stops producing a source; its data stays: {name}."},
+    {"stream.delete", true, "Frees a source's data now: {name}."},
+    {"stream.list", false, "Lists the IPC data sources: -> {streams}."},
+    {"action.add", false, "Adds an entry to a plot's context menu, the Scripts toolbar or the Scripts menu: "
+                          "{id, text, where?, tooltip?, checkable?, checked?, enabled?, icon?}. "
+                          "Choosing it sends action.triggered."},
+    {"action.set", false, "Changes an action of this connection: {id, text?, tooltip?, checked?, enabled?, icon?}."},
+    {"action.remove", false, "Removes an action of this connection: {id}."},
+    {"action.list", false, "Lists this connection's actions: -> {actions}."},
   };
   QJsonObject methods;
   for (const MethodDoc &m : methodDocs) {

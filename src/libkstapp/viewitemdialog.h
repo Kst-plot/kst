@@ -69,6 +69,13 @@ class ViewItemDialog : public Dialog
     void slotEditMultiple();
 
   protected:
+    // Step e (see Dialog).  Subclasses that fill more tabs override
+    // reloadFromTarget() and call this one.
+    bool tracksTarget() const override;
+    bool targetGone() const override;
+    void reloadFromTarget() override;
+    QByteArray targetState() const override;
+
     void setupFill();
     void setupStroke();
     void setupLayout();

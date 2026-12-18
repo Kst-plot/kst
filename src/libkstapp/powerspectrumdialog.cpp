@@ -365,6 +365,12 @@ ObjectPtr PowerSpectrumDialog::editExistingDataObject() const {
   return dataObject();
 }
 
+
+
+void PowerSpectrumDialog::configureFromObject() {
+  configureTab(dataObject());
+}
+
 }
 
 // vim: ts=2 sw=2 et

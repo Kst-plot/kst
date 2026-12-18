@@ -52,6 +52,10 @@ class KSTMATH_EXPORT EventMonitorEntry : public DataObject {
     bool logEMail() const { return _logEMail; }
     bool logELOG() const { return _logELOG; }
     const QString& eMailRecipients() const { return _eMailRecipients; }
+    // Matching samples found since it was created (only grows), and the
+    // index of the latest (-1: none).
+    qint64 matchCount() const { return _matchCount; }
+    qint64 lastMatch() const { return _lastMatch; }
     const QString& scriptCode() const;
 
     void setScriptCode(const QString& script);
@@ -73,6 +77,10 @@ class KSTMATH_EXPORT EventMonitorEntry : public DataObject {
     virtual QString descriptionTip() const;
 
     virtual void internalUpdate();
+    // The vectors its expression uses are not among its input vectors:
+    // count them too, so that it runs when they change.
+    qint64 minInputSerial() const override;
+    qint64 maxInputSerialOfLastChange() const override;
   protected:
     EventMonitorEntry(ObjectStore *store);
     ~EventMonitorEntry();
@@ -107,6 +115,8 @@ class KSTMATH_EXPORT EventMonitorEntry : public DataObject {
     bool _logELOG;
     bool _isValid;
     int _numDone;
+    qint64 _matchCount = 0;
+    qint64 _lastMatch = -1;
     QString _script;
 };
 

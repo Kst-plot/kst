@@ -12,6 +12,7 @@
 
 #include "ipciothread.h"
 #include "ipcqueue.h"
+#include "ipcstream.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -31,6 +32,12 @@ namespace Ipc {
 
 // With --ipc-owned, kst exits if nobody connects within this time.
 static const int OwnerConnectTimeoutMs = 30000;
+
+// Notifications wait while a client has more than this not yet read
+// (section 10.1).
+static const qint64 NotificationBacklog = 64 * 1024;
+// Section 12.5: unsent action and click events kept per connection.
+static const size_t MaxQueuedEvents = 1000;
 
 IoServer::IoServer(Shared *shared, const QString &socketPath, bool owned)
   : _shared(shared), _socketPath(socketPath), _owned(owned) {
@@ -88,6 +95,11 @@ void IoServer::newConnection() {
     _shared->connections.fetch_add(1);
     connect(socket, &QLocalSocket::readyRead, this, &IoServer::readyRead);
     connect(socket, &QLocalSocket::disconnected, this, &IoServer::disconnected);
+    connect(socket, &QLocalSocket::bytesWritten, this, [this, id = c->id]() {
+      if (Connection *conn = _connections.value(id)) {
+        flushNotifications(conn);
+      }
+    });
     if (_owned && _owner == 0) {
       _owner = c->id;
       if (_ownerTimer) {
@@ -200,6 +212,121 @@ void IoServer::broadcast(const QByteArray &json) {
     if (c->hello) {
       writeRaw(c, json);
     }
+  }
+}
+
+void IoServer::setWatch(quint64 connection, int data, int ui) {
+  Connection *c = _connections.value(connection);
+  if (!c) {
+    return;
+  }
+  if (data >= 0) {
+    c->watchData = data;
+    if (!data) {
+      c->pendingData = false;
+    }
+  }
+  if (ui >= 0) {
+    c->watchUi = ui;
+    if (!ui) {
+      c->pendingUi = false;
+    }
+  }
+}
+
+void IoServer::notify(bool data, bool ui, qint64 serial, qint64 generation) {
+  _serial = serial;
+  _generation = generation;
+  const auto ids = _connections.keys();
+  for (quint64 id : ids) {
+    Connection *c = _connections.value(id);
+    if (!c || !c->hello) {
+      continue;
+    }
+    if (data && c->watchData) {
+      c->pendingData = true;
+    }
+    if (ui && c->watchUi) {
+      c->pendingUi = true;
+    }
+    flushNotifications(c);
+  }
+}
+
+void IoServer::queueEvent(quint64 connection, const QString &method, const QJsonObject &params) {
+  Connection *c = _connections.value(connection);
+  if (!c || !c->hello) {
+    return;
+  }
+  if (method == QLatin1String("view.range_changed")) {
+    // Latest wins: merge into an unsent one (12.2.2).
+    for (auto &e : c->events) {
+      if (e.first != method) {
+        continue;
+      }
+      QJsonArray plots = e.second.value(QStringLiteral("plots")).toArray();
+      for (const QJsonValue &p : params.value(QStringLiteral("plots")).toArray()) {
+        const QString handle = p.toObject().value(QStringLiteral("plot")).toString();
+        bool replaced = false;
+        for (int i = 0; i < plots.size(); ++i) {
+          if (plots.at(i).toObject().value(QStringLiteral("plot")).toString() == handle) {
+            plots.replace(i, p);
+            replaced = true;
+          }
+        }
+        if (!replaced) {
+          plots.append(p);
+        }
+      }
+      if (e.second.value(QStringLiteral("generation")) != params.value(QStringLiteral("generation"))) {
+        plots = params.value(QStringLiteral("plots")).toArray();   // handles of an old session mean nothing
+      }
+      e.second = params;
+      e.second.insert(QStringLiteral("plots"), plots);
+      flushNotifications(c);
+      return;
+    }
+  }
+  c->events.emplace_back(method, params);
+  while (c->events.size() > MaxQueuedEvents) {
+    c->events.pop_front();
+    ++c->dropped;
+  }
+  flushNotifications(c);
+}
+
+void IoServer::flushNotifications(Connection *c) {
+  const quint64 id = c->id;
+  while (!c->events.empty() && c->socket->bytesToWrite() <= NotificationBacklog) {
+    auto e = std::move(c->events.front());
+    c->events.pop_front();
+    if (c->dropped > 0) {
+      e.second.insert(QStringLiteral("dropped"), double(c->dropped));
+      c->dropped = 0;
+    }
+    write(c, eventMessage(e.first, e.second));
+    if (!_connections.contains(id)) {
+      return;
+    }
+  }
+  if (!(c->pendingData || c->pendingUi) || c->socket->bytesToWrite() > NotificationBacklog) {
+    return;
+  }
+  if (c->pendingData) {
+    c->pendingData = false;
+    QJsonObject params;
+    params.insert(QStringLiteral("serial"), double(_serial));
+    params.insert(QStringLiteral("generation"), double(_generation));
+    write(c, eventMessage(QStringLiteral("data.changed"), params));
+  }
+  if (!_connections.contains(id)) {
+    return;
+  }
+  if (c->pendingUi) {
+    c->pendingUi = false;
+    QJsonObject params;
+    params.insert(QStringLiteral("generation"), double(_generation));
+    write(c, eventMessage(QStringLiteral("ui.changed"), params));
   }
 }
 
@@ -364,6 +491,31 @@ void IoServer::handleFrame(Connection *c, const QByteArray &json, const QList<QB
     return;
   }
 
+  if (method == QLatin1String("stream.append") && _shared->connectionIdle(c->id)) {
+    // Section 11.4: appends do not need the GUI thread.  Only when none of
+    // this connection's requests waits for it, so they keep their order.
+    try {
+      const QJsonObject result = StreamRegistry::self()->append(c->id, params, blobs);
+      if (hasId) {
+        write(c, resultResponse(id, result));
+      }
+    } catch (Error &e) {
+      if (!e.data.contains(QStringLiteral("method"))) {
+        e.data.insert(QStringLiteral("method"), method);
+      }
+      if (hasId) {
+        write(c, errorResponse(id, e));
+      }
+    } catch (const std::exception &e) {
+      if (hasId) {
+        write(c, errorResponse(id, Error{ErrorCode::Internal,
+                                         QStringLiteral("internal error: %1").arg(QString::fromUtf8(e.what())),
+                                         QJsonObject()}));
+      }
+    }
+    return;
+  }
+
   Job job;
   job.connection = c->id;
   job.message = r;
@@ -411,8 +563,10 @@ void IoServer::handleHello(Connection *c, const QJsonValue &id, const QJsonObjec
     return;
   }
   c->hello = true;
-  const QJsonObject client = params.value(QStringLiteral("client")).toObject();
-  _shared->setClientName(c->id, client.value(QStringLiteral("name")).toString());
+  // {"name", "version", "language"} (5.1); a plain string is taken as the name.
+  const QJsonValue client = params.value(QStringLiteral("client"));
+  _shared->setClientName(c->id, client.isString() ? client.toString()
+                                                  : client.toObject().value(QStringLiteral("name")).toString());
 
   QJsonObject result = _shared->sessionInfo();
   result.insert(QStringLiteral("protocol_version"), version);

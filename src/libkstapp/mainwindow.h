@@ -48,6 +48,9 @@ class ShortcutDialog;
 class TabWidget;
 class View;
 class ViewVectorDialog;
+class NotificationLabel;
+class SessionScripts;
+class DebugNotifier;
 
 
 class MainWindow : public QMainWindow
@@ -76,6 +79,18 @@ class MainWindow : public QMainWindow
     // set explicitly (--session-name, a loaded .kst, IPC), else the base
     // name of the session file, else "kst".
     QString sessionName() const;
+
+    // Increases each time the session is cleared (New Session, or before
+    // opening a session): every object, and every IPC handle, is gone.
+    qint64 sessionGeneration() const { return _sessionGeneration; }
+    QMenu *settingsMenu() const { return _settingsMenu; }
+    SessionScripts *sessionScripts() const { return _sessionScripts; }
+
+    // A script's message in the status bar (ipc_protocol.md section 10.5):
+    // level 0 info, 1 warning (orange, logged), 2 error (red, logged).
+    void notify(const QString &message, int level, int timeoutMs);
+    NotificationLabel *notificationLabel() const { return _notification; }
+    DebugNotifier *logIcon() const { return _logIcon; }
     bool sessionNameSet() const { return _sessionNameSet; }
     void setSessionName(const QString &name);
 
@@ -92,9 +107,12 @@ public Q_SLOTS:
     void toggleStatusBar();
     void showDataManager();
     void showDebugDialog();
+    // The Debug Dialog on its Log tab (from the status bar).
+    void showDebugLog();
     void showExportGraphicsDialog();
     void showExportVectorsDialog();
     void showLogDialog();
+    void showSessionScriptsDialog();
     void showVectorEditor();
     void showScalarEditor();
     void showMatrixEditor();
@@ -206,6 +224,10 @@ public Q_SLOTS:
   protected:
     void closeEvent(QCloseEvent *e);
 
+  Q_SIGNALS:
+    // The session was cleared: sessionGeneration() has increased.
+    void sessionReset();
+
   private:
     void createActions();
     void createMenus();
@@ -257,6 +279,14 @@ public Q_SLOTS:
 
     bool _highlightPoint;
     bool _openingFile;
+    qint64 _sessionGeneration = 0;
+    NotificationLabel *_notification = nullptr;
+    SessionScripts *_sessionScripts = nullptr;
+    DebugNotifier *_logIcon = nullptr;
+
+    // Shows one summary for the warnings and errors logged while announcements
+    // were held (a session loading).
+    void announceHeld(const QString &what);
 
     QMenu *_fileMenu;
     QMenu *_editMenu;
@@ -314,6 +344,7 @@ public Q_SLOTS:
     QAction *_exportGraphicsAct;
     QAction *_exportVectorsAct;
     QAction *_logAct;
+    QAction *_sessionScriptsAct;
     QAction *_openAct;
     QAction *_saveAct;
     QAction *_saveAsAct;

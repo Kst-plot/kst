@@ -2,10 +2,16 @@
 
 Script the [kst](https://kst-plot.kde.org/) plotting program from Python 3.
 
-pykst talks to a running kst over a local socket, using kst's scripting
-protocol (`devel-docs/ipc_protocol.md` in the kst sources). It needs kst 3.3
-or later (protocol 0.3) and NumPy. (This is not the old Python 2 pykst of
+pykst talks to a running kst over a local socket, using kst's
+[scripting protocol](https://invent.kde.org/graphics/kst-plot/-/blob/master/devel-docs/ipc_protocol.md). It needs kst 3.3.0 or later (protocol 1.x),
+Python 3.9 or later and NumPy. (This is not the old Python 2 pykst of
 kst 2.x.)
+
+    pip install pykst
+
+On Ubuntu with kst from the kst PPA, `sudo apt install python3-pykst`
+instead (system Python does not take `pip install` outside a virtual
+environment). The manual is at <https://pykst.readthedocs.io/>.
 
 ```python
 import pykst as kst
@@ -55,14 +61,14 @@ print(y.length, y.mean)
 
 ## Documentation
 
-The manual is in `docs/` (Sphinx): a guide to sessions, objects, arrays,
+The manual, at <https://pykst.readthedocs.io/>, is built from `docs/` (Sphinx): a guide to sessions, objects, arrays,
 plugins, export, live data, batches and errors, the examples, notes for users of the old pykst, and the
 reference. Build it with
 
     pip install sphinx
     tools/build_docs.py            # -> docs/_build/html/index.html
 
-Runnable examples are in `examples/`; kst's tests run them.
+Runnable examples are in `examples/` of the source distribution; kst's tests run them.
 
 ## Development
 

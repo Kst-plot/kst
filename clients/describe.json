@@ -17,6 +17,22 @@
   "version_mismatch": 1
  },
  "methods": {
+  "action.add": {
+   "doc": "Adds an entry to a plot's context menu, the Scripts toolbar or the Scripts menu: {id, text, where?, tooltip?, checkable?, checked?, enabled?, icon?}. Choosing it sends action.triggered.",
+   "writes": false
+  },
+  "action.list": {
+   "doc": "Lists this connection's actions: -> {actions}.",
+   "writes": false
+  },
+  "action.remove": {
+   "doc": "Removes an action of this connection: {id}.",
+   "writes": false
+  },
+  "action.set": {
+   "doc": "Changes an action of this connection: {id, text?, tooltip?, checked?, enabled?, icon?}.",
+   "writes": false
+  },
   "cancel": {
    "doc": "Removes requests that have not started from the queue.",
    "writes": false
@@ -69,6 +85,10 @@
    "doc": "Clears the session (File > New Session).",
    "writes": true
   },
+  "session.data_range": {
+   "doc": "The Range menu, for every data vector and matrix: {action: back | forward | read_from_end | read_to_end | reload, scale?}. scale (default 1) is the fraction of the range shown that back and forward move by.",
+   "writes": true
+  },
   "session.export": {
    "doc": "Renders tabs or one view item to a graphics file, or returns the file's bytes: {file?, format?, tabs?, item?, size?} -> {files} or {data}, and {format}.",
    "writes": false
@@ -101,6 +121,10 @@
    "doc": "Saves the session: {file?} -> {file}.",
    "writes": true
   },
+  "session.scripts": {
+   "doc": "The session scripts and their state: -> {scripts: [{command, restart, state, pid, exit_code, restarts, trusted, error}]}.",
+   "writes": false
+  },
   "session.set": {
    "doc": "Sets session properties: {props}.",
    "writes": true
@@ -112,9 +136,29 @@
   "session.wait_for_data": {
    "doc": "Runs an update cycle now and answers when it is done.",
    "writes": true
+  },
+  "stream.append": {
+   "doc": "Appends complete frames to a source this connection produces: {name, frames, data} -> {frame_count}. Never waits for the GUI.",
+   "writes": false
+  },
+  "stream.close": {
+   "doc": "Stops producing a source; its data stays: {name}.",
+   "writes": true
+  },
+  "stream.delete": {
+   "doc": "Frees a source's data now: {name}.",
+   "writes": true
+  },
+  "stream.list": {
+   "doc": "Lists the IPC data sources: -> {streams}.",
+   "writes": false
+  },
+  "stream.open": {
+   "doc": "Creates or re-initializes the IPC data source IPC:<name>, with this connection as its producer: {name, fields, buffer?, scalars?, strings?} -> {name, run, data_source, buffer}.",
+   "writes": true
   }
  },
- "protocol_version": "0.3",
+ "protocol_version": "1.0",
  "types": {
   "activity_level": {
    "abstract": false,
@@ -213,6 +257,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "threshold": {
      "access": "rw",
      "default": 0.2,
@@ -257,6 +308,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -269,6 +321,574 @@
     "reversals",
     "standard_deviation",
     "denoised"
+   ]
+  },
+  "arrow": {
+   "abstract": false,
+   "doc": "A line with arrow heads.",
+   "handle_prefix": "D",
+   "inherits": "line",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "end": {
+     "access": "rw",
+     "doc": "The other end, as fractions of the tab.",
+     "required": true,
+     "type": {
+      "kind": "point"
+     }
+    },
+    "end_head": {
+     "access": "rw",
+     "default": true,
+     "doc": "A head at end.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "end_head_size": {
+     "access": "rw",
+     "default": 12,
+     "doc": "Size of the head, in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "start": {
+     "access": "rw",
+     "doc": "One end, as fractions of the tab.",
+     "required": true,
+     "type": {
+      "kind": "point"
+     }
+    },
+    "start_head": {
+     "access": "rw",
+     "default": false,
+     "doc": "A head at start.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "start_head_size": {
+     "access": "rw",
+     "default": 12,
+     "doc": "Size of the head, in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap",
+    "start",
+    "end",
+    "start_head",
+    "end_head",
+    "start_head_size",
+    "end_head_size"
+   ]
+  },
+  "ascii_source": {
+   "abstract": false,
+   "doc": "A data file read by the ASCII plugin, with the options of its configuration dialog. Setting options is the dialog's OK: the file is read again, and kst keeps them for the file (in the session and in kst's settings). Line numbers count from 1.",
+   "handle_prefix": "DS",
+   "inherits": "data_source",
+   "methods": {
+    "field_info": {
+     "args": {
+      "field": {
+       "required": true,
+       "type": {
+        "kind": "string"
+       }
+      }
+     },
+     "doc": "Frame count and samples per frame of a vector field.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
+   "properties": {
+    "column_delimiter": {
+     "access": "rw",
+     "doc": "The delimiter, for column_type custom.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "column_type": {
+     "access": "rw",
+     "doc": "How columns are separated: whitespace, fixed width (column_width) or a delimiter (column_delimiter).",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "whitespace",
+       "fixed",
+       "custom"
+      ]
+     }
+    },
+    "column_width": {
+     "access": "rw",
+     "doc": "Characters per column, for column_type fixed.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "column_width_is_const": {
+     "access": "rw",
+     "doc": "Each column has its own constant width.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "comment_delimiters": {
+     "access": "rw",
+     "doc": "Characters that start a comment.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "data_line": {
+     "access": "rw",
+     "doc": "The line the data starts on.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "data_rate": {
+     "access": "rw",
+     "doc": "Samples per second, for fixed_rate.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "date_time_offset": {
+     "access": "rw",
+     "doc": "The start, for time_offset date_time: ISO 8601, UTC.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "decimal_separator": {
+     "access": "rw",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "dot",
+       "comma"
+      ]
+     }
+    },
+    "field_names_line": {
+     "access": "rw",
+     "doc": "The line holding the field names.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "fields": {
+     "access": "ro",
+     "doc": "Vector fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "file": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The file, on kst's machine.",
+     "required": true,
+     "type": {
+      "kind": "path"
+     }
+    },
+    "file_buffer_mb": {
+     "access": "rw",
+     "doc": "The read buffer's size, MB.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "frame_count": {
+     "access": "ro",
+     "doc": "Frames in the source (of its INDEX field, or else its first field).",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "index_field": {
+     "access": "rw",
+     "doc": "The field used as the X axis (INDEX).",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "index_interpretation": {
+     "access": "rw",
+     "doc": "How index_field is read as time.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "ctime",
+       "seconds",
+       "formatted_time",
+       "fixed_rate"
+      ]
+     }
+    },
+    "limit_file_buffer": {
+     "access": "rw",
+     "doc": "Limit the read buffer to file_buffer_mb.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "matrices": {
+     "access": "ro",
+     "doc": "Matrix fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "nan_value": {
+     "access": "rw",
+     "doc": "What an empty value reads as.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "zero",
+       "nan",
+       "previous"
+      ]
+     }
+    },
+    "read_field_names": {
+     "access": "rw",
+     "doc": "Read field names from field_names_line.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "read_units": {
+     "access": "rw",
+     "doc": "Read units from units_line.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "relative_offset": {
+     "access": "rw",
+     "doc": "Seconds, for time_offset relative.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "scalars": {
+     "access": "ro",
+     "doc": "Scalar fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "source_type": {
+     "access": "ro",
+     "doc": "The data source plugin that reads it.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "strings": {
+     "access": "ro",
+     "doc": "String fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "time_format": {
+     "access": "rw",
+     "doc": "The time format, for formatted_time.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "time_offset": {
+     "access": "rw",
+     "doc": "Where time starts, for seconds and fixed_rate.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "date_time",
+       "file_date",
+       "relative"
+      ]
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "units_line": {
+     "access": "rw",
+     "doc": "The line holding the units.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "update_type": {
+     "access": "rw",
+     "doc": "How kst notices the file growing: on change (file), by timer, or not at all.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "timer",
+       "file",
+       "none"
+      ]
+     }
+    },
+    "use_threads": {
+     "access": "rw",
+     "doc": "Parse with several threads.",
+     "type": {
+      "kind": "bool"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "file",
+    "source_type",
+    "fields",
+    "scalars",
+    "strings",
+    "matrices",
+    "frame_count",
+    "comment_delimiters",
+    "data_line",
+    "read_field_names",
+    "field_names_line",
+    "read_units",
+    "units_line",
+    "column_type",
+    "column_delimiter",
+    "column_width",
+    "column_width_is_const",
+    "decimal_separator",
+    "nan_value",
+    "index_field",
+    "index_interpretation",
+    "time_format",
+    "data_rate",
+    "time_offset",
+    "date_time_offset",
+    "relative_offset",
+    "update_type",
+    "limit_file_buffer",
+    "file_buffer_mb",
+    "use_threads"
    ]
   },
   "auto_correlation": {
@@ -339,6 +959,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -361,6 +988,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -462,6 +1090,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -484,6 +1119,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -587,6 +1223,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -609,6 +1252,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -690,6 +1334,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -712,6 +1363,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -719,6 +1371,210 @@
     "vector",
     "bin_size",
     "bins"
+   ]
+  },
+  "box": {
+   "abstract": false,
+   "doc": "A rectangle. Default: 0.2 by 0.2 of the tab, centred.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fill_color": {
+     "access": "rw",
+     "doc": "Fill colour. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "fill_style": {
+     "access": "rw",
+     "doc": "Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dense_1",
+       "dense_2",
+       "dense_3",
+       "dense_4",
+       "dense_5",
+       "dense_6",
+       "dense_7",
+       "horizontal",
+       "vertical",
+       "cross",
+       "b_diagonal",
+       "f_diagonal",
+       "diagonal_cross"
+      ]
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "fill_color",
+    "fill_style",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap"
    ]
   },
   "boxcar_high_pass_filter": {
@@ -809,6 +1665,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -831,6 +1694,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -930,6 +1794,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -952,6 +1823,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1049,6 +1921,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1071,6 +1950,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1080,6 +1960,219 @@
     "even",
     "difference",
     "index"
+   ]
+  },
+  "circle": {
+   "abstract": false,
+   "doc": "A circle (round on screen whatever the tab's shape). Default: diameter 0.1, centred on the tab.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "diameter": {
+     "access": "rw",
+     "default": 0.1,
+     "doc": "As a fraction of the tab's width.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "fill_color": {
+     "access": "rw",
+     "doc": "Fill colour. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "fill_style": {
+     "access": "rw",
+     "doc": "Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dense_1",
+       "dense_2",
+       "dense_3",
+       "dense_4",
+       "dense_5",
+       "dense_6",
+       "dense_7",
+       "horizontal",
+       "vertical",
+       "cross",
+       "b_diagonal",
+       "f_diagonal",
+       "diagonal_cross"
+      ]
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "fill_color",
+    "fill_style",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap",
+    "diameter"
    ]
   },
   "convolve": {
@@ -1141,6 +2234,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1173,6 +2273,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1250,6 +2351,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1282,6 +2390,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1391,6 +2500,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1423,6 +2539,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1495,6 +2612,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1517,6 +2641,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1595,6 +2720,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1617,6 +2749,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -1631,7 +2764,36 @@
    "doc": "y against x, with optional error bars.",
    "handle_prefix": "C",
    "inherits": "relation",
-   "methods": {},
+   "methods": {
+    "data": {
+     "args": {
+      "errors": {
+       "default": false,
+       "doc": "Also return x_error, y_error, x_minus_error, y_minus_error, those the curve has.",
+       "type": {
+        "kind": "bool"
+       }
+      },
+      "x_range": {
+       "doc": "Keep samples with x_min <= x <= x_max.",
+       "type": {
+        "kind": "range"
+       }
+      },
+      "y_range": {
+       "doc": "Keep samples with y_min <= y <= y_max.",
+       "type": {
+        "kind": "range"
+       }
+      }
+     },
+     "doc": "The curve's samples inside x_range and/or y_range (all without either), in their order: {x, y, index}, and with errors=true the error vectors it has. index is each sample's position in the curve. Selected in kst, so only those samples are sent.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
    "properties": {
     "bar_fill_color": {
      "access": "rw",
@@ -1691,6 +2853,13 @@
      "doc": "Colour of the head mark.",
      "type": {
       "kind": "color"
+     }
+    },
+    "head_type": {
+     "access": "rw",
+     "doc": "The head mark's symbol: as point_type.",
+     "type": {
+      "kind": "int"
      }
     },
     "ignore_in_auto_scale": {
@@ -1754,6 +2923,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -1773,7 +2949,7 @@
     "x_error": {
      "access": "rw",
      "default": null,
-     "doc": "Error bars in x (symmetric, or the + side if x_minus_error is set); null for no error bars.",
+     "doc": "The + side of error bars in x; null for none. For symmetric error bars set x_minus_error to the same vector.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -1783,7 +2959,7 @@
     "x_minus_error": {
      "access": "rw",
      "default": null,
-     "doc": "The - side of asymmetric x error bars; null to use x_error for both.",
+     "doc": "The - side of error bars in x; null for none (only the + side is drawn). The same vector as x_error: symmetric error bars.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -1802,7 +2978,7 @@
     "y_error": {
      "access": "rw",
      "default": null,
-     "doc": "Error bars in y (symmetric, or the + side if y_minus_error is set); null for no error bars.",
+     "doc": "The + side of error bars in y; null for none. For symmetric error bars set y_minus_error to the same vector.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -1812,7 +2988,7 @@
     "y_minus_error": {
      "access": "rw",
      "default": null,
-     "doc": "The - side of asymmetric y error bars; null to use y_error for both.",
+     "doc": "The - side of error bars in y; null for none (only the + side is drawn). The same vector as y_error: symmetric error bars.",
      "type": {
       "kind": "handle",
       "nullable": true,
@@ -1824,6 +3000,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "ignore_in_auto_scale",
     "x",
     "y",
@@ -1842,7 +3019,8 @@
     "has_bars",
     "bar_fill_color",
     "has_head",
-    "head_color"
+    "head_color",
+    "head_type"
    ]
   },
   "data_matrix": {
@@ -1924,6 +3102,13 @@
      "access": "rw",
      "default": false,
      "doc": "With skip, average the skipped elements instead of dropping them.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
      "type": {
       "kind": "bool"
      }
@@ -2012,6 +3197,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "width",
     "height",
     "min",
@@ -2059,6 +3245,13 @@
       "kind": "object"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2071,6 +3264,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs"
    ]
   },
@@ -2119,6 +3313,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2139,6 +3340,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable",
     "data_source",
@@ -2245,6 +3447,13 @@
       "kind": "list"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2257,6 +3466,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "file",
     "source_type",
     "fields",
@@ -2311,6 +3521,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2331,6 +3548,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable",
     "data_source",
@@ -2342,7 +3560,29 @@
    "doc": "A vector read from a field of a data source.",
    "handle_prefix": "V",
    "inherits": "vector",
-   "methods": {},
+   "methods": {
+    "read": {
+     "args": {
+      "from_frame": {
+       "doc": "First frame wanted (default: frame_start).",
+       "type": {
+        "kind": "int"
+       }
+      },
+      "to_frame": {
+       "doc": "One past the last frame wanted (default: frame_end).",
+       "type": {
+        "kind": "int"
+       }
+      }
+     },
+     "doc": "The vector's samples for frames from_frame <= f < to_frame: what a client has not read yet, if it passes the to_frame it got last time as from_frame. Returns {from_frame, to_frame, values}; from_frame is moved up to frame_start if that data is no longer in the vector.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
    "properties": {
     "count_from_end": {
      "access": "rw",
@@ -2367,6 +3607,20 @@
      "required": true,
      "type": {
       "kind": "string"
+     }
+    },
+    "frame_end": {
+     "access": "ro",
+     "doc": "One past the last frame the vector holds now.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "frame_start": {
+     "access": "ro",
+     "doc": "First frame of the data source the vector holds now (after the last update).",
+     "type": {
+      "kind": "int"
      }
     },
     "handle": {
@@ -2450,6 +3704,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2471,6 +3732,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -2483,7 +3745,9 @@
     "count_from_end",
     "skip",
     "skip_average",
-    "samples_per_frame"
+    "samples_per_frame",
+    "frame_start",
+    "frame_end"
    ]
   },
   "deconvolve": {
@@ -2545,6 +3809,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2577,6 +3848,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -2667,6 +3939,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2689,6 +3968,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -2769,6 +4049,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2791,6 +4078,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -2840,6 +4128,13 @@
      "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
      "type": {
       "kind": "string"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "type": {
@@ -2903,6 +4198,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "width",
     "height",
     "min",
@@ -2963,6 +4259,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -2985,6 +4288,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -3084,6 +4388,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3134,6 +4445,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3146,6 +4458,210 @@
     "white_noise_limit",
     "white_noise_sigma",
     "effective_bandwidth"
+   ]
+  },
+  "ellipse": {
+   "abstract": false,
+   "doc": "An ellipse. Default: 0.2 by 0.2 of the tab, centred.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fill_color": {
+     "access": "rw",
+     "doc": "Fill colour. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "fill_style": {
+     "access": "rw",
+     "doc": "Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dense_1",
+       "dense_2",
+       "dense_3",
+       "dense_4",
+       "dense_5",
+       "dense_6",
+       "dense_7",
+       "horizontal",
+       "vertical",
+       "cross",
+       "b_diagonal",
+       "f_diagonal",
+       "diagonal_cross"
+      ]
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "fill_color",
+    "fill_style",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap"
    ]
   },
   "equation": {
@@ -3192,6 +4708,13 @@
       "kind": "object"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3229,12 +4752,137 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "equation",
     "x",
     "interpolate",
     "x_out",
     "y_out"
+   ]
+  },
+  "event_monitor": {
+   "abstract": false,
+   "doc": "Evaluates an expression at every new sample and logs the samples where it is true (non-zero), at full data rate. A client polls matches to learn how many were found.",
+   "handle_prefix": "A",
+   "inherits": "data_object",
+   "methods": {},
+   "properties": {
+    "description": {
+     "access": "rw",
+     "default": "",
+     "doc": "Text of the log message (the expression if empty).",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "expression": {
+     "access": "rw",
+     "doc": "An equation in kst's syntax, true where non-zero, e.g. \"[TEMP_BATT] > 45\".",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "index": {
+     "access": "ro",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "last_match": {
+     "access": "ro",
+     "doc": "Sample index of the latest match; -1 if none.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "level": {
+     "access": "rw",
+     "default": "warning",
+     "doc": "Log level of its messages.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "notice",
+       "warning",
+       "error"
+      ]
+     }
+    },
+    "log": {
+     "access": "rw",
+     "default": true,
+     "doc": "Write a message to kst's log when it finds matches.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "matches": {
+     "access": "ro",
+     "doc": "Matching samples found since it was created. Only grows: compare with the value read last time to know how many are new.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "outputs": {
+     "access": "ro",
+     "doc": "Output name -> handle.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "triggered": {
+     "access": "ro",
+     "type": {
+      "kind": "handle",
+      "of": "vector"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "outputs",
+    "expression",
+    "description",
+    "level",
+    "log",
+    "matches",
+    "last_match",
+    "index",
+    "triggered"
    ]
   },
   "exponential_filter": {
@@ -3307,6 +4955,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3329,6 +4984,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3443,6 +5099,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3475,6 +5138,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3594,6 +5258,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3636,6 +5307,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3708,6 +5380,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3729,6 +5408,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3820,6 +5500,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3850,6 +5537,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -3940,6 +5628,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -3971,6 +5666,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4107,6 +5803,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4139,6 +5842,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4280,6 +5984,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4322,6 +6033,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4404,6 +6116,13 @@
       "kind": "int"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "to": {
      "access": "rw",
      "default": 1,
@@ -4433,6 +6152,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -4535,6 +6255,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4557,6 +6284,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4691,6 +6419,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4723,6 +6458,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -4862,6 +6598,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -4904,6 +6647,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5002,6 +6746,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5024,6 +6775,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5114,6 +6866,13 @@
       "kind": "range"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5135,6 +6894,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "vector",
     "num_bins",
@@ -5256,6 +7016,13 @@
       ]
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5283,6 +7050,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "ignore_in_auto_scale",
     "matrix",
     "has_color_map",
@@ -5345,6 +7113,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5396,6 +7171,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5456,6 +7232,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5507,6 +7290,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5567,6 +7351,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5618,6 +7409,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5678,6 +7470,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5729,6 +7528,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5789,6 +7589,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5840,6 +7647,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5900,6 +7708,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -5951,6 +7766,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -5959,6 +7775,191 @@
     "y",
     "x_new",
     "y_interpolated"
+   ]
+  },
+  "ipc_source": {
+   "abstract": false,
+   "doc": "An IPC data source, IPC:<name>: data a client streams into kst (stream.open, stream.append). file is \"IPC:<name>\"; it can be made before any producer has opened the source, and fills in when one does. Its producer sets everything else.",
+   "handle_prefix": "DS",
+   "inherits": "data_source",
+   "methods": {
+    "field_info": {
+     "args": {
+      "field": {
+       "required": true,
+       "type": {
+        "kind": "string"
+       }
+      }
+     },
+     "doc": "Frame count and samples per frame of a vector field.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
+   "properties": {
+    "buffer": {
+     "access": "ro",
+     "doc": "The buffer size the producer chose: {\"frames\": n, \"bytes\": null} or {\"frames\": null, \"bytes\": n}.",
+     "type": {
+      "kind": "object"
+     }
+    },
+    "buffer_used": {
+     "access": "ro",
+     "doc": "Bytes of samples held now.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "fields": {
+     "access": "ro",
+     "doc": "Vector fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "file": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The file, on kst's machine.",
+     "required": true,
+     "type": {
+      "kind": "path"
+     }
+    },
+    "first_frame": {
+     "access": "ro",
+     "doc": "Oldest frame held; earlier frames were dropped from the buffer and read as NaN.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "frame_count": {
+     "access": "ro",
+     "doc": "Frames in the source (of its INDEX field, or else its first field).",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "initialized": {
+     "access": "ro",
+     "doc": "A producer has opened it (false for a source a session refers to before any producer made it).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "matrices": {
+     "access": "ro",
+     "doc": "Matrix fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "producer": {
+     "access": "ro",
+     "doc": "A producer is connected.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "run": {
+     "access": "ro",
+     "doc": "Grows each time the producer (re)initializes it; frames then start again at 0.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "scalars": {
+     "access": "ro",
+     "doc": "Scalar fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "source_type": {
+     "access": "ro",
+     "doc": "The data source plugin that reads it.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "stream_name": {
+     "access": "ro",
+     "doc": "<name> of IPC:<name>.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "strings": {
+     "access": "ro",
+     "doc": "String fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "file",
+    "source_type",
+    "fields",
+    "scalars",
+    "strings",
+    "matrices",
+    "frame_count",
+    "stream_name",
+    "initialized",
+    "producer",
+    "run",
+    "first_frame",
+    "buffer",
+    "buffer_used"
    ]
   },
   "knee_frequency_fit": {
@@ -6070,6 +8071,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6113,6 +8121,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6126,6 +8135,751 @@
     "fit",
     "residuals",
     "parameters"
+   ]
+  },
+  "label": {
+   "abstract": false,
+   "doc": "Text on a tab, in kst's label syntax. Its size follows the text and the font.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "bold": {
+     "access": "rw",
+     "doc": "Bold text.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fill_color": {
+     "access": "rw",
+     "doc": "Fill colour. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "fill_style": {
+     "access": "rw",
+     "doc": "Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dense_1",
+       "dense_2",
+       "dense_3",
+       "dense_4",
+       "dense_5",
+       "dense_6",
+       "dense_7",
+       "horizontal",
+       "vertical",
+       "cross",
+       "b_diagonal",
+       "f_diagonal",
+       "diagonal_cross"
+      ]
+     }
+    },
+    "fix_left": {
+     "access": "rw",
+     "doc": "When the text changes, keep the left edge in place (otherwise the right edge).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "font_color": {
+     "access": "rw",
+     "doc": "Text colour of the text.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "font_family": {
+     "access": "rw",
+     "doc": "Font family of the text; \"\" = kst's default font.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "font_size": {
+     "access": "rw",
+     "doc": "Font size of the text, in points as in the dialog (kst scales fonts with the window size).",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "italic": {
+     "access": "rw",
+     "doc": "Italic text.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "text": {
+     "access": "rw",
+     "doc": "The text, as typed in the label dialog: x^2, \\alpha, \\textbf{...}, and references such as [V1:Max] to scalars, strings and vector statistics, which update with the data.",
+     "required": true,
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "fill_color",
+    "fill_style",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap",
+    "text",
+    "font_family",
+    "font_size",
+    "font_color",
+    "bold",
+    "italic",
+    "fix_left"
+   ]
+  },
+  "legend": {
+   "abstract": false,
+   "doc": "A plot's legend; a plot has at most one (creating it on a plot that has one returns that one). Deleting it hides it.",
+   "handle_prefix": "L",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "auto_contents": {
+     "access": "rw",
+     "default": true,
+     "doc": "List every curve and image in the plot. Setting relations turns it off.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "bold": {
+     "access": "rw",
+     "doc": "Bold text.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fill_color": {
+     "access": "rw",
+     "doc": "Fill colour. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "fill_style": {
+     "access": "rw",
+     "doc": "Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dense_1",
+       "dense_2",
+       "dense_3",
+       "dense_4",
+       "dense_5",
+       "dense_6",
+       "dense_7",
+       "horizontal",
+       "vertical",
+       "cross",
+       "b_diagonal",
+       "f_diagonal",
+       "diagonal_cross"
+      ]
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "font_color": {
+     "access": "rw",
+     "doc": "Text colour of the entries.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "font_family": {
+     "access": "rw",
+     "doc": "Font family of the entries; \"\" = kst's default font.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "font_size": {
+     "access": "rw",
+     "doc": "Font size of the entries, in points as in the dialog (kst scales fonts with the window size).",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "italic": {
+     "access": "rw",
+     "doc": "Italic text.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "plot": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The plot whose legend it is.",
+     "required": true,
+     "type": {
+      "kind": "handle",
+      "of": "plot"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "relations": {
+     "access": "rw",
+     "doc": "The curves and images listed, in order (with auto_contents, the plot's).",
+     "type": {
+      "items": {
+       "kind": "handle",
+       "of": "relation"
+      },
+      "kind": "list"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "title": {
+     "access": "rw",
+     "default": "",
+     "doc": "A title above the entries; \"\" = none.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "vertical": {
+     "access": "rw",
+     "default": true,
+     "doc": "Entries one under another (otherwise side by side).",
+     "type": {
+      "kind": "bool"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "plot",
+    "fill_color",
+    "fill_style",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap",
+    "title",
+    "vertical",
+    "auto_contents",
+    "relations",
+    "font_family",
+    "font_size",
+    "font_color",
+    "bold",
+    "italic"
+   ],
+   "replace": false
+  },
+  "line": {
+   "abstract": false,
+   "doc": "A straight line from start to end, drawn with the stroke_* properties. pos moves it whole.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "end": {
+     "access": "rw",
+     "doc": "The other end, as fractions of the tab.",
+     "required": true,
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "start": {
+     "access": "rw",
+     "doc": "One end, as fractions of the tab.",
+     "required": true,
+     "type": {
+      "kind": "point"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap",
+    "start",
+    "end"
    ]
   },
   "line_fit": {
@@ -6205,6 +8959,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6255,6 +9016,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6391,6 +9153,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6423,6 +9192,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6562,6 +9332,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6604,6 +9381,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6699,6 +9477,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6721,6 +9506,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6836,6 +9622,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -6868,6 +9661,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -6987,6 +9781,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7029,6 +9830,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7125,6 +9927,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7147,6 +9956,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7197,6 +10007,13 @@
      "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
      "type": {
       "kind": "string"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "type": {
@@ -7251,6 +10068,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "width",
     "height",
     "min",
@@ -7332,6 +10150,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7363,6 +10188,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7443,6 +10269,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7465,6 +10298,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7544,6 +10378,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7566,6 +10407,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7595,6 +10437,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -7606,7 +10455,8 @@
    "property_order": [
     "handle",
     "type",
-    "name"
+    "name",
+    "temporary"
    ]
   },
   "periodogram": {
@@ -7709,6 +10559,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "time": {
      "access": "rw",
      "doc": "Input.",
@@ -7731,6 +10588,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7832,6 +10690,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "time": {
      "access": "rw",
      "doc": "Input.",
@@ -7865,6 +10730,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -7875,6 +10741,129 @@
     "zero_phase",
     "phase",
     "data_out"
+   ]
+  },
+  "picture": {
+   "abstract": false,
+   "doc": "A bitmap picture (PNG, JPEG, ...), stored in the session. Default: 0.2 of the tab wide, centred.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "image": {
+     "access": "rw",
+     "bulk": true,
+     "doc": "The image: a path on kst's machine, or the file's bytes. Reading it gives PNG bytes.",
+     "required": true,
+     "type": {
+      "kind": "image"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "image"
    ]
   },
   "plot": {
@@ -7903,6 +10892,18 @@
      "returns": null,
      "writes": true
     },
+    "normalize_x_to_y": {
+     "args": {},
+     "doc": "Zoom the x axis so that a unit on it is as long as on the y axis (Normalize X Axis to Y Axis).",
+     "returns": null,
+     "writes": true
+    },
+    "normalize_y_to_x": {
+     "args": {},
+     "doc": "Zoom the y axis so that a unit on it is as long as on the x axis (Normalize Y Axis to X Axis).",
+     "returns": null,
+     "writes": true
+    },
     "remove": {
      "args": {
       "object": {
@@ -7919,11 +10920,140 @@
     }
    },
    "properties": {
+    "bold": {
+     "access": "rw",
+     "doc": "Bold text.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fill_color": {
+     "access": "rw",
+     "doc": "Fill colour. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "fill_style": {
+     "access": "rw",
+     "doc": "Fill pattern: none, solid, or one of Qt's patterns. Default: kst's default for this kind of item.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dense_1",
+       "dense_2",
+       "dense_3",
+       "dense_4",
+       "dense_5",
+       "dense_6",
+       "dense_7",
+       "horizontal",
+       "vertical",
+       "cross",
+       "b_diagonal",
+       "f_diagonal",
+       "diagonal_cross"
+      ]
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "font_color": {
+     "access": "rw",
+     "doc": "Text colour of the plot's labels (those that use the plot's font).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "font_family": {
+     "access": "rw",
+     "doc": "Font family of the plot's labels (those that use the plot's font); \"\" = kst's default font.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "font_size": {
+     "access": "rw",
+     "doc": "Font size of the plot's labels (those that use the plot's font), in points as in the dialog (kst scales fonts with the window size).",
+     "type": {
+      "kind": "float"
+     }
+    },
     "handle": {
      "access": "ro",
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
+     }
+    },
+    "hide_bottom": {
+     "access": "rw",
+     "default": false,
+     "doc": "Hide the margin and labels on the bottom (Hide Margins and Labels).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "hide_left": {
+     "access": "rw",
+     "default": false,
+     "doc": "Hide the margin and labels on the left (Hide Margins and Labels).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "hide_right": {
+     "access": "rw",
+     "default": false,
+     "doc": "Hide the margin and labels on the right (Hide Margins and Labels).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "hide_top": {
+     "access": "rw",
+     "default": false,
+     "doc": "Hide the margin and labels on the top (Hide Margins and Labels).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "italic": {
+     "access": "rw",
+     "doc": "Italic text.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "legend": {
+     "access": "ro",
+     "doc": "Its legend, or null (create one with a legend object, or show_legend).",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "legend"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
      }
     },
     "name": {
@@ -7933,9 +11063,19 @@
       "kind": "string"
      }
     },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
     "pos": {
      "access": "rw",
-     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right.",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
      "type": {
       "kind": "point"
      }
@@ -7951,6 +11091,31 @@
       "kind": "list"
      }
     },
+    "right_label": {
+     "access": "rw",
+     "default": "",
+     "doc": "The label on the right; \"\" = automatic.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "shared_axis_box": {
+     "access": "ro",
+     "doc": "The shared-axis box holding it, or null.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "shared_axis_box"
+     }
+    },
     "show_legend": {
      "access": "rw",
      "default": false,
@@ -7961,9 +11126,62 @@
     },
     "size": {
      "access": "rw",
-     "doc": "Width and height, as fractions of the tab.",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
      "type": {
       "kind": "size"
+     }
+    },
+    "stroke_cap": {
+     "access": "rw",
+     "doc": "How line ends are drawn.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "flat",
+       "square",
+       "round"
+      ]
+     }
+    },
+    "stroke_color": {
+     "access": "rw",
+     "doc": "Colour of the outline (or of the line).",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "stroke_join": {
+     "access": "rw",
+     "doc": "How outline corners are joined.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "miter",
+       "bevel",
+       "round"
+      ]
+     }
+    },
+    "stroke_style": {
+     "access": "rw",
+     "doc": "Outline (or line) style; none draws no outline.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "none",
+       "solid",
+       "dash",
+       "dot",
+       "dash_dot",
+       "dash_dot_dot"
+      ]
+     }
+    },
+    "stroke_width": {
+     "access": "rw",
+     "doc": "Width of the outline (or of the line), in the dialog's units.",
+     "type": {
+      "kind": "float"
      }
     },
     "tab": {
@@ -7972,6 +11190,13 @@
      "doc": "The tab (index) it is on. Default at creation: the current tab.",
      "type": {
       "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "title": {
@@ -7989,12 +11214,31 @@
       "kind": "string"
      }
     },
+    "x_base_offset": {
+     "access": "rw",
+     "doc": "Base / offset mode of the tick labels: auto (when they would be too long), on, off.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "auto",
+       "on",
+       "off"
+      ]
+     }
+    },
     "x_label": {
      "access": "rw",
      "default": "",
      "doc": "\"\" = automatic.",
      "type": {
       "kind": "string"
+     }
+    },
+    "x_label_rotation": {
+     "access": "rw",
+     "doc": "Rotation of the tick labels, degrees.",
+     "type": {
+      "kind": "int"
      }
     },
     "x_log": {
@@ -8005,11 +11249,124 @@
       "kind": "bool"
      }
     },
+    "x_major_grid": {
+     "access": "rw",
+     "doc": "Draw grid lines at the major ticks.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "x_major_grid_color": {
+     "access": "rw",
+     "doc": "Colour of the major grid lines.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "x_major_ticks": {
+     "access": "rw",
+     "doc": "Spacing of the major ticks.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "coarse",
+       "normal",
+       "fine",
+       "very_fine"
+      ]
+     }
+    },
+    "x_minor_grid": {
+     "access": "rw",
+     "doc": "Draw grid lines at the minor ticks.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "x_minor_grid_color": {
+     "access": "rw",
+     "doc": "Colour of the minor grid lines.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "x_minor_ticks": {
+     "access": "rw",
+     "default": -1,
+     "doc": "Minor ticks between major ones; -1 = automatic.",
+     "type": {
+      "kind": "int"
+     }
+    },
     "x_range": {
      "access": "rw",
-     "doc": "Setting it makes the x axis fixed.",
+     "doc": "The range shown, also while kst autoscales. Setting it makes the x axis fixed.",
      "type": {
       "kind": "range"
+     }
+    },
+    "x_reversed": {
+     "access": "rw",
+     "default": false,
+     "doc": "The axis runs from high to low (Reversed).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "x_time": {
+     "access": "rw",
+     "default": false,
+     "doc": "Show the numbers as times (Interpret as), using x_time_interpretation and x_time_display.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "x_time_display": {
+     "access": "rw",
+     "doc": "How times are shown; custom uses x_time_format.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "year",
+       "yyyy_mm_dd_hh_mm_ss",
+       "dd_mm_yyyy_hh_mm_ss",
+       "text_date",
+       "local_date",
+       "jd",
+       "mjd",
+       "rjd",
+       "custom"
+      ]
+     }
+    },
+    "x_time_format": {
+     "access": "rw",
+     "doc": "Qt date/time format (e.g. \"hh:mm:ss\"), for x_time_display custom.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "x_time_interpretation": {
+     "access": "rw",
+     "doc": "What the numbers are: year, ctime (seconds since 1970, UTC), jd, mjd, rjd (Julian dates), ait (TAI seconds), excel (days since 1900).",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "year",
+       "ctime",
+       "jd",
+       "mjd",
+       "rjd",
+       "ait",
+       "excel"
+      ]
+     }
+    },
+    "x_timezone": {
+     "access": "rw",
+     "doc": "Time zone times are shown in: an IANA name (\"Europe/Paris\") or \"UTC\".",
+     "type": {
+      "kind": "string"
      }
     },
     "x_zoom_mode": {
@@ -8026,12 +11383,31 @@
       ]
      }
     },
+    "y_base_offset": {
+     "access": "rw",
+     "doc": "Base / offset mode of the tick labels: auto (when they would be too long), on, off.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "auto",
+       "on",
+       "off"
+      ]
+     }
+    },
     "y_label": {
      "access": "rw",
      "default": "",
      "doc": "\"\" = automatic.",
      "type": {
       "kind": "string"
+     }
+    },
+    "y_label_rotation": {
+     "access": "rw",
+     "doc": "Rotation of the tick labels, degrees.",
+     "type": {
+      "kind": "int"
      }
     },
     "y_log": {
@@ -8042,11 +11418,124 @@
       "kind": "bool"
      }
     },
+    "y_major_grid": {
+     "access": "rw",
+     "doc": "Draw grid lines at the major ticks.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "y_major_grid_color": {
+     "access": "rw",
+     "doc": "Colour of the major grid lines.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "y_major_ticks": {
+     "access": "rw",
+     "doc": "Spacing of the major ticks.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "coarse",
+       "normal",
+       "fine",
+       "very_fine"
+      ]
+     }
+    },
+    "y_minor_grid": {
+     "access": "rw",
+     "doc": "Draw grid lines at the minor ticks.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "y_minor_grid_color": {
+     "access": "rw",
+     "doc": "Colour of the minor grid lines.",
+     "type": {
+      "kind": "color"
+     }
+    },
+    "y_minor_ticks": {
+     "access": "rw",
+     "default": -1,
+     "doc": "Minor ticks between major ones; -1 = automatic.",
+     "type": {
+      "kind": "int"
+     }
+    },
     "y_range": {
      "access": "rw",
-     "doc": "Setting it makes the y axis fixed.",
+     "doc": "The range shown, also while kst autoscales. Setting it makes the y axis fixed.",
      "type": {
       "kind": "range"
+     }
+    },
+    "y_reversed": {
+     "access": "rw",
+     "default": false,
+     "doc": "The axis runs from high to low (Reversed).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "y_time": {
+     "access": "rw",
+     "default": false,
+     "doc": "Show the numbers as times (Interpret as), using y_time_interpretation and y_time_display.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "y_time_display": {
+     "access": "rw",
+     "doc": "How times are shown; custom uses y_time_format.",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "year",
+       "yyyy_mm_dd_hh_mm_ss",
+       "dd_mm_yyyy_hh_mm_ss",
+       "text_date",
+       "local_date",
+       "jd",
+       "mjd",
+       "rjd",
+       "custom"
+      ]
+     }
+    },
+    "y_time_format": {
+     "access": "rw",
+     "doc": "Qt date/time format (e.g. \"hh:mm:ss\"), for y_time_display custom.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "y_time_interpretation": {
+     "access": "rw",
+     "doc": "What the numbers are: year, ctime (seconds since 1970, UTC), jd, mjd, rjd (Julian dates), ait (TAI seconds), excel (days since 1900).",
+     "type": {
+      "kind": "enum",
+      "values": [
+       "year",
+       "ctime",
+       "jd",
+       "mjd",
+       "rjd",
+       "ait",
+       "excel"
+      ]
+     }
+    },
+    "y_timezone": {
+     "access": "rw",
+     "doc": "Time zone times are shown in: an IANA name (\"Europe/Paris\") or \"UTC\".",
+     "type": {
+      "kind": "string"
      }
     },
     "y_zoom_mode": {
@@ -8068,9 +11557,15 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "tab",
+    "parent",
     "pos",
     "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
     "title",
     "x_label",
     "y_label",
@@ -8081,7 +11576,54 @@
     "x_zoom_mode",
     "y_zoom_mode",
     "show_legend",
-    "relations"
+    "relations",
+    "right_label",
+    "font_family",
+    "font_size",
+    "font_color",
+    "bold",
+    "italic",
+    "fill_color",
+    "fill_style",
+    "stroke_width",
+    "stroke_color",
+    "stroke_style",
+    "stroke_join",
+    "stroke_cap",
+    "x_reversed",
+    "x_time",
+    "x_time_interpretation",
+    "x_time_display",
+    "x_time_format",
+    "x_timezone",
+    "x_base_offset",
+    "x_label_rotation",
+    "x_major_ticks",
+    "x_minor_ticks",
+    "x_major_grid",
+    "x_minor_grid",
+    "x_major_grid_color",
+    "x_minor_grid_color",
+    "y_reversed",
+    "y_time",
+    "y_time_interpretation",
+    "y_time_display",
+    "y_time_format",
+    "y_timezone",
+    "y_base_offset",
+    "y_label_rotation",
+    "y_major_ticks",
+    "y_minor_ticks",
+    "y_major_grid",
+    "y_minor_grid",
+    "y_major_grid_color",
+    "y_minor_grid_color",
+    "hide_top",
+    "hide_bottom",
+    "hide_left",
+    "hide_right",
+    "legend",
+    "shared_axis_box"
    ]
   },
   "plugin": {
@@ -8133,6 +11675,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8145,6 +11694,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8267,6 +11817,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8299,6 +11856,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8430,6 +11988,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8472,6 +12037,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8516,6 +12082,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8528,6 +12101,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "ignore_in_auto_scale"
    ]
   },
@@ -8559,6 +12133,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8579,6 +12160,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable"
    ]
@@ -8610,6 +12192,16 @@
       "kind": "bool"
      }
     },
+    "scripts": {
+     "access": "rw",
+     "doc": "Programs the session runs when it is opened: [{command, restart}], restart \"never\" or \"on_crash\". Setting it starts and stops nothing (removing a running script stops it).",
+     "type": {
+      "items": {
+       "kind": "object"
+      },
+      "kind": "list"
+     }
+    },
     "update_period_ms": {
      "access": "rw",
      "doc": "Minimum time between update cycles.",
@@ -8636,7 +12228,151 @@
     "current_tab",
     "paused",
     "update_period_ms",
-    "window_state"
+    "window_state",
+    "scripts"
+   ]
+  },
+  "shared_axis_box": {
+   "abstract": false,
+   "doc": "Plots stacked so that they share their axes and zoom together (Create Shared Axis Box). It takes the rectangle around its plots. Deleting it breaks it: the plots stay.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "plots": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The plots it holds: at least one, all on the same tab and with the same parent, none in another shared-axis box.",
+     "required": true,
+     "type": {
+      "items": {
+       "kind": "handle",
+       "of": "plot"
+      },
+      "kind": "list"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "share_x": {
+     "access": "rw",
+     "doc": "The plots share their x axis. Not given at creation: as the plots' ranges suggest.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "share_y": {
+     "access": "rw",
+     "doc": "The plots share their y axis. Not given at creation: as the plots' ranges suggest.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "plots",
+    "share_x",
+    "share_y"
    ]
   },
   "shift": {
@@ -8709,6 +12445,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8731,6 +12474,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -8867,6 +12611,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -8899,6 +12650,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9042,6 +12794,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9084,6 +12843,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9227,6 +12987,13 @@
       "kind": "float"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9264,6 +13031,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "vector",
     "sample_rate",
@@ -9414,6 +13182,13 @@
       "of": "vector"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9443,6 +13218,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "vector",
     "sample_rate",
@@ -9457,6 +13233,151 @@
     "rate_units",
     "frequency",
     "spectrum"
+   ]
+  },
+  "ssdb_source": {
+   "abstract": false,
+   "doc": "A telemetry server read by the ssdb plugin (file ssdb://host:port), with the options of its configuration dialog, kept for the server address.",
+   "handle_prefix": "DS",
+   "inherits": "data_source",
+   "methods": {
+    "field_info": {
+     "args": {
+      "field": {
+       "required": true,
+       "type": {
+        "kind": "string"
+       }
+      }
+     },
+     "doc": "Frame count and samples per frame of a vector field.",
+     "returns": {
+      "kind": "object"
+     },
+     "writes": false
+    }
+   },
+   "properties": {
+    "cache_budget_mb": {
+     "access": "rw",
+     "doc": "16 to 1048576 MB. Setting it does not reload the source: it applies at the next reload.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "fields": {
+     "access": "ro",
+     "doc": "Vector fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "file": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The file, on kst's machine.",
+     "required": true,
+     "type": {
+      "kind": "path"
+     }
+    },
+    "frame_count": {
+     "access": "ro",
+     "doc": "Frames in the source (of its INDEX field, or else its first field).",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "frame_rate": {
+     "access": "rw",
+     "doc": "Frames per second, 0.001 to 1000000 (kept to 1 mHz). Changing it reloads the source.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "matrices": {
+     "access": "ro",
+     "doc": "Matrix fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "scalars": {
+     "access": "ro",
+     "doc": "Scalar fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "source_type": {
+     "access": "ro",
+     "doc": "The data source plugin that reads it.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "strings": {
+     "access": "ro",
+     "doc": "String fields.",
+     "type": {
+      "items": {
+       "kind": "string"
+      },
+      "kind": "list"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "file",
+    "source_type",
+    "fields",
+    "scalars",
+    "strings",
+    "matrices",
+    "frame_count",
+    "frame_rate",
+    "cache_budget_mb"
    ]
   },
   "statistics": {
@@ -9581,6 +13502,13 @@
       "of": "scalar"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9612,6 +13540,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9656,6 +13585,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9676,8 +13612,132 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable"
+   ]
+  },
+  "svg": {
+   "abstract": false,
+   "doc": "An SVG picture, stored in the session. Default: 0.2 of the tab wide, centred.",
+   "handle_prefix": "D",
+   "inherits": "view_item",
+   "methods": {},
+   "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "handle": {
+     "access": "ro",
+     "doc": "Short name, e.g. V3.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "image": {
+     "access": "rw",
+     "bulk": true,
+     "doc": "The SVG: a path on kst's machine, or the file's bytes. Reading it gives the SVG.",
+     "required": true,
+     "type": {
+      "kind": "image"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "name": {
+     "access": "rw",
+     "doc": "Descriptive name. Setting it turns automatic naming off; setting \"\" turns it back on.",
+     "type": {
+      "kind": "string"
+     }
+    },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
+    "pos": {
+     "access": "rw",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
+    "size": {
+     "access": "rw",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
+     "type": {
+      "kind": "size"
+     }
+    },
+    "tab": {
+     "access": "rw",
+     "create_only": true,
+     "doc": "The tab (index) it is on. Default at creation: the current tab.",
+     "type": {
+      "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
+    "type": {
+     "access": "ro",
+     "doc": "The object's type, e.g. \"data_vector\".",
+     "type": {
+      "kind": "string"
+     }
+    }
+   },
+   "property_order": [
+    "handle",
+    "type",
+    "name",
+    "temporary",
+    "tab",
+    "parent",
+    "pos",
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos",
+    "image"
    ]
   },
   "sync_bin": {
@@ -9748,6 +13808,13 @@
      "doc": "kst's name of the plugin, as in the Plugins menu, e.g. \"Gaussian Fit\".",
      "type": {
       "kind": "string"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "type": {
@@ -9831,6 +13898,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -9938,6 +14006,13 @@
       "or_value": true
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -9960,6 +14035,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",
@@ -10020,6 +14096,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -10041,6 +14124,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "length",
     "min",
     "max",
@@ -10101,6 +14185,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -10121,6 +14212,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "value",
     "editable",
     "data_source",
@@ -10135,11 +14227,33 @@
    "inherits": "object",
    "methods": {},
    "properties": {
+    "data_pos": {
+     "access": "rw",
+     "doc": "Inside a plot only: where the item is pinned, in the plot's data coordinates (null elsewhere): its centre; a label's bottom-left corner (bottom-right without fix_left). Setting it moves the item there and turns lock_to_data on.",
+     "type": {
+      "kind": "point"
+     }
+    },
+    "fixed_aspect": {
+     "access": "rw",
+     "doc": "Keep the width/height ratio when the item is resized with the mouse.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "handle": {
      "access": "ro",
      "doc": "Short name, e.g. V3.",
      "type": {
       "kind": "string"
+     }
+    },
+    "lock_to_data": {
+     "access": "rw",
+     "default": false,
+     "doc": "Inside a plot only: stay at the same data coordinates when the plot zooms (the GUI's Lock Position to Data).",
+     "type": {
+      "kind": "bool"
      }
     },
     "name": {
@@ -10149,16 +14263,34 @@
       "kind": "string"
      }
     },
+    "parent": {
+     "access": "rw",
+     "default": null,
+     "doc": "The item it is inside (it moves and is deleted with it), or null: directly on the tab. Setting it keeps the item's place on the tab. Inside a plot, lock_to_data and data_pos are available.",
+     "type": {
+      "kind": "handle",
+      "nullable": true,
+      "of": "view_item"
+     }
+    },
     "pos": {
      "access": "rw",
-     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right.",
+     "doc": "Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right (also inside another item).",
      "type": {
       "kind": "point"
      }
     },
+    "rotation": {
+     "access": "rw",
+     "default": 0,
+     "doc": "Degrees, clockwise, about the item's centre.",
+     "type": {
+      "kind": "float"
+     }
+    },
     "size": {
      "access": "rw",
-     "doc": "Width and height, as fractions of the tab.",
+     "doc": "Width and height, as fractions of the tab (before rotation). Read-only for labels and legends (it follows the text), circles (diameter), lines and arrows (start, end).",
      "type": {
       "kind": "size"
      }
@@ -10169,6 +14301,13 @@
      "doc": "The tab (index) it is on. Default at creation: the current tab.",
      "type": {
       "kind": "int"
+     }
+    },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
      }
     },
     "type": {
@@ -10183,9 +14322,15 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "tab",
+    "parent",
     "pos",
-    "size"
+    "size",
+    "rotation",
+    "fixed_aspect",
+    "lock_to_data",
+    "data_pos"
    ]
   },
   "window_filter": {
@@ -10269,6 +14414,13 @@
       "kind": "string"
      }
     },
+    "temporary": {
+     "access": "ro",
+     "doc": "Made with temporary=True by a client that is still connected, and not used by anything permanent: deleted when that client disconnects, never saved.",
+     "type": {
+      "kind": "bool"
+     }
+    },
     "type": {
      "access": "ro",
      "doc": "The object's type, e.g. \"data_vector\".",
@@ -10291,6 +14443,7 @@
     "handle",
     "type",
     "name",
+    "temporary",
     "outputs",
     "plugin",
     "inputs",

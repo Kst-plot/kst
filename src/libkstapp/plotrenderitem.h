@@ -120,6 +120,7 @@ class PlotRenderItem : public ViewItem
 
   private:
     virtual void addToMenuForContextEvent(QMenu &menu);
+    virtual void addClientActions(QMenu &menu, const QPointF &scenePos);
 
     void updateCursor(const QPointF &pos);
     void updateSelectionRect();
@@ -145,6 +146,10 @@ class PlotRenderItem : public ViewItem
 
     RelationList _relationList;
     SelectionRect _selectionRect;
+    // A click (press and release without a drag) for scripting clients.
+    QPointF _pressScreenPos;
+    bool _leftPressed = false;
+    bool _doubleClicked = false;
 };
 
 }

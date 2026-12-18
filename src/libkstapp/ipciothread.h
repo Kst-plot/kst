@@ -15,8 +15,11 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
+
+#include <deque>
 
 #include "ipcprotocol.h"
 #include "kstapp_export.h"
@@ -54,6 +57,16 @@ class KSTAPP_EXPORT IoServer : public QObject {
     // Sends closingEvent to everyone, closes every connection and the
     // listening socket (which removes the socket file).
     void shutdown(const QByteArray &closingEvent);
+    // session.watch (section 10.1): turns a connection's notifications on
+    // or off; -1 leaves one as it is.
+    void setWatch(quint64 connection, int data, int ui);
+    // Marks data.changed and/or ui.changed pending for every connection
+    // watching them, and sends what a connection can take now.
+    void notify(bool data, bool ui, qint64 serial, qint64 generation);
+    // Queues an event of section 12 (action.triggered, view.clicked,
+    // view.range_changed) for one connection and sends what it can take now
+    // (section 12.5).
+    void queueEvent(quint64 connection, const QString &method, const QJsonObject &params);
 
   Q_SIGNALS:
     void listening(bool ok, const QString &error);
@@ -73,6 +86,14 @@ class KSTAPP_EXPORT IoServer : public QObject {
       QLocalSocket *socket = nullptr;
       FrameReader reader;
       bool hello = false;
+      // Notifications (section 10.1): one pending flag of each kind.
+      bool watchData = false;
+      bool watchUi = false;
+      bool pendingData = false;
+      bool pendingUi = false;
+      // Events of section 12, in order; at most MaxQueuedEvents.
+      std::deque<std::pair<QString, QJsonObject>> events;
+      qint64 dropped = 0;
     };
 
     void handleFrame(Connection *c, const QByteArray &json, const QList<QByteArray> &blobs);
@@ -82,6 +103,7 @@ class KSTAPP_EXPORT IoServer : public QObject {
     void writeRaw(Connection *c, const QByteArray &json, const QList<QByteArray> &blobs = {});
     void protocolError(Connection *c, const QString &message);
     void closeConnection(Connection *c);
+    void flushNotifications(Connection *c);
 
     Shared *_shared;
     QString _socketPath;
@@ -91,6 +113,8 @@ class KSTAPP_EXPORT IoServer : public QObject {
     QTimer *_ownerTimer = nullptr;
     QHash<quint64, Connection *> _connections;
     quint64 _nextId = 1;
+    qint64 _serial = 0;
+    qint64 _generation = 0;
 };
 
 }

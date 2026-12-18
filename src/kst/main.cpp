@@ -14,6 +14,7 @@
 #include "settings.h"
 #include "debug.h"
 #include "ipcserver.h"
+#include "ipcstream.h"
 #include "translations.h"
 
 #include <QLoggingCategory>
@@ -52,6 +53,8 @@ int main(int argc, char *argv[]) {
   Q_INIT_RESOURCE(icons);
   Kst::installTranslations(app);
 
+  // IPC data sources (IPC:<name>) can be in a session given on the command line.
+  Kst::Ipc::registerStreamSource();
   app.initMainWindow();
   if (app.mainWindow()->initFromCommandLine()) {
     Kst::Ipc::Server server(Kst::Ipc::Server::optionsFromArguments(app.arguments()));

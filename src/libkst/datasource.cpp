@@ -167,6 +167,10 @@ DataSource::~DataSource() {
 }
 
 bool DataSource::isNonFileUrl(const QString &path) {
+  // IPC data sources (IPC:<name>): fed by a client, never a file.
+  if (path.startsWith(QLatin1String("IPC:"))) {
+    return true;
+  }
   const QUrl url(path);
   return path.contains(QLatin1String("://")) && url.isValid() &&
       !url.scheme().isEmpty() && url.scheme() != QLatin1String("file");

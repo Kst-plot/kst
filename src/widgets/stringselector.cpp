@@ -10,6 +10,7 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <QPointer>
 #include "stringselector.h"
 
 #include "dialoglauncher.h"
@@ -85,22 +86,25 @@ void StringSelector::setSelectedString(StringPtr selectedString) {
 
 
 void StringSelector::newString() {
-  QString stringName;
-  DialogLauncher::self()->showStringDialog(stringName, 0, true);
-  fillStrings();
-  StringPtr string = kst_cast<String>(_store->retrieveObject(stringName));
-
-  if (string) {
-    setSelectedString(string);
-    emitSelectionChanged();
-  }
+  QPointer<StringSelector> self(this);
+  DialogLauncher::self()->showStringDialog(0, [self](ObjectPtr created) {
+    StringPtr string = kst_cast<String>(created);
+    if (self && string) {
+      self->fillStrings();
+      self->setSelectedString(string);
+      self->emitSelectionChanged();
+    }
+  });
 }
 
 
 void StringSelector::editString() {
-  QString stringName;
-  DialogLauncher::self()->showStringDialog(stringName, ObjectPtr(selectedString()), true);
-  fillStrings();
+  QPointer<StringSelector> self(this);
+  DialogLauncher::self()->showStringDialog(ObjectPtr(selectedString()), [self](ObjectPtr) {
+    if (self) {
+      self->fillStrings();
+    }
+  });
 }
 
 

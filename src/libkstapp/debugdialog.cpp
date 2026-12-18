@@ -58,10 +58,7 @@ bool DebugDialog::event(QEvent* e) {
       switch (le->_eventType) {
         case LogEvent::LogAdded:
           _log->logAdded(le->_msg);
-          if (le->_msg.level == Debug::Error) {
-            emit notifyOfError();
-            emit errorLogged(le->_msg.msg);
-          }
+          emit messageLogged(le->_msg);
           break;
         case LogEvent::LogCleared:
             _log->clear();
@@ -95,6 +92,16 @@ void DebugDialog::show() {
   _dataSources->header()->resizeSections(QHeaderView::ResizeToContents);
   QDialog::show();
 }
+
+void DebugDialog::showLog() {
+  show();
+  _tabs->setCurrentWidget(_logTab);
+  _log->moveCursor(QTextCursor::End);
+  _log->ensureCursorVisible();
+  raise();
+  activateWindow();
+}
+
 
 void DebugDialog::clearDSSettings() {
   DataSourcePluginManager::settingsObject().clear();

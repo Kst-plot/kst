@@ -76,6 +76,9 @@ class PowerSpectrumDialog : public DataDialog {
     void configureTab(ObjectPtr object=0);
 
     PowerSpectrumTab *_powerSpectrumTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

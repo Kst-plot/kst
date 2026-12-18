@@ -66,7 +66,8 @@ class CCTableModel : public QAbstractTableModel {
     QList<QStringList> _visibleData;
     QSize s_minSizeCache[32];
 public:
-    explicit CCTableModel(const QList<QStringList>& visibleData) : _visibleData(visibleData)
+    explicit CCTableModel(const QList<QStringList>& visibleData, QObject *parent = nullptr)
+        : QAbstractTableModel(parent), _visibleData(visibleData)
     {
         for(int i=0;i<32;i++) {
             s_minSizeCache[i]=QSize(-1,-1);

@@ -1,14 +1,16 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
-Status (2026-12-10): **phases 0, 1, 2 and 1b are merged into master**
-(1b: plugins, spectrograms; `ipc_protocol.md` section 8.2, protocol `0.3`;
-hand-tested and merged 2026-12-10);
-phases 3–6 are not started. Order decided 2026-12-10: phase 1b, then the kst
-3.3.0 release (packaging settled first), then phase 3. Master is version 3.2.90 (development
-towards 3.3.0, the first release with the new IPC) and speaks protocol `0.3`.
-The protocol itself is specified in `devel-docs/ipc_protocol.md`. Decisions
-below were agreed in a design discussion on 2026-12-04 and refined since;
-items under "Open questions" are not decided.
+Status (2026-12-18): **phases 0 to 6 are merged into master** (phase 6
+merged 2026-12-17; its spec is `ipc_protocol.md` section 13). The ssdb
+source options still need a hand-test with an ssdb build. **Packaging is in
+progress** (PyPI, crates.io, `python3-pykst` deb; decisions under "Clients",
+steps in `releasing_clients.md`); the protocol is now **`1.0`**, declared
+stable for the kst 3.3.0 release, the first with the new IPC; there is no
+release before that. Master is version 3.2.90.
+The status-bar messages rework is done (`messages_plan.md`). The protocol is
+specified in `devel-docs/ipc_protocol.md`; the table under "Phasing" has
+each phase's state. Decisions below were agreed in a design discussion on
+2026-12-04 and refined since; items under "Open questions" are not decided.
 
 ## Motivation & Current State
 
@@ -250,7 +252,13 @@ wizard, equations over fields, and save/reload of `.kst` layouts.
   text); a control-panel app launched with the session.
 - View events: clicks on plots/images (pixel or data coordinates).
 - **New GUI feature:** an x-range selection tool (e.g. shift-drag highlights a
-  region). Need to check what kst has today.
+  region). **Deferred (decided 2026-12-15):** it becomes a kst GUI feature of
+  its own, designed for interactive use first, after the IPC work and the
+  3.3.0 release. Scripting then adds a selection property, a
+  selection-changed event and the selected range in context-action events
+  (an additive protocol change). Until then, context-action events carry the
+  plot's visible x range, so "zoom to the region, right-click, fit" covers
+  use case v.
 - Zoom/range-change events during drags are coalesced (latest value wins).
 
 ### Object lifetime options
@@ -263,9 +271,14 @@ wizard, equations over fields, and save/reload of `.kst` layouts.
 
 ### Session-launched scripts
 A `.kst` file may declare companion processes to launch on load.
-- **Trust prompt:** first launch shows the exact command and asks; trust is
-  recorded per user, keyed on the command (hash) so edits re-prompt (cf. VS Code
-  workspace trust).
+- **Trust prompt:** first launch shows the exact command and asks (*Run
+  Once*, *Run and Trust*, *Don't Run*). **Changed 2026-12-15:** trust is a
+  per-user grant for the pair (canonical folder of the `.kst` file, exact
+  command); any `.kst` in that folder with that command runs it; another
+  folder or another command asks again. No file hashes: they would protect
+  only the top-level script, not what it imports or calls, and re-prompt at
+  every edit; trusting a command is like running any script of one's own.
+  See `ipc_protocol.md` 12.4.4.
 - kst sets `$KST_SESSION` for the child; sends SIGTERM when the session closes
   or kst exits; child stdout/stderr go to kst's debug log; optional restart on
   crash.
@@ -322,6 +335,36 @@ not yet reserved.
   phase. Suggested when it is done: the deb pins kst to the same version while
   the protocol is 0.x, `>=` from 1.0.
 
+**Packaging (decided 2026-12-18, by the user):**
+- **Protocol `1.0` for kst 3.3.0.** `0.7` as it stood is declared final;
+  within 1.x only additions, which clients find through `describe`
+  (spec section 5.1). So any pykst 3 / kstrs 0.1+ works with any kst from
+  3.3.0 on, and the deb needs only `kst (>= 3.3.0)`. The `0.x` versions were
+  development versions, never released.
+- **Names reserved early with pre-releases**, pykst `3.0.0rc1` and kstrs
+  `0.1.0-rc.1` (pip and cargo skip pre-releases unless asked), uploaded by
+  the user once the packaging is tested; they need a kst built from master.
+- **Publishing:** pykst from GitHub Actions (`.github/workflows/clients.yml`)
+  on a `pykst-v<version>` tag pushed to github.com/Kst-plot/kst (the user's
+  own repository; KDE's read-only mirror is github.com/KDE/kst-plot, and the
+  workflow runs only in Kst-plot/kst), with PyPI trusted publishing: a pending
+  publisher, so even the first upload needs no token. invent's GitLab CI is
+  not used: PyPI supports self-managed GitLab only in beta, and its CI has no
+  network for cargo. kstrs: crates.io needs the first version uploaded by hand
+  (`cargo publish`, with a token the user makes); later versions can come
+  from the same workflow on `kstrs-v<version>` tags once a trusted publisher
+  is set up. Client tags go only to the github remote. kst's own tags
+  (`3.3.0`, no `v`) are untouched.
+- **Docs:** pykst's manual on Read the Docs (`.readthedocs.yaml`,
+  pykst.readthedocs.io; needs only Sphinx and NumPy); kstrs on docs.rs.
+- **`python3-pykst` deb** from the kst source package on `UBUNTU-NOBLE`;
+  version = kst's, `Architecture: all`, depends `python3-numpy`,
+  `kst (>= 3.3.0)`. Changes made by Claude on a local branch, reviewed and
+  pushed by the user. **No kstrs deb**: Rust programs take it from crates.io.
+- pykst builds with **hatchling** (not setuptools): the SPDX `license` string
+  needs setuptools >= 77, the table form stops being accepted in 2027, and
+  noble builds the deb with its own hatchling 1.21.
+
 **Old-kst detection (decided 2026-12-10, phase 2).** kst 3.2.1, the current
 release, has no IPC; the first kst with IPC will be released as 3.3.0, along
 with pykst. Clients rely only on the protocol version whenever kst reports one
@@ -377,7 +420,7 @@ for ev in k.watch(gx, e).changes():
 ```
 
 ### Rust
-- Blocking API first (no tokio dependency); async behind a feature flag later.
+- Blocking API first (no tokio dependency). Async was "behind a feature flag, later"; left out of phase 6 (decided 2026-12-16): programs on an async runtime use `spawn_blocking`.
 - Builders instead of keyword args; `kstrs::Error` enum mirrors protocol codes.
 - v1: connect/start, streams, generic `object.*` calls, typed helpers for
   common types. Full typed API generated from `describe` later.
@@ -749,10 +792,10 @@ Principles:
 | **1 Core** | spec; I/O thread, framing, JSON-RPC, `hello`, errors, discovery, security, interim gate; type registry + `describe`; generic object calls for data sources, primitives, data objects (equations, histograms, spectra), plots, curves; pykst core + generated typed layer; minimal kstrs; headless start; conformance tests in CI; **remove old ScriptServer, `*ScriptInterface` classes, `pyKst/`** | basic scripting: open data, build plots | done, merged 2026-12-10 |
 | **1b Plugins** | generic plugins (inputs/outputs/params via `describe`), spectrograms; protocol `0.3`. A separate sub-phase so phase 1 can be tested internally first | — | merged 2026-12-10; event monitor left for phase 3, generated matrices skipped |
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
-| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | |
-| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | |
-| **5 Interaction** | view events, client actions (menus, toolbar), selection tool, session-launched scripts with trust prompt | **v** selection fitting, **iii** fully | |
-| **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
+| **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | done, merged 2026-12-14 (protocol `0.4`); before the 3.3.0 release |
+| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | done, merged 2026-12-15 (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; hand-tested |
+| **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | done, merged 2026-12-16 (protocol `0.6`, `ipc_protocol.md` section 12): `action.*`, `view.clicked`/`view.range_changed`, `curve.data`, session scripts (trust per folder + command; *File → Session Scripts...*; `--run-session-scripts`); pykst and kstrs; hand-tested |
+| **6 Rest** | view items (label, legend, box, circle, ellipse, line, arrow, picture, svg) with explicit parents, shared-axis boxes, the rest of the plot dialog's axis tab, ASCII and ssdb source options, the data-range menu; pykst asyncio (events and waits), `reconnect()`, `_repr_png_`, `pykst.pyplot`; kstrs `reconnect()`; zoom hooks instead of polling, `.kst` files with unknown elements; protocol `0.7`, `ipc_protocol.md` section 13 (scope agreed 2026-12-16). As built: data source options through a new optional plugin interface (`ScriptOptionsDataSourcePluginInterface`), so other plugins can add theirs; Lock Position to Data now right on log and reversed axes (GUI too); `data_source` also opens non-file sources (`ssdb://`); pyplot plots get a blank title; a tour notebook (`clients/python/examples/notebook`). Found in hand-tests: a new plot copied every axis setting of the first plot on its tab, zoom included; it now copies only the look (fonts, pens, grid, ticks), GUI too; a shared-axis box with `share_x`/`share_y` made before data arrived fixed the unshared axis; pyplot `errorbar` drew only the + side | — | merged 2026-12-17; ssdb options hand-test pending (needs an ssdb build) |
 
 **Phase 2 as built (2026-12-10).** Decisions taken while specifying and
 building it, beyond the plan above:
@@ -774,6 +817,80 @@ building it, beyond the plan above:
   thread ~0.5 s per frame (conversion and the x-major transpose, then the image
   redraw); the threading work is the real fix.
 
+**Phase 3 decisions (2026-12-14, by the user):**
+- Release order: phase 3, then packaging, then kst 3.3.0 (see Releases).
+- pykst's sync event API offers **both** styles, sharing one internal queue
+  filled by the reader thread: a watcher that is an iterator
+  (`for ev in w`), with `w.next(timeout=...)` and a non-blocking `w.poll()`
+  (the events that have arrived, possibly none); and callbacks
+  (`@k.on_change(obj)`, `@k.on("session.loaded")`) run on a pykst
+  dispatcher thread, with `k.run_forever()`. asyncio stays in phase 6.
+- De-modal step e (dialog conflicts): see `demodal_plan.md`, "Step e".
+- Client API for phase 3 (section 10 of `ipc_protocol.md`). As built, it
+  differs from this sketch in small ways: vector statistics are properties
+  (`temp.max`), `DataVector.reader(new_only=)` gives the frame reader, and
+  `conditions.sustained(cond, data, seconds=, time=)` (no client argument).
+  kstrs: `watch`, `next_notification`, `poll_notifications`, `read_frames`,
+  `create_with(CreateOptions)`, `notify_user`, `connect_file`. Sketch:
+
+  ```python
+  k = pykst.connect(file="flight.kst")
+  ds = k.data_source("flight.ssdb")                 # the open one (existing)
+  temp = k.data_vector(data_source=ds, field="TEMP_BATT", count_from_end=True,
+                       num_frames=50, temporary=True)
+  lim = temp.scalar("max")                          # slave scalars are ordinary scalars
+  fit = k.editable_vector(model, name="lorentz fit", replace=True)
+
+  w = k.watch(data=True, ui=True)                   # a Watcher: session.watch
+  for ev in w:                                      # blocks; w.next(timeout=1.0); w.poll() -> list
+      if ev.reset:                                  # generation changed: handles start over
+          ...                                       # re-create the objects
+      if ev.kind == "data":
+          if lim.value > 45:                        # poll the values (k.get_many(...) batches)
+              k.session.current_tab = "Power"
+              k.notify("Battery over temperature", level="error")
+          new = reader.read()                       # reader = temp.reader(): numpy array of the
+                                                    # frames since the last read; reader.missed
+      elif ev.kind == "ui":
+          x0, x1 = plot.x_range                     # as shown, also when autoscaling
+  w.close()
+
+  while True:                                       # or no notifications at all: a timer
+      check(); time.sleep(0.5)
+
+  @k.on("data")                                     # callbacks, on a pykst dispatcher thread
+  def check(ev): ...
+  k.run_forever()                                   # until the connection closes or Ctrl-C
+
+  over = pykst.conditions.sustained(k, cond=lambda i: i > 15,   # "for a time" conditions:
+                                    data=i_rw, time=t, seconds=2.0)  # in pykst, over frame reads
+  for episode in over.update(): ...
+  ```
+
+  Model (decided 2026-12-14, spec section 10): values are polled; two
+  coarse notifications, `data.changed` and `ui.changed`, only say when
+  polling is worthwhile (a script may use a timer instead); history lives in
+  data vectors (read by frame) or counters that only grow. "Condition for a
+  time" is a pykst helper, not a kst feature; a precise one in kst would be
+  a filter plugin (later). Plot `x_range`/`y_range` read as shown, also when
+  autoscaling. Temporary objects become permanent when a permanent object
+  uses them. Notifications go to the status bar: orange for warnings, red
+  for errors.
+
+  Follow-up, not part of phase 3 (decided 2026-12-14): rework how kst
+  shows its own errors, warnings and notices (status bar, log icon, Debug
+  Dialog), built on phase 3's notification area. Done 2026-12-14: see
+  `messages_plan.md`.
+
+  Temporary objects also leave the session unmodified, and a data source
+  only they read is not saved (section 10.4).
+
+  kstrs (blocking, no reader thread): `watch(data, ui)`,
+  `next_notification(timeout)`, `poll_notifications()`,
+  `read_frames(handle, from_frame)`, `notify_user(message, level, timeout_ms)`,
+  `CreateOptions { temporary, replace }` on its create calls, and
+  `connect_file(path)`.
+
 Alongside: de-modal steps e (edit dialogs cope with their object changing or
 being deleted) and f ("create new …" dialogs non-modal) before phase 3; steps
 g and h whenever, and before any threading work.
@@ -781,7 +898,14 @@ g and h whenever, and before any threading work.
 **Releases:** no kst release with the new IPC until phase 2 is done (phase 1
 removes the old interface, so the first release must cover what pykst did).
 After that, release every phase. **Order (decided 2026-12-10):** phase 1b
-(plugins) first, then **kst 3.3.0** with pykst 3, then phase 3 (Live). The
-PyPI / crates.io / deb packaging (deferred, see above) is settled before the
-3.3.0 release, not after it. The protocol stays at **0.x** ("may still
-change") until it is declared final.
+(plugins) first, then **kst 3.3.0** with pykst 3, then phase 3 (Live).
+**Changed 2026-12-14:** phase 3 comes first, then packaging, then **kst
+3.3.0**, which therefore includes live updates. The PyPI / crates.io / deb
+packaging (deferred, see above) is settled before the 3.3.0 release, not
+after it. **Changed again 2026-12-14:** pykst and kstrs are packaged only
+once they are finished, after phase 6, and there is no kst release until
+they are packaged. So the order is phases 4, 5, 6, then packaging, then
+**kst 3.3.0**; no release between phases. The protocol stays at **0.x** ("may still
+change") until it is declared final. **Declared final as `1.0` (2026-12-18)**
+for kst 3.3.0; release steps for kst together with the clients in
+`releasing_clients.md`.

@@ -1,24 +1,45 @@
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+# hatchling, not setuptools: setuptools takes the SPDX `license` string only
+# from 77 on, and Ubuntu noble's python3-pykst is built with its own build
+# tools (hatchling 1.21, setuptools 68).
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
 
 [project]
 name = "pykst"
-version = "3.0.0.dev0"
+dynamic = ["version"]
 description = "Script the kst plotting program from Python"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "GPL-2.0-or-later" }
+license = "GPL-2.0-or-later"     # COPYING goes in the wheel and sdist by default
+authors = [{ name = "The kst developers" }]
+keywords = ["kst", "plotting", "plot", "visualization", "data", "real-time"]
 classifiers = [
-    "Programming Language :: Python :: 3",
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
     "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Topic :: Scientific/Engineering :: Visualization",
+    "Typing :: Typed",
 ]
 dependencies = ["numpy>=1.21"]
 
 [project.urls]
 Homepage = "https://kst-plot.kde.org/"
-Source = "https://invent.kde.org/graphics/kst-plot"
+Documentation = "https://pykst.readthedocs.io/"
+Source = "https://invent.kde.org/graphics/kst-plot/-/tree/master/clients/python"
+GitHub = "https://github.com/Kst-plot/kst"
+Issues = "https://bugs.kde.org/enter_bug.cgi?product=kst"
+Protocol = "https://invent.kde.org/graphics/kst-plot/-/blob/master/devel-docs/ipc_protocol.md"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.version]
+path = "src/pykst/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pykst"]
+
+[tool.hatch.build.targets.sdist]
+# The sdist also has the tests, manual, examples and tools.
+include = ["/src", "/tests", "/docs", "/examples", "/tools", "/README.md", "/COPYING"]
+exclude = ["/docs/_build", ".ipynb_checkpoints", "__pycache__"]

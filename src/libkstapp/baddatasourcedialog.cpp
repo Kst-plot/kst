@@ -42,11 +42,13 @@ BadDatasourceDialog::~BadDatasourceDialog() {
 }
 
 void BadDatasourceDialog::showConfigWidget() {
-  QPointer<DataSourceConfigureDialog> dialog = new DataSourceConfigureDialog(DataDialog::New, _dataSource, this);
-  if ( dialog->exec() == QDialog::Accepted ) {
-    fileNameChanged(_dataSource->fileName());
-  }
-  delete dialog;
+  // Window-modal, without a nested event loop.
+  DataSourceConfigureDialog *dialog = new DataSourceConfigureDialog(DataDialog::New, _dataSource, this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &QDialog::accepted, this, [this, dialog]() {
+    fileNameChanged(dialog->dataSource()->fileName());
+  });
+  dialog->open();
 }
 
 

@@ -100,6 +100,8 @@ pub struct SessionInfo {
     pub start_time: String,
     pub last_focus_time: Option<String>,
     pub kst_version: String,
+    /// kst's working directory (a relative `file` is relative to it).
+    pub cwd: String,
 }
 
 fn pid_alive(pid: u32) -> bool {
@@ -129,6 +131,7 @@ fn probe(socket: &Path) -> Option<SessionInfo> {
         start_time: s("start_time").unwrap_or_default(),
         last_focus_time: s("last_focus_time"),
         kst_version: s("kst_version").unwrap_or_default(),
+        cwd: s("cwd").unwrap_or_default(),
     })
 }
 
@@ -151,6 +154,40 @@ fn describe(found: &[SessionInfo]) -> String {
         .map(|s| format!("{} (pid {})", s.name, s.pid))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// The socket of the session that has this .kst file open (protocol section 10.7).
+pub(crate) fn resolve_file(file: &Path) -> Result<PathBuf> {
+    let wanted = if file.is_absolute() {
+        file.to_path_buf()
+    } else {
+        std::env::current_dir().map(|d| d.join(file)).unwrap_or_else(|_| file.to_path_buf())
+    };
+    let matches: Vec<SessionInfo> = sessions()
+        .into_iter()
+        .filter(|s| {
+            s.file
+                .as_ref()
+                .is_some_and(|f| same_file(&Path::new(if s.cwd.is_empty() { "/" } else { &s.cwd }).join(f), &wanted))
+        })
+        .collect();
+    match matches.len() {
+        0 => Err(Error::NotRunning(format!("no kst session has {} open {}", wanted.display(), OLD_KST_NOTE))),
+        1 => Ok(matches[0].socket.clone()),
+        n => Err(Error::NotRunning(format!(
+            "{} kst sessions have {} open: {}",
+            n,
+            wanted.display(),
+            describe(&matches)
+        ))),
+    }
 }
 
 pub(crate) fn resolve(name: Option<&str>) -> Result<PathBuf> {
@@ -206,6 +243,10 @@ pub struct StartOptions {
     /// `keep: false` the session is private and kst exits when the client is
     /// dropped.
     pub keep: bool,
+    /// Run the scripts of the sessions kst opens without asking (`--run-session-scripts`:
+    /// like answering *Run Once*; nothing is remembered). Default false: a headless kst
+    /// then runs none.
+    pub run_session_scripts: bool,
 }
 
 impl Default for StartOptions {
@@ -217,6 +258,7 @@ impl Default for StartOptions {
             args: Vec::new(),
             timeout: Duration::from_secs(30),
             keep: true,
+            run_session_scripts: false,
         }
     }
 }
@@ -230,6 +272,11 @@ pub(crate) struct Started {
 }
 
 impl Started {
+    /// Whether kst has exited.
+    pub(crate) fn exited(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+
     fn output(&self) -> String {
         fs::read(self.directory.join("kst.log"))
             .map(|b| String::from_utf8_lossy(&b).into_owned())
@@ -307,6 +354,9 @@ pub(crate) fn start(options: StartOptions) -> Result<Client> {
     }
     if let Some(name) = &options.name {
         command.arg("--session-name").arg(name);
+    }
+    if options.run_session_scripts {
+        command.arg("--run-session-scripts");
     }
     command.args(&options.args);
     command.stdin(Stdio::null()).stdout(log.try_clone().map(Stdio::from).unwrap_or(Stdio::null()));
