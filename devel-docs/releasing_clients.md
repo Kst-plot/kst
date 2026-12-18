@@ -148,13 +148,16 @@ version, `3.0.1`, instead).
 
 ## Checking in containers
 
-Ubuntu's own Python, NumPy and cargo, as the deb and users there have them:
+The debs and the PyPI / crates.io packages on an Ubuntu series, with its own Python, NumPy
+and cargo, from a checkout of `UBUNTU-NOBLE` (master merged in):
 
-    podman run --rm -it -v $PWD:/src:ro ubuntu:noble bash     # and ubuntu:resolute
-    # inside: apt-get update && apt-get install -y python3-venv cargo ... (kst's
-    # Build-Depends from debian/control on UBUNTU-NOBLE), build kst, then
-    # clients/check_packages.sh /tmp/out build/bin/kst
+    tools/check-debs-in-podman.sh noble    ../kst-noble    # path of that checkout
+    tools/check-debs-in-podman.sh resolute ../kst-noble
 
-The deb itself: on `UBUNTU-NOBLE`, `dpkg-buildpackage -b -us -uc` in the container, then
-`lintian` on the `.changes`, and install `kst_*.deb` and `python3-pykst_*.deb` in a fresh
-container and run pykst's tests with the system `python3` (`launchpad.md` step 4).
+Each builds `kst`, `kst-doc` and `python3-pykst` with `dpkg-buildpackage` in
+`ubuntu:SERIES`, runs `lintian --pedantic -I`, then installs the debs in a fresh container
+and runs pykst's tests with the system `python3`, and `clients/check_packages.sh` against
+the installed kst. Output (debs, `build.log`, `test.log`) in `/tmp/kst-debs-SERIES`. Run
+them one after the other: two LTO builds at once can run out of memory. Each takes about
+15 minutes. Before the release's changelog entry exists, the copy is built as
+`3.3.0~test1`; the checkout is not changed.
