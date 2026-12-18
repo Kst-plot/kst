@@ -132,7 +132,7 @@ class PlotAxis : public QObject
     bool ticksUpdated() { bool bReturn = _ticksUpdated; _ticksUpdated = false; return bReturn; }
     bool isDirty() { return _dirty; }
 
-    void copyProperties(PlotAxis *source);
+    void copyAppearance(PlotAxis *source);
 
     void saveAsDialogDefaults(const QString &group) const;
 

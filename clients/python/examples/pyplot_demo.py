@@ -26,7 +26,7 @@ plt.figure()
 plt.subplot(2, 2, 1)
 plt.plot(x, np.sin(x), "r-", label="sin")
 plt.plot(x, np.cos(x), "b--", label="cos")
-plt.text(np.pi / 2, 1.0, "peak")          # stays on (pi/2, 1) when you zoom
+plt.text(3 * np.pi / 2, -1.0, "minimum")  # stays on (3 pi/2, -1) when you zoom
 plt.legend()
 plt.grid(True)
 plt.title("waves")
@@ -46,6 +46,7 @@ plt.xlim(0, 11)
 plt.subplot(2, 2, 4)
 plt.hist(rng.normal(0, 1, 5000), bins=40)
 plt.title("histogram of N(0,1)")
+plt.ylabel("count")
 
 plt.savefig(png)
 print(f"saved {png}")
@@ -57,5 +58,5 @@ plt.title("imshow: row 0 at the top, as in matplotlib")
 
 # Past pyplot: the objects are pykst objects.
 p = plt.gca()
-print(f"image plot {p.handle}: x {p.x_range}, y {p.y_range}")
+print(f"image plot {p.handle}: x {plt.xlim()}, y {plt.ylim()}")   # xlim() waits for the data
 plt.show()

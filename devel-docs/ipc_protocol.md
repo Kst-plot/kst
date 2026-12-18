@@ -2626,6 +2626,13 @@ It changes data objects, so it waits at the execution gate (section 6.3).
   making the file "malformed", so files written by a newer kst degrade
   gracefully. This helps only kst 3.3 and newer: 3.2.1 still stops at
   `<scripts>` (12.4).
+- **A new plot copies the look of the plots on its tab, not how they map
+  data.** Fonts, pens, grid lines, ticks and label rotation are copied as
+  before; zoom mode, log, reversed, base offset and time display now start
+  from kst's defaults. Before, a new plot next to a zoomed plot started
+  fixed at a range that might not fit its data. This applies to every way
+  of making a plot: `object.create`, the curve and other dialogs, the data
+  wizard.
 
 ### 13.8 Client libraries
 

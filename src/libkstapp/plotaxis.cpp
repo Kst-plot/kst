@@ -1168,17 +1168,11 @@ void PlotAxis::updateTicks(bool useOverrideTicks) {
 }
 
 
-void PlotAxis::copyProperties(PlotAxis *source) {
+// How the source looks, for a new plot made next to it: not how it maps data (zoom, log,
+// reversed, base offset, time display), which a new plot takes from kst's defaults.
+void PlotAxis::copyAppearance(PlotAxis *source) {
   if (source) {
     setAxisVisible(source->isAxisVisible());
-    setAxisLog(source->axisLog());
-    setAxisReversed(source->axisReversed());
-    setAxisBaseOffset(source->axisBaseOffset());
-    setAxisForceOffsetMin(source->axisForceOffsetMin());
-    setAxisInterpret(source->axisInterpret());
-    setAxisInterpretation(source->axisInterpretation());
-    setAxisDisplay(source->axisDisplay());
-    setAxisDisplayFormatString(source->axisDisplayFormatString());
     setAxisMajorTickMode(source->axisMajorTickMode());
     setAxisMinorTickCount(source->axisMinorTickCount());
     setAxisAutoMinorTicks(source->axisAutoMinorTicks());
@@ -1190,11 +1184,10 @@ void PlotAxis::copyProperties(PlotAxis *source) {
     setAxisMinorGridLineColor(source->axisMinorGridLineColor());
     setAxisMajorGridLineStyle(source->axisMajorGridLineStyle());
     setAxisMinorGridLineStyle(source->axisMinorGridLineStyle());
-    setAxisMajorGridLineWidth(source->axisMinorGridLineWidth());
+    setAxisMajorGridLineWidth(source->axisMajorGridLineWidth());
     setAxisMinorGridLineWidth(source->axisMinorGridLineWidth());
     setAxisSignificantDigits(source->axisSignificantDigits());
     setAxisLabelRotation(source->axisLabelRotation());
-    setAxisZoomMode(source->axisZoomMode());
   }
 }
 

@@ -93,6 +93,10 @@ a plot has, for each axis (``x_`` and ``y_``):
 * ``_major_ticks`` (``coarse`` ... ``very_fine``), ``_minor_ticks``;
 * ``_major_grid``, ``_minor_grid`` and their colours.
 
+A new plot takes the look of the plots already on its tab (fonts, grid,
+ticks), but starts with automatic ranges, linear axes and no time display,
+whatever the others use.
+
 ``right_label`` and ``hide_top``, ``hide_bottom``, ``hide_left``,
 ``hide_right`` complete the labels. ``p.normalize_x_to_y()`` and
 ``p.normalize_y_to_x()`` make one unit the same length on both axes.

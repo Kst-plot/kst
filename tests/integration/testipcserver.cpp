@@ -2842,6 +2842,22 @@ private Q_SLOTS:
     }
   }
 
+  void newPlotsCopyLookOnly() {
+    // A new plot looks like the plots already on its tab, but does not take how they map
+    // data: a zoomed or log plot does not make the next plot fixed or log.
+    auto c = connectClient();
+    const int tab = result(c->call("session.add_tab", obj({{"name", "look"}}))).value("index").toInt();
+    const QString a = createObject(*c, "plot", obj({{"tab", tab}}));
+    QVERIFY(setProps(*c, a, obj({{"y_range", QJsonArray{-1, 1}}, {"x_log", true}, {"y_major_grid", true},
+                                 {"y_reversed", true}})).contains("result"));
+    QCOMPARE(getProp(*c, a, "y_zoom_mode").toString(), QStringLiteral("fixed"));
+    const QString b = createObject(*c, "plot", obj({{"tab", tab}}));
+    QCOMPARE(getProp(*c, b, "y_zoom_mode").toString(), QStringLiteral("auto"));
+    QCOMPARE(getProp(*c, b, "x_log").toBool(), false);
+    QCOMPARE(getProp(*c, b, "y_reversed").toBool(), false);
+    QCOMPARE(getProp(*c, b, "y_major_grid").toBool(), true);
+  }
+
   void viewItemsSaveAndOpen() {
     auto c = connectClient();
     const QString p = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.5}}, {"size", QJsonArray{0.8, 0.8}}}));
