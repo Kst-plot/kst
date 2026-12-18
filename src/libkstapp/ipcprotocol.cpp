@@ -293,7 +293,9 @@ QVector<double> decodeArray(const QByteArray &bytes, const QString &dtype) {
 QByteArray encodeDoubles(const double *values, qint64 n) {
   QByteArray out(n * 8, Qt::Uninitialized);
 #if Q_BYTE_ORDER == Q_LITTLE_ENDIAN
-  memcpy(out.data(), values, size_t(n) * 8);
+  if (n > 0) {   // an empty vector may have no data pointer, and memcpy must not get null
+    memcpy(out.data(), values, size_t(n) * 8);
+  }
 #else
   for (qint64 i = 0; i < n; ++i) {
     quint64 bits;
