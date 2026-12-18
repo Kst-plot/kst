@@ -96,6 +96,7 @@ private:
     int _read_count;
 
     friend class AsciiConfigWidget;
+    friend class AsciiPlugin;
 
     qint64 _fileSize;
     qint64 _lastFileSize;

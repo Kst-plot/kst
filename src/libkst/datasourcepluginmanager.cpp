@@ -512,6 +512,18 @@ bool DataSourcePluginManager::pluginHasConfigWidget(const QString& plugin) {
 }
 
 
+SharedPtr<DataSourcePluginInterface> DataSourcePluginManager::pluginProviding(const QString& type) {
+  initPlugins();
+  const PluginList info = pluginSnapshot();
+  for (const FoundPlugin &helper : info) {
+    if (helper.plugin && helper.plugin->provides(type)) {
+      return helper.plugin;
+    }
+  }
+  return SharedPtr<DataSourcePluginInterface>();
+}
+
+
 DataSourceConfigWidget* DataSourcePluginManager::configWidgetForPlugin(const QString& plugin) {
   initPlugins();
 

@@ -104,3 +104,11 @@ Plots arrays and writes a multi-page PDF and PNGs; for cron jobs and CI.
 
 .. literalinclude:: ../examples/batch_export.py
    :language: python
+
+matplotlib-style plotting
+-------------------------
+
+Four subplots and an image with :mod:`pykst.pyplot`, saved as a PNG.
+
+.. literalinclude:: ../examples/pyplot_demo.py
+   :language: python

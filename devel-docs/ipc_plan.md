@@ -1,23 +1,15 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
-Status (2026-12-14): **phases 0, 1, 2, 1b and 3 are merged into master and pushed**
-(1b: plugins, spectrograms; `ipc_protocol.md` section 8.2, protocol `0.3`;
-hand-tested and merged 2026-12-10);
-phase 3 (Live) is merged into master and pushed (2026-12-14, protocol `0.4`; all
-hand-tests passed, see `clients/python/examples/interactive`; its follow-ups
-and the sanitizer fixes too). The status-bar messages rework is done as
-well (`messages_plan.md`). Phase 4 (Streams, protocol `0.5`, `ipc_protocol.md`
-section 11) is implemented on branch `claude/ipc-phase4-11e46a` (2026-12-15),
-hand-tested 2026-12-15 (Rust and Python simulation examples: live plots, data wizard with
-`IPC:sim`, saved session waiting for its stream, deleting and re-creating the
-data source while streaming, re-runs) and merged into master; not yet pushed. Phases 5 and 6 are not started. Next: phases 5 and 6; packaging and the kst 3.3.0 release come after phase 6 (decided 2026-12-14). Order
-decided 2026-12-10 (phase 1b, then the kst 3.3.0 release, then phase 3) and
-changed 2026-12-14: phase 3 first, then packaging and the kst 3.3.0 release,
-so 3.3.0 ships with live updates. Master is version 3.2.90 (development
-towards 3.3.0, the first release with the new IPC) and speaks protocol `0.4`.
-The protocol itself is specified in `devel-docs/ipc_protocol.md`. Decisions
-below were agreed in a design discussion on 2026-12-04 and refined since;
-items under "Open questions" are not decided.
+Status (2026-12-17): **phases 0 to 6 are merged into master** (protocol
+`0.7`; phase 6 merged 2026-12-17, not yet pushed; its spec is
+`ipc_protocol.md` section 13). The ssdb source options still need a
+hand-test with an ssdb build. After phase 6 come packaging (PyPI, crates.io,
+`python3-pykst` deb) and then the kst 3.3.0 release, the first with the
+new IPC; there is no release before that. Master is version 3.2.90.
+The status-bar messages rework is done (`messages_plan.md`). The protocol is
+specified in `devel-docs/ipc_protocol.md`; the table under "Phasing" has
+each phase's state. Decisions below were agreed in a design discussion on
+2026-12-04 and refined since; items under "Open questions" are not decided.
 
 ## Motivation & Current State
 
@@ -397,7 +389,7 @@ for ev in k.watch(gx, e).changes():
 ```
 
 ### Rust
-- Blocking API first (no tokio dependency); async behind a feature flag later.
+- Blocking API first (no tokio dependency). Async was "behind a feature flag, later"; left out of phase 6 (decided 2026-12-16): programs on an async runtime use `spawn_blocking`.
 - Builders instead of keyword args; `kstrs::Error` enum mirrors protocol codes.
 - v1: connect/start, streams, generic `object.*` calls, typed helpers for
   common types. Full typed API generated from `describe` later.
@@ -770,9 +762,9 @@ Principles:
 | **1b Plugins** | generic plugins (inputs/outputs/params via `describe`), spectrograms; protocol `0.3`. A separate sub-phase so phase 1 can be tested internally first | — | merged 2026-12-10; event monitor left for phase 3, generated matrices skipped |
 | **2 Data** | binary attachments + numpy I/O, editable vectors/matrices, images, in-place replace, export to file and to bytes (`wait_for_data()` moved to phase 1, decided 2026-12-05); old-kst detection via `--version` (decided 2026-12-10) | **i** image viewer, **iv** headless export | done, merged 2026-12-10 |
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | done, merged 2026-12-14 (protocol `0.4`); before the 3.3.0 release |
-| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | implemented 2026-12-15 on `claude/ipc-phase4-11e46a` (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; hand-tested and merged 2026-12-15 |
-| **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | implemented 2026-12-15 on `claude/ipc-phase5-a00cb8` (protocol `0.6`, `ipc_protocol.md` section 12): `action.*`, `view.clicked`/`view.range_changed`, `curve.data`, session scripts (trust per folder + command; *File → Session Scripts...*; `--run-session-scripts`); pykst and kstrs; awaiting hand-tests |
-| **6 Rest** | remaining object types, async API + Jupyter niceties, `pykst.pyplot` | — | |
+| **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | done, merged 2026-12-15 (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; hand-tested |
+| **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | done, merged 2026-12-16 (protocol `0.6`, `ipc_protocol.md` section 12): `action.*`, `view.clicked`/`view.range_changed`, `curve.data`, session scripts (trust per folder + command; *File → Session Scripts...*; `--run-session-scripts`); pykst and kstrs; hand-tested |
+| **6 Rest** | view items (label, legend, box, circle, ellipse, line, arrow, picture, svg) with explicit parents, shared-axis boxes, the rest of the plot dialog's axis tab, ASCII and ssdb source options, the data-range menu; pykst asyncio (events and waits), `reconnect()`, `_repr_png_`, `pykst.pyplot`; kstrs `reconnect()`; zoom hooks instead of polling, `.kst` files with unknown elements; protocol `0.7`, `ipc_protocol.md` section 13 (scope agreed 2026-12-16). As built: data source options through a new optional plugin interface (`ScriptOptionsDataSourcePluginInterface`), so other plugins can add theirs; Lock Position to Data now right on log and reversed axes (GUI too); `data_source` also opens non-file sources (`ssdb://`); pyplot plots get a blank title; a tour notebook (`clients/python/examples/notebook`). Found in hand-tests: a new plot copied every axis setting of the first plot on its tab, zoom included; it now copies only the look (fonts, pens, grid, ticks), GUI too; a shared-axis box with `share_x`/`share_y` made before data arrived fixed the unshared axis; pyplot `errorbar` drew only the + side | — | merged 2026-12-17; ssdb options hand-test pending (needs an ssdb build) |
 
 **Phase 2 as built (2026-12-10).** Decisions taken while specifying and
 building it, beyond the plan above:

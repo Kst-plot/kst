@@ -194,7 +194,7 @@ fn handle(v: &Value, stale: bool) -> Option<String> {
     }
 }
 
-fn icon_value(icon: &Option<Icon>, att: &mut Attachments) -> Result<Value> {
+pub(crate) fn icon_value(icon: &Option<Icon>, att: &mut Attachments) -> Result<Value> {
     Ok(match icon {
         None => Value::Null,
         Some(Icon::Theme(name)) => json!(name),
@@ -235,10 +235,13 @@ impl Client {
         if !options.enabled {
             params["enabled"] = json!(false);
         }
+        let plain = params.clone();
         if options.icon.is_some() {
             params["icon"] = icon_value(&options.icon, &mut att)?;
         }
         self.request_attached("action.add", params, att)?;
+        self.actions.retain(|a| a.0 != id);
+        self.actions.push((id.to_string(), plain, options.icon.clone()));
         Ok(())
     }
 
@@ -251,7 +254,14 @@ impl Client {
             _ => return Err(Error::InvalidArgument("set_action: changes must be a JSON object".into())),
         };
         params["id"] = json!(id);
-        self.request("action.set", params)?;
+        self.request("action.set", params.clone())?;
+        if let Some(a) = self.actions.iter_mut().find(|a| a.0 == id) {
+            for (k, v) in params.as_object().into_iter().flatten() {
+                if k != "id" {
+                    a.1[k] = v.clone();
+                }
+            }
+        }
         Ok(())
     }
 
@@ -260,11 +270,15 @@ impl Client {
         let mut att = Attachments::new();
         let value = icon_value(&icon, &mut att)?;
         self.request_attached("action.set", json!({"id": id, "icon": value}), att)?;
+        if let Some(a) = self.actions.iter_mut().find(|a| a.0 == id) {
+            a.2 = icon;
+        }
         Ok(())
     }
 
     pub fn remove_action(&mut self, id: &str) -> Result<()> {
         self.request("action.remove", json!({"id": id}))?;
+        self.actions.retain(|a| a.0 != id);
         Ok(())
     }
 
@@ -280,6 +294,8 @@ impl Client {
     /// Action events need no asking: they come once the client has actions.
     pub fn watch_view(&mut self, clicks: bool, ranges: bool) -> Result<i64> {
         let r = self.request("session.watch", json!({"clicks": clicks, "ranges": ranges}))?;
+        self.watched.insert("clicks".into(), json!(clicks));
+        self.watched.insert("ranges".into(), json!(ranges));
         let generation = r["generation"].as_i64().unwrap_or(0);
         if self.generation.is_none() {
             self.generation = Some(generation);
@@ -537,6 +553,9 @@ mod tests {
             hello: Value::Null,
             started: None,
             generation: Some(3),
+            how: crate::How::Path("offline".into()),
+            watched: serde_json::Map::new(),
+            actions: Vec::new(),
         }
     }
 

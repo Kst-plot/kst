@@ -781,8 +781,8 @@ void View::configurePlotFontDefaults(PlotItem *plot) {
 
         plot->setItemPen(plotItem->storedPen());
         plot->setItemBrush(plotItem->brush());
-        plot->xAxis()->copyProperties(plotItem->xAxis());
-        plot->yAxis()->copyProperties(plotItem->yAxis());
+        plot->xAxis()->copyAppearance(plotItem->xAxis());
+        plot->yAxis()->copyAppearance(plotItem->yAxis());
 
         break;
       }

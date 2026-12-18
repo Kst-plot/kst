@@ -51,6 +51,10 @@
 #include "notificationlabel.h"
 #include "plotitem.h"
 #include "plotitemmanager.h"
+#include "plotrenderitem.h"
+#include "labelitem.h"
+#include "sharedaxisboxitem.h"
+#include "settings.h"
 #include "sessionscripts.h"
 #include "tabwidget.h"
 
@@ -147,7 +151,7 @@ class Client {
     }
     QJsonObject hello() {
       QJsonObject p;
-      p.insert("protocol_versions", QJsonArray{"0.6"});
+      p.insert("protocol_versions", QJsonArray{"0.7"});
       p.insert("client", "testipcserver");
       return call("hello", p);
     }
@@ -293,6 +297,40 @@ QVector<double> blobDoubles(const QJsonValue &ref, const QList<QByteArray> &blob
 
 }
 
+// Section 13 helpers.
+QString createObject(Client &c, const QString &type, const QJsonObject &props = QJsonObject()) {
+  const QJsonObject r = c.call("object.create", obj({{"type", type}, {"props", props}}));
+  if (!r.contains("result")) {
+    qWarning() << "create" << type << "failed:" << r;
+  }
+  return result(r).value("handle").toString();
+}
+QJsonValue getProp(Client &c, const QString &handle, const QString &prop) {
+  return result(c.call("object.get", obj({{"handle", handle}, {"props", QJsonArray{prop}}})))
+      .value("props").toObject().value(prop);
+}
+QJsonObject setProps(Client &c, const QString &handle, const QJsonObject &props) {
+  return c.call("object.set", obj({{"handle", handle}, {"props", props}}));
+}
+ViewItem *viewItem(const QString &handle) {
+  return Ipc::Objects::find(window()->document()->objectStore(), handle).item.data();
+}
+// The plot an item is in, or null.
+PlotItem *plotOf(ViewItem *v) {
+  PlotRenderItem *r = dynamic_cast<PlotRenderItem *>(v->parentViewItem());
+  return r ? r->plotItem() : nullptr;
+}
+// How many files have ASCII options in kst's settings.
+int asciiFilesInSettings() {
+  QSettings &cfg = Kst::createSettings("data");
+  cfg.sync();
+  int n = 0;
+  for (const QString &key : cfg.allKeys()) {
+    n += key.endsWith(QLatin1String("/Data Start")) ? 1 : 0;
+  }
+  return n;
+}
+
 class TestIpcServer : public QObject {
   Q_OBJECT
 
@@ -386,7 +424,7 @@ private Q_SLOTS:
     auto c = connectClient(false);
     const QJsonObject r = c->hello();
     const QJsonObject res = result(r);
-    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.6"));
+    QCOMPARE(res.value("protocol_version").toString(), QStringLiteral("0.7"));
     QVERIFY(res.value("client_id").toInt() > 0);
     QCOMPARE(res.value("kst_version").toString(), QStringLiteral(KSTVERSION));
     QCOMPARE(res.value("session").toObject().value("private").toBool(), true);
@@ -401,7 +439,7 @@ private Q_SLOTS:
     QCOMPARE(errorName(r), QStringLiteral("version_mismatch"));
     QCOMPARE(errorCode(r), 1);
     const QJsonObject data = r.value("error").toObject().value("data").toObject();
-    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.6"));
+    QCOMPARE(data.value("server_version").toString(), QStringLiteral("0.7"));
     // Still not past hello.
     QCOMPARE(errorName(c->call("object.list")), QStringLiteral("hello_required"));
   }
@@ -1232,7 +1270,7 @@ private Q_SLOTS:
   void describe() {
     auto c = connectClient();
     const QJsonObject d = result(c->call("describe"));
-    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.6"));
+    QCOMPARE(d.value("protocol_version").toString(), QStringLiteral("0.7"));
     const QJsonObject types = d.value("types").toObject();
     for (const char *t : {"object", "data_source", "vector", "data_vector", "generated_vector", "scalar",
                           "data_scalar", "vector_scalar", "string", "data_string", "matrix", "data_matrix",
@@ -2696,7 +2734,216 @@ private Q_SLOTS:
     QVERIFY(finishes(process));
     QCOMPARE(process.exitCode(), 0);
   }
+
+  // ---- section 13 ----
+
+  void parentsAreExplicit() {
+    auto c = connectClient();
+    const QString p = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.5}}, {"size", QJsonArray{0.8, 0.8}}}));
+    // A label placed wholly inside the plot stays on the tab: no parent, no parenting by geometry.
+    const QString onTab = createObject(*c, "label", obj({{"text", "free"}, {"pos", QJsonArray{0.5, 0.5}}}));
+    QVERIFY(viewItem(onTab));
+    QCOMPARE(viewItem(onTab)->parentViewItem(), nullptr);
+    QVERIFY(getProp(*c, onTab, "parent").isNull());
+    const QString in = createObject(*c, "label", obj({{"text", "in"}, {"parent", p}}));
+    QCOMPARE(plotOf(viewItem(in)), qobject_cast<PlotItem *>(viewItem(p)));
+    QCOMPARE(getProp(*c, in, "parent").toString(), p);
+    // Read-write: onto the tab and back, keeping its place on the tab.
+    const QJsonValue pos = getProp(*c, in, "pos");
+    QVERIFY(setProps(*c, in, obj({{"parent", QJsonValue::Null}})).contains("result"));
+    QCOMPARE(viewItem(in)->parentViewItem(), nullptr);
+    QCOMPARE(getProp(*c, in, "pos"), pos);
+    QVERIFY(setProps(*c, onTab, obj({{"parent", p}})).contains("result"));
+    QVERIFY(plotOf(viewItem(onTab)));
+    // A child outside its parent is allowed.
+    const QString box = createObject(*c, "box", obj({{"parent", p}, {"pos", QJsonArray{0.98, 0.98}},
+                                                 {"size", QJsonArray{0.2, 0.2}}}));
+    QVERIFY(plotOf(viewItem(box)));
+    // No item can be its own ancestor.
+    const QString outer = createObject(*c, "box", obj({{"pos", QJsonArray{0.3, 0.3}}}));
+    const QString inner = createObject(*c, "box", obj({{"parent", outer}}));
+    QCOMPARE(errorName(setProps(*c, outer, obj({{"parent", inner}}))), QStringLiteral("invalid_params"));
+    // Children go with their parent.
+    QVERIFY(c->call("object.delete", obj({{"handle", p}})).contains("result"));
+    QCOMPARE(errorName(c->call("object.get", obj({{"handle", box}}))), QStringLiteral("no_such_object"));
+    QCOMPARE(errorName(c->call("object.get", obj({{"handle", onTab}}))), QStringLiteral("no_such_object"));
+  }
+
+  void dataPosFollowsLogAxes() {
+    auto c = connectClient();
+    QJsonArray xs, ys;
+    for (int i = 1; i <= 100; ++i) {
+      xs << double(i);
+      ys << double(i) * i;
+    }
+    const QString x = createObject(*c, "editable_vector", obj({{"values", xs}}));
+    const QString y = createObject(*c, "editable_vector", obj({{"values", ys}}));
+    const QString curve = createObject(*c, "curve", obj({{"x", x}, {"y", y}}));
+    const QString p = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.5}}, {"size", QJsonArray{1.0, 1.0}},
+                                                {"y_log", true}}));
+    QVERIFY(c->call("object.call", obj({{"handle", p}, {"method", "add"}, {"args", obj({{"object", curve}})}}))
+                .contains("result"));
+    c->call("session.wait_for_data");
+    const QString l = createObject(*c, "label", obj({{"text", "here"}, {"parent", p}, {"data_pos", QJsonArray{50, 100}}}));
+    QVERIFY(getProp(*c, l, "lock_to_data").toBool());
+    LabelItem *label = qobject_cast<LabelItem *>(viewItem(l));
+    QVERIFY(label);
+    PlotItem *plot = qobject_cast<PlotItem *>(viewItem(p));
+    auto anchor = [&]() { return label->mapToScene(label->rect().bottomLeft()); };
+    QVERIFY((anchor() - sceneAt(plot, 50, 100)).manhattanLength() < 2);
+    // Zoom: on a log axis the label stays at the same data point (it drifted with the old
+    // linear formula).
+    QVERIFY(setProps(*c, p, obj({{"x_range", QJsonArray{0, 200}}, {"y_range", QJsonArray{1, 1e5}}})).contains("result"));
+    QVERIFY((anchor() - sceneAt(plot, 50, 100)).manhattanLength() < 2);
+    const QJsonArray dp = getProp(*c, l, "data_pos").toArray();
+    QVERIFY(std::abs(dp.at(0).toDouble() - 50) < 0.5);
+    QVERIFY(std::abs(std::log10(dp.at(1).toDouble()) - 2) < 0.02);
+    // pos and data_pos together are refused.
+    QCOMPARE(errorName(setProps(*c, l, obj({{"pos", QJsonArray{0.1, 0.1}}, {"data_pos", QJsonArray{1, 1}}}))),
+             QStringLiteral("invalid_params"));
+  }
+
+  void sharedAxisBox() {
+    auto c = connectClient();
+    const QString p1 = createObject(*c, "plot", obj({{"pos", QJsonArray{0.25, 0.5}}, {"size", QJsonArray{0.5, 1.0}}}));
+    const QString p2 = createObject(*c, "plot", obj({{"pos", QJsonArray{0.75, 0.5}}, {"size", QJsonArray{0.5, 1.0}}}));
+    const QString box = createObject(*c, "shared_axis_box", obj({{"plots", QJsonArray{p1, p2}}, {"share_x", false},
+                                                             {"share_y", true}}));
+    SharedAxisBoxItem *b = qobject_cast<SharedAxisBoxItem *>(viewItem(box));
+    QVERIFY(b);
+    QCOMPARE(viewItem(p1)->parentViewItem(), b);
+    QCOMPARE(viewItem(p2)->parentViewItem(), b);
+    QVERIFY(!b->isXAxisShared());
+    QVERIFY(b->isYAxisShared());
+    QCOMPARE(getProp(*c, p1, "shared_axis_box").toString(), box);
+    // Deleting the box puts the plots back on the tab.
+    QVERIFY(c->call("object.delete", obj({{"handle", box}})).contains("result"));
+    QVERIFY(viewItem(p1));
+    QCOMPARE(viewItem(p1)->parentViewItem(), nullptr);
+    QVERIFY(getProp(*c, p2, "shared_axis_box").isNull());
+
+    // A box made before its plots have data: the axis not shared still follows the data.
+    const QString v = createObject(*c, "generated_vector", obj({{"from", -3}, {"to", 5}, {"num_samples", 50}}));
+    const QString curve = createObject(*c, "curve", obj({{"x", v}, {"y", v}}));
+    const QString p3 = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.25}}, {"size", QJsonArray{1.0, 0.5}},
+                                                       {"x_zoom_mode", "auto"}, {"y_zoom_mode", "auto"}}));
+    const QString p4 = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.75}}, {"size", QJsonArray{1.0, 0.5}},
+                                                       {"x_zoom_mode", "auto"}, {"y_zoom_mode", "auto"}}));
+    for (const QString &p : {p3, p4}) {
+      QVERIFY(c->call("object.call", obj({{"handle", p}, {"method", "add"}, {"args", obj({{"object", curve}})}}))
+                  .contains("result"));
+    }
+    createObject(*c, "shared_axis_box", obj({{"plots", QJsonArray{p3, p4}}, {"share_x", true}, {"share_y", false}}));
+    c->call("session.wait_for_data");
+    for (const QString &p : {p3, p4}) {
+      QCOMPARE(getProp(*c, p, "y_zoom_mode").toString(), QStringLiteral("auto"));
+      const QJsonArray y = getProp(*c, p, "y_range").toArray();
+      QVERIFY2(y.at(0).toDouble() <= -3 && y.at(1).toDouble() >= 5, qPrintable(p));
+    }
+  }
+
+  void newPlotsCopyLookOnly() {
+    // A new plot looks like the plots already on its tab, but does not take how they map
+    // data: a zoomed or log plot does not make the next plot fixed or log.
+    auto c = connectClient();
+    const int tab = result(c->call("session.add_tab", obj({{"name", "look"}}))).value("index").toInt();
+    const QString a = createObject(*c, "plot", obj({{"tab", tab}}));
+    QVERIFY(setProps(*c, a, obj({{"y_range", QJsonArray{-1, 1}}, {"x_log", true}, {"y_major_grid", true},
+                                 {"y_reversed", true}})).contains("result"));
+    QCOMPARE(getProp(*c, a, "y_zoom_mode").toString(), QStringLiteral("fixed"));
+    const QString b = createObject(*c, "plot", obj({{"tab", tab}}));
+    QCOMPARE(getProp(*c, b, "y_zoom_mode").toString(), QStringLiteral("auto"));
+    QCOMPARE(getProp(*c, b, "x_log").toBool(), false);
+    QCOMPARE(getProp(*c, b, "y_reversed").toBool(), false);
+    QCOMPARE(getProp(*c, b, "y_major_grid").toBool(), true);
+  }
+
+  void viewItemsSaveAndOpen() {
+    auto c = connectClient();
+    const QString p = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.5}}, {"size", QJsonArray{0.8, 0.8}}}));
+    createObject(*c, "label", obj({{"text", "kept"}, {"parent", p}, {"pos", QJsonArray{0.4, 0.4}}, {"font_size", 14}}));
+    createObject(*c, "circle", obj({{"pos", QJsonArray{0.1, 0.9}}, {"fill_color", "#ff0000"}, {"fill_style", "solid"}}));
+    createObject(*c, "arrow", obj({{"start", QJsonArray{0.1, 0.1}}, {"end", QJsonArray{0.3, 0.2}}}));
+    const QString file = _dir.filePath("items.kst");
+    QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
+    QVERIFY(c->call("session.clear").contains("result"));
+    QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
+    auto handles = [&](const QString &type) {
+      QStringList out;
+      for (const QJsonValue &o : result(c->call("object.list", obj({{"type", type}}))).value("objects").toArray()) {
+        out << o.toObject().value("handle").toString();
+      }
+      return out;
+    };
+    const QStringList labels = handles("label");
+    QCOMPARE(labels.size(), 1);
+    QCOMPARE(getProp(*c, labels[0], "text").toString(), QStringLiteral("kept"));
+    QVERIFY(plotOf(viewItem(labels[0])));
+    QCOMPARE(handles("circle").size(), 1);
+    QCOMPARE(getProp(*c, handles("circle")[0], "fill_color").toString(), QStringLiteral("#ff0000"));
+    QCOMPARE(handles("arrow").size(), 1);
+  }
+
+  void asciiOptionsAreSticky() {
+    auto c = connectClient();
+    const QString asciiFile = _dir.filePath("commented.dat");
+    {
+      QFile f(asciiFile);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write("# a comment\n");
+      for (int i = 1; i <= 100; ++i) {
+        f.write(QByteArray::number(i) + ' ' + QByteArray::number(i * i) + '\n');
+      }
+    }
+    const int before = asciiFilesInSettings();
+    const QString ds = createObject(*c, "ascii_source", obj({{"file", asciiFile}, {"comment_delimiters", "#"},
+                                                         {"data_line", 2}}));
+    QVERIFY(!ds.isEmpty());
+    QCOMPARE(getProp(*c, ds, "data_line").toInt(), 2);
+    // Written to kst's settings for that file, as the dialog does.
+    QCOMPARE(asciiFilesInSettings(), before + 1);
+    const QString v = createObject(*c, "data_vector", obj({{"data_source", ds}, {"field", "Column 1"}}));
+    c->call("session.wait_for_data");
+    QCOMPARE(getProp(*c, v, "length").toInt(), 100);
+    // Bad values are refused, and change nothing.
+    QCOMPARE(errorName(setProps(*c, ds, obj({{"data_line", 0}}))), QStringLiteral("invalid_params"));
+    QCOMPARE(getProp(*c, ds, "data_line").toInt(), 2);
+    // Opening a .kst carries its options but never writes settings.
+    const QString file = _dir.filePath("ascii.kst");
+    QVERIFY(c->call("session.save", obj({{"file", file}})).contains("result"));
+    QVERIFY(c->call("session.clear").contains("result"));
+    // Change this file's saved data line behind kst's back: opening must leave it alone.
+    QSettings &cfg = Kst::createSettings("data");
+    QString key;
+    for (const QString &k : cfg.allKeys()) {
+      if (k.contains(QLatin1String("commented.dat")) && k.endsWith(QLatin1String("/Data Start"))) {
+        key = k;
+      }
+    }
+    QVERIFY(!key.isEmpty());
+    cfg.setValue(key, 5);
+    cfg.sync();
+    QVERIFY(c->call("session.open", obj({{"file", file}})).contains("result"));
+    c->call("session.wait_for_data");
+    cfg.sync();
+    QCOMPARE(cfg.value(key).toInt(), 5);
+    QCOMPARE(asciiFilesInSettings(), before + 1);
+    const QJsonArray sources = result(c->call("object.list", obj({{"type", "ascii_source"}}))).value("objects").toArray();
+    QCOMPARE(sources.size(), 1);
+    QCOMPARE(getProp(*c, sources[0].toObject().value("handle").toString(), "data_line").toInt(), 2);
+  }
+
+  void sourceOptionsWrongPlugin() {
+    auto c = connectClient();
+    const QString asciiFile = _data;
+    const QString ds = createObject(*c, "ascii_source", obj({{"file", asciiFile}}));
+    QVERIFY(!ds.isEmpty());
+    // Asking for the same file as another plugin's source.
+    const QJsonObject r = c->call("object.create", obj({{"type", "ipc_source"}, {"props", obj({{"file", _data}})}}));
+    QVERIFY(r.contains("error"));
+  }
 };
+
 
 int main(int argc, char **argv) {
   QTemporaryDir settings;

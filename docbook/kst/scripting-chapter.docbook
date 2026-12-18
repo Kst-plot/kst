@@ -4,7 +4,7 @@
 <para>
 Programs can control a running &kst;: open data files, create vectors,
 equations, histograms, spectra, fits, filters and the other plugins, curves,
-images and plots, send it arrays of
+images, plots, labels, legends and the other view items, send it arrays of
 numbers and read them back, export plots to graphics files, and save the
 session. A script can set up a session that you then work with in the &kst;
 window, or run &kst; without a window to build sessions and export plots in
@@ -138,6 +138,48 @@ with kst.start(headless=True, keep=False) as k:
 <para>
 A PDF of several tabs has one page per tab; other formats write one file
 per tab, named after the tab.
+</para>
+</sect1>
+
+<sect1 id="scripting-view-items">
+<title>Labels, legends and data file options</title>
+
+<para>
+Scripts can add labels, legends, boxes, circles, ellipses, lines, arrows,
+pictures and SVG drawings, and group plots that share their axes, as
+<menuchoice><guimenu>Create</guimenu><guisubmenu>Annotation</guisubmenu></menuchoice>
+and <guilabel>Share Plots in Box</guilabel> do. Positions and sizes are
+fractions of the tab. One thing differs from the mouse: an item dropped
+with the mouse goes into the plot or item under it, but a script's item is
+inside another only when the script says so (its <literal>parent</literal>).
+Inside a plot, a script can pin an item to data coordinates, as
+<guilabel>Lock Position to Data</guilabel> does:
+</para>
+
+<programlisting>
+p = k.plot()
+p.add(object=k.curve(x=x, y=y))
+k.wait_for_data()
+k.label(text="peak", parent=p, data_pos=(1.57, 0.9))
+k.legend(plot=p)
+</programlisting>
+
+<para>
+A script can open a text file with the options of the ASCII reader's
+configuration dialog, for example <literal>k.ascii_source(file="run.txt",
+data_line=3)</literal>. As with the dialog, the options are saved with the
+session and remembered for that file: &kst; opens it with them next time.
+<menuchoice><guimenu>Range</guimenu></menuchoice> menu actions are available
+to scripts too.
+</para>
+
+<para>
+<application>pykst</application> also has <literal>pykst.pyplot</literal>,
+which draws in &kst; the way <application>matplotlib</application>'s
+<literal>pyplot</literal> does (<literal>plt.plot(x, y, "r--")</literal>,
+<literal>plt.subplot(2, 1, 1)</literal>, <literal>plt.savefig(...)</literal>),
+and in a <application>Jupyter</application> notebook a cell that ends with a
+plot shows a picture of it, drawn by &kst;.
 </para>
 </sect1>
 

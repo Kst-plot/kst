@@ -4,8 +4,8 @@ Script the [kst](https://kst-plot.kde.org/) plotting program from Rust.
 
 kstrs talks to a running kst over a local socket, using kst's scripting
 protocol (`devel-docs/ipc_protocol.md` in the kst sources; kst 3.3 or later,
-protocol 0.6). It is a blocking client with generic object calls, binary
-arrays, export and data streaming; typed helpers come later. Every object
+protocol 0.7). It is a blocking client with generic object calls, binary
+arrays, export and data streaming, and a few typed helpers. Every object
 type, fits and filters included, is created with the generic calls
 (`k.create("gaussian_fit", json!({"x": x, "y": y}))`); a number may be given
 for a scalar input, `{"value": "..."}` for a string input.
@@ -170,6 +170,38 @@ first; a headless kst runs them only if started with
 wave_session -- DIRECTORY` writes `DIRECTORY/wave.kst`, which starts a copy of
 the example that streams a signal into kst, with a *Pause* toggle on the
 Scripts toolbar and *Next frequency* in the Scripts menu.
+
+## Labels, legends and other view items
+
+Labels, legends, boxes, circles, ellipses, lines, arrows, pictures, SVG
+drawings and shared-axis boxes are object types like any other. `pos` and
+`size` are fractions of the tab; an item is inside a plot or another item
+only when given a `parent`, and inside a plot `data_pos` pins it to the data
+(section 13 of the protocol). `label`, `legend` and `shared_axis_box` are
+short forms of `create`:
+
+```rust
+let l = k.label("T_{max} = [V3:Max]")?;
+k.set(&l, json!({"parent": p, "data_pos": [1.57, 0.9], "font_size": 14}))?;
+let legend = k.legend(&p)?;                              // the plot's legend, made if needed
+let b = k.shared_axis_box(&[&top, &bottom])?;            // zoom one, zoom both
+k.create("ascii_source", json!({"file": kstrs::path("run.txt"), "data_line": 3}))?;
+k.data_range(kstrs::DataRange::Forward, None)?;          // the Range menu
+```
+
+## When kst goes away
+
+If kst quits or crashes, calls return `Error::ConnectionClosed` and
+`connected()` is `false`. `Client::reconnect(timeout, restart)` waits for kst
+to be back and connects again, finding it as it was found the first time;
+with `restart: true` a kst this client started is started again. What the
+client watches and its actions are restored. Handles from before belong to
+the old session, and streams are reopened by the program with
+`Stream::reopen(&client)`, which starts a new run. kstrs never reconnects
+by itself.
+
+kstrs is blocking. A program on an async runtime calls it from a blocking
+task (`tokio::task::spawn_blocking`).
 
 `Client::describe()` lists the types, their properties and methods. Batches
 (`Client::batch`, `Client::send_batch`) send several requests in one round

@@ -42,13 +42,16 @@ static Interaction *s_self = nullptr;
 
 // How close a curve must pass to the cursor to be "under" it (12.1.1).
 static const double NearPixels = 8.0;
-// view.range_changed at most this often (12.2.2).
+// view.range_changed at most this often (12.2.2): a plot's projection
+// changing starts a check this long after, which compares every plot with
+// what was last sent (so autoscaling with new data is not a zoom).
 static const int RangeCheckMs = 100;
 
 Interaction::Interaction(SendEvent sendEvent, ClientName clientName, QObject *parent)
   : QObject(parent), _send(std::move(sendEvent)), _clientName(std::move(clientName)) {
   s_self = this;
   _rangeTimer.setInterval(RangeCheckMs);
+  _rangeTimer.setSingleShot(true);
   connect(&_rangeTimer, &QTimer::timeout, this, &Interaction::checkRanges);
 }
 
@@ -56,6 +59,7 @@ Interaction::~Interaction() {
   if (s_self == this) {
     s_self = nullptr;
   }
+  PlotItem::setProjectionHook(nullptr);
   qDeleteAll(_barActions);
   _barActions.clear();
   delete _menu.data();
@@ -575,12 +579,17 @@ void Interaction::setWatch(quint64 connection, int clicks, int ranges) {
 
 void Interaction::startRangeTimer() {
   if (_rangeWatchers.isEmpty()) {
+    PlotItem::setProjectionHook(nullptr);
     _rangeTimer.stop();
     _plotStates.clear();
-  } else if (!_rangeTimer.isActive()) {
-    _plotStates.clear();
+  } else if (_plotStates.isEmpty()) {
     checkRanges();   // takes the starting state; sends nothing
-    _rangeTimer.start();
+    QPointer<Interaction> self(this);
+    PlotItem::setProjectionHook([self](PlotItem *) {
+      if (self && !self->_rangeTimer.isActive()) {
+        self->_rangeTimer.start();
+      }
+    });
   }
 }
 

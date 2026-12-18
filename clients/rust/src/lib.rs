@@ -49,7 +49,7 @@ pub use session::{kst_version, runtime_directory, sessions, SessionInfo, StartOp
 pub use stream::{Dtype, Push, Stream, StreamBuilder};
 
 /// Protocol versions this client speaks, best first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["0.6"];
+pub const PROTOCOL_VERSIONS: &[&str] = &["0.7"];
 
 const FIRST_PING_AFTER: Duration = Duration::from_secs(2);
 const PING_INTERVAL: Duration = Duration::from_secs(3);
@@ -128,6 +128,50 @@ pub struct Client {
     hello: Value,
     started: Option<session::Started>,
     generation: Option<i64>,
+    /// How the client found kst, for [`Client::reconnect`].
+    how: How,
+    /// What this client asked `session.watch` for, restored by [`Client::reconnect`].
+    watched: Map<String, Value>,
+    /// This client's actions (id, `action.add` params without the icon, icon), restored by
+    /// [`Client::reconnect`].
+    actions: Vec<(String, Value, Option<Icon>)>,
+}
+
+/// How a client found its kst: where [`Client::reconnect`] looks again.
+#[derive(Debug, Clone)]
+pub(crate) enum How {
+    Path(PathBuf),
+    Default,
+    Named(String),
+    File(PathBuf),
+    Start(StartOptions),
+}
+
+/// The Range menu (`session.data_range`): [`Client::data_range`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataRange {
+    /// Back by `scale` of the range shown.
+    Back,
+    /// Forward by `scale` of the range shown.
+    Forward,
+    /// Count from the end.
+    ReadFromEnd,
+    /// Read to the end.
+    ReadToEnd,
+    /// Reload the data from the sources.
+    Reload,
+}
+
+impl DataRange {
+    fn as_str(self) -> &'static str {
+        match self {
+            DataRange::Back => "back",
+            DataRange::Forward => "forward",
+            DataRange::ReadFromEnd => "read_from_end",
+            DataRange::ReadToEnd => "read_to_end",
+            DataRange::Reload => "reload",
+        }
+    }
 }
 
 impl Client {
@@ -135,13 +179,17 @@ impl Client {
     /// session running. With several, the error lists them.
     pub fn connect() -> Result<Client> {
         let socket = session::resolve(None)?;
-        Client::connect_path(socket)
+        let mut client = Client::connect_path(socket)?;
+        client.how = How::Default;
+        Ok(client)
     }
 
     /// Connects to the session with this name.
     pub fn connect_named(name: &str) -> Result<Client> {
         let socket = session::resolve(Some(name))?;
-        Client::connect_path(socket)
+        let mut client = Client::connect_path(socket)?;
+        client.how = How::Named(name.to_string());
+        Ok(client)
     }
 
     /// Connects to a running session, or starts a kst if there is none.
@@ -170,13 +218,21 @@ impl Client {
     /// Connects to the session that has this .kst file open (relative to the current
     /// directory). With none, or several, the error says so.
     pub fn connect_file(file: impl AsRef<Path>) -> Result<Client> {
-        let socket = session::resolve_file(file.as_ref())?;
-        Client::connect_path(socket)
+        let file = file.as_ref();
+        let socket = session::resolve_file(file)?;
+        let mut client = Client::connect_path(socket)?;
+        let file = match std::env::current_dir() {
+            Ok(d) if file.is_relative() => d.join(file),
+            _ => file.to_path_buf(),
+        };
+        client.how = How::File(file);
+        Ok(client)
     }
 
     /// Connects to the session listening on this socket.
     pub fn connect_path(socket: impl AsRef<Path>) -> Result<Client> {
         let socket = socket.as_ref().to_path_buf();
+        let socket_for_how = socket.clone();
         let stream = UnixStream::connect(&socket).map_err(|e| {
             Error::NotRunning(format!("no kst session at {}: {}", socket.display(), e))
         })?;
@@ -192,6 +248,9 @@ impl Client {
             hello: Value::Null,
             started: None,
             generation: None,
+            how: How::Path(socket_for_how),
+            watched: Map::new(),
+            actions: Vec::new(),
         };
         client.hello = client.request(
             "hello",
@@ -207,7 +266,102 @@ impl Client {
     /// `headless: true, keep: false`, which makes the session private and
     /// owned by this client, so kst exits when the client is dropped.
     pub fn start(options: StartOptions) -> Result<Client> {
-        session::start(options)
+        let how = How::Start(options.clone());
+        let mut client = session::start(options)?;
+        client.how = how;
+        Ok(client)
+    }
+
+    /// Connects again after kst went away (it crashed or was quit and restarted), waiting
+    /// up to `timeout` for it to be back. The session is looked for as it was found the
+    /// first time (the same name, file, socket, ...). With `restart`, a kst this client
+    /// started ([`Client::start`]) that has exited is started again with the same options;
+    /// for any other client `restart` is an [`Error::InvalidArgument`].
+    ///
+    /// What the client asked of kst comes back: its name, what it watches
+    /// ([`Client::watch`], [`Client::watch_view`]) and its actions. Handles from before
+    /// belong to the old session (the generation changed); events not yet taken are
+    /// dropped. Open [`Stream`]s must be opened again: [`Stream::reopen`]. Calling it while
+    /// connected replaces the connection.
+    pub fn reconnect(&mut self, timeout: Duration, restart: bool) -> Result<()> {
+        let options = match (&self.how, restart) {
+            (How::Start(o), true) => Some(o.clone()),
+            (_, true) => {
+                return Err(Error::InvalidArgument(
+                    "restart: kst is started again only by the client that started it".into(),
+                ))
+            }
+            _ => None,
+        };
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        self.closed = true;
+        let deadline = Instant::now() + timeout;
+        let mut fresh = loop {
+            if let Some(o) = &options {
+                if self.started.as_mut().map_or(true, |s| s.exited()) {
+                    if let Some(s) = self.started.take() {
+                        s.finish();
+                    }
+                    break Client::start(o.clone())?;
+                }
+            }
+            match self.find_socket().and_then(Client::connect_path) {
+                Ok(c) => break c,
+                Err(Error::NotRunning(_)) | Err(Error::ConnectionClosed { .. }) => {}
+                Err(e) => return Err(e),
+            }
+            if Instant::now() >= deadline {
+                return Err(Error::NotRunning(format!("kst was not back within {:?}", timeout)));
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        let how = std::mem::replace(&mut self.how, How::Default);
+        let watched = std::mem::take(&mut self.watched);
+        let actions = std::mem::take(&mut self.actions);
+        let started = self.started.take();
+        std::mem::swap(self, &mut fresh);
+        // `fresh` is now the old connection; it goes, without the kst it may have started.
+        drop(fresh);
+        self.how = how;
+        if self.started.is_none() {
+            self.started = started;
+        } else if let Some(s) = started {
+            s.finish();
+        }
+        if !watched.is_empty() {
+            let r = self.request("session.watch", Value::Object(watched.clone()))?;
+            self.generation = r["generation"].as_i64();
+            self.watched = watched;
+        }
+        for (id, params, icon) in actions {
+            let mut att = Attachments::new();
+            let mut p = params.clone();
+            if icon.is_some() {
+                p["icon"] = interaction::icon_value(&icon, &mut att)?;
+            }
+            self.request_attached("action.add", p, att)?;
+            self.actions.push((id, params, icon));
+        }
+        Ok(())
+    }
+
+    fn find_socket(&self) -> Result<PathBuf> {
+        match &self.how {
+            How::Path(p) => Ok(p.clone()),
+            How::Default => session::resolve(None),
+            How::Named(n) => session::resolve(Some(n)),
+            How::File(f) => session::resolve_file(f),
+            How::Start(o) => match (&o.name, o.keep) {
+                (Some(n), true) => session::resolve(Some(n)),
+                _ => Ok(self.socket.clone()),
+            },
+        }
+    }
+
+    /// Whether the connection to kst is still there, as far as this client knows (it
+    /// learns that it is gone when it next reads or writes).
+    pub fn connected(&self) -> bool {
+        !self.closed
     }
 
     /// What kst said in the handshake.
@@ -453,6 +607,8 @@ impl Client {
     /// They are for efficiency only: polling on a timer gets the same answers.
     pub fn watch(&mut self, data: bool, ui: bool) -> Result<i64> {
         let r = self.request("session.watch", json!({"data": data, "ui": ui}))?;
+        self.watched.insert("data".into(), json!(data));
+        self.watched.insert("ui".into(), json!(ui));
         let generation = r["generation"].as_i64().unwrap_or(0);
         if self.generation.is_none() {
             self.generation = Some(generation);
@@ -584,6 +740,37 @@ impl Client {
     /// Facts about the session: name, pid, file, cwd, times, clients, ...
     pub fn session_info(&mut self) -> Result<Value> {
         self.request("session.info", json!({}))
+    }
+
+    /// Moves every data vector and matrix as the Range menu does (`session.data_range`);
+    /// `scale` (default 1) is the fraction of the range shown that `Back` and `Forward` move
+    /// by.
+    pub fn data_range(&mut self, action: DataRange, scale: Option<f64>) -> Result<()> {
+        let mut params = json!({"action": action.as_str()});
+        if let Some(s) = scale {
+            params["scale"] = json!(s);
+        }
+        self.request("session.data_range", params)?;
+        Ok(())
+    }
+
+    /// A label on the current tab with this text (kst's label syntax); place and style it
+    /// with [`Client::set`] (`parent`, `pos`, `data_pos`, `font_size`, ...), or use
+    /// [`Client::create`] to give everything at once.
+    pub fn label(&mut self, text: &str) -> Result<String> {
+        self.create("label", json!({"text": text}))
+    }
+
+    /// The legend of this plot: made if the plot has none, else the one it has.
+    pub fn legend(&mut self, plot: &str) -> Result<String> {
+        self.create("legend", json!({"plot": plot}))
+    }
+
+    /// A shared-axis box around these plots (all on one tab): they move into it and share
+    /// their axes as their ranges suggest; [`Client::set`] `share_x`/`share_y` to choose.
+    /// Deleting the box puts the plots back on the tab.
+    pub fn shared_axis_box(&mut self, plots: &[&str]) -> Result<String> {
+        self.create("shared_axis_box", json!({"plots": plots}))
     }
 
     /// Runs an update cycle now and returns when data sources have been read.

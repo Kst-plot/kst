@@ -90,4 +90,6 @@ without asking. Tabs: :meth:`~pykst.Client.tabs`,
 :meth:`~pykst.Client.add_tab`, :meth:`~pykst.Client.rename_tab`,
 :meth:`~pykst.Client.remove_tab`, and ``k.current_tab``.
 :meth:`~pykst.Client.cleanup_layout` arranges a tab's plots in a grid.
+If kst quits or crashes, :meth:`~pykst.Client.reconnect` connects again
+(see :doc:`notebooks`).
 ``k.session_name``, ``k.paused`` and ``k.window_state`` can be read and set.

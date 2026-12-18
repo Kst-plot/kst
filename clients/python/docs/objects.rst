@@ -3,7 +3,8 @@ Objects
 
 Everything in a kst session is an object of a kst type: data sources,
 vectors, scalars, strings, matrices, equations, histograms, spectra, fits
-and other plugins (see :doc:`plugins`), curves, images and plots. pykst has a class for each type (:class:`~pykst.DataVector`,
+and other plugins (see :doc:`plugins`), curves, images, plots, and labels
+and the other view items (see :doc:`views`). pykst has a class for each type (:class:`~pykst.DataVector`,
 :class:`~pykst.Curve`, :class:`~pykst.Plot`, ...) and a method on the client
 to create one, named after the type:
 
@@ -69,8 +70,28 @@ settings saved for that file in kst's GUI (for example from the ASCII
 configuration dialog). ``ds.fields`` lists the vector fields. With the
 ASCII reader's defaults, the columns of a text file are ``"Column 1"``,
 ``"Column 2"``, ...; names from a header line are used if that has been set
-up for the file in kst. Setting plugin options from scripts will come in a
-later version.
+up for the file in kst.
+
+``k.ascii_source(file=...)`` opens a text file with the ASCII reader and
+takes its options, as kst's ASCII configuration dialog does:
+
+.. code-block:: python
+
+   ds = k.ascii_source(file="run.txt", data_line=3, read_field_names=True,
+                       field_names_line=2, column_delimiter=",")
+   ds.data_line = 4          # read again with the new option
+
+Lines count from 1. Options set from a script are kept the way the dialog
+keeps them: in the session file, and in kst's settings for that file, so
+kst opens the file with them next time. Opening a session file uses the
+options saved in it and never changes kst's settings.
+``k.ssdb_source(file="ssdb://host:port", frame_rate=10)`` does the same for
+the telemetry database reader (``frame_rate``, ``cache_budget_mb``).
+
+:meth:`k.data_range() <pykst.Client.data_range>` is kst's Range menu for
+every data vector at once: ``"back"``, ``"forward"`` (``scale=`` the
+fraction of the range shown), ``"read_from_end"``, ``"read_to_end"``,
+``"reload"``.
 
 ``data_vector`` reads a field: by default all of it. ``start`` and
 ``num_frames`` select frames; ``count_from_end=True`` with ``num_frames``

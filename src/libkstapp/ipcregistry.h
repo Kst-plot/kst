@@ -46,7 +46,7 @@ namespace Ipc {
 
 // A type descriptor, {"kind": ...} in describe.
 struct KSTAPP_EXPORT TypeDesc {
-  enum Kind { Bool, Int, Float, String, Color, Path, Range, Point, Size, Object, Enum, Handle, List, Array };
+  enum Kind { Bool, Int, Float, String, Color, Path, Range, Point, Size, Object, Enum, Handle, List, Array, Image };
   Kind kind = String;
   QStringList values;                 // Enum
   QString of;                         // Handle: an IPC type name
@@ -96,6 +96,7 @@ struct KSTAPP_EXPORT Value {
   QList<Value> list;
   QVector<double> array;   // Array: the elements, C order
   QList<qint64> shape;     // Array
+  QByteArray bytes;        // Image given as bytes (a path is in s)
   // A Handle with orValue given a value instead of a handle: the number is
   // in d (scalar), the string in s (string).
   bool literal = false;
@@ -175,6 +176,13 @@ struct KSTAPP_EXPORT TypeInfo {
   // Called after props were applied by create or set; throws to report a
   // problem (e.g. an equation that does not parse).
   std::function<void(const Target &)> check;
+  // Called with the props of a create (target null) or set, after each was
+  // converted and before any is applied: rejects combinations (e.g. pos
+  // with data_pos).  Called for the type and each of its ancestors.
+  std::function<void(const Target &, const QHash<QString, Value> &)> validate;
+  // object.create of this type does not take replace: true (a legend:
+  // there is one per plot, nothing to match by name).
+  bool noReplace = false;
 };
 
 class KSTAPP_EXPORT Registry {

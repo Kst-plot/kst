@@ -182,6 +182,8 @@ target_sources(Kst6App PRIVATE
     ipcstream.h
     ipcstreamsource.h
     ipcinteraction.h
+    ipctypeutil.h
+    ipcviewitems.h
     sessionscripts.h
     sessionscriptsdialog.h
     mainwindow.h
@@ -322,6 +324,7 @@ target_sources(Kst6App PRIVATE
     ipcserver.cpp
     ipctypes.cpp
     ipcplugins.cpp
+    ipcviewitems.cpp
     mainwindow.cpp
     markerstab.cpp
     matrixdialog.cpp

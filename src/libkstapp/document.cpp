@@ -307,11 +307,13 @@ bool Document::open(const QString& file) {
   QList<SessionScripts::Script> scripts;
   State state = Unknown;
   int currentTab = 0;
+  bool inKst = false;
 
   while (!xml.atEnd()) {
     if (xml.isStartElement()) {
       QString n = xml.name().toString();
       if (n == "kst") {
+        inKst = true;
         QXmlStreamAttributes attrs = xml.attributes();
         objectStore()->sessionVersionString = attrs.value("version").toString();
         objectStore()->sessionVersion = ObjectStore::encodedSessionVersion(objectStore()->sessionVersionString);
@@ -448,7 +450,14 @@ bool Document::open(const QString& file) {
             }
             break;
           case Unknown:
-            malformed();
+            if (!inKst) {
+              malformed();
+            }
+            // A section this kst does not know (a newer kst wrote it):
+            // skipped whole, so the rest of the file still loads.
+            Debug::self()->log(QObject::tr("%1: skipped <%2>, which this version of kst does not read.")
+                                   .arg(file, n), Debug::Warning);
+            xml.skipCurrentElement();
             break;
         }
       }

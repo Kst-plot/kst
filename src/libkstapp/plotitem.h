@@ -14,6 +14,8 @@
 #ifndef PLOTITEM_H
 #define PLOTITEM_H
 
+#include <functional>
+
 #include "viewitem.h"
 #include "graphicsfactory.h"
 #include "namedobject.h"
@@ -154,6 +156,9 @@ class PlotItem : public ViewItem, public PlotItemInterface
 
     QRectF projectionRect() const;
     void setProjectionRect(const QRectF &rect, bool forceAxisUpdate = false);
+    // Called after any plot's projection rect is set (every zoom, autoscale
+    // and log change ends there): IPC's view.range_changed.  Empty: none.
+    static void setProjectionHook(std::function<void(PlotItem *)> hook);
     QRectF computedProjectionRect();
     void computedRelationalMax(double &minimum, double &maximum);
     void computeBorder(Qt::Orientation orientation, double &minimum, double &maximum) const;

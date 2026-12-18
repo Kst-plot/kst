@@ -2845,6 +2845,15 @@ bool PlotItem::tryShortcut(const QString &keySequence) {
 }
 
 
+static std::function<void(PlotItem *)> &projectionHook() {
+  static std::function<void(PlotItem *)> hook;
+  return hook;
+}
+
+void PlotItem::setProjectionHook(std::function<void(PlotItem *)> hook) {
+  projectionHook() = std::move(hook);
+}
+
 void PlotItem::setProjectionRect(const QRectF &rect, bool forceAxisUpdate) {
   if (!(rect.isEmpty() || !rect.isValid())) {
     _projectionRect = rect;
@@ -2867,6 +2876,9 @@ void PlotItem::setProjectionRect(const QRectF &rect, bool forceAxisUpdate) {
         item->applyDataLockedDimensions();
       }
     }
+  }
+  if (projectionHook()) {
+    projectionHook()(this);
   }
 }
 

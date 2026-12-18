@@ -15,6 +15,8 @@
 
 #include "ipcregistry.h"
 #include "ipcprotocol.h"
+#include "ipctypeutil.h"
+#include "ipcviewitems.h"
 #include "ipcstreamsource.h"
 
 #include "application.h"
@@ -26,6 +28,7 @@
 #include "datascalar.h"
 #include "datasource.h"
 #include "datasourcepluginmanager.h"
+#include "dataplugin.h"
 #include "datastring.h"
 #include "datavector.h"
 #include "editablematrix.h"
@@ -40,6 +43,11 @@
 #include "objectstore.h"
 #include "palette.h"
 #include "plotaxis.h"
+#include "plotdefines.h"
+#include "plottickcalculator.h"
+#include "ksttimezone.h"
+#include "legenditem.h"
+#include "sharedaxisboxitem.h"
 #include "plotitem.h"
 #include "plotrenderitem.h"
 #include "psd.h"
@@ -64,93 +72,7 @@ namespace Ipc {
 
 namespace {
 
-using K = TypeDesc;
-
-TypeDesc t(K::Kind k) { return TypeDesc::make(k); }
-
-template<class T> SharedPtr<T> as(const Target &target) {
-  return kst_cast<T>(target.object);
-}
-
-QJsonValue handleOf(Object *o) {
-  return o ? QJsonValue(o->shortName()) : QJsonValue(QJsonValue::Null);
-}
-
-QJsonValue range(double a, double b) {
-  return QJsonArray{encodeFloat(a), encodeFloat(b)};
-}
-
-PropInfo ro(const QString &name, const TypeDesc &type, Getter get, const QString &doc = QString()) {
-  PropInfo p;
-  p.name = name;
-  p.type = type;
-  p.readOnly = true;
-  p.get = std::move(get);
-  p.doc = doc;
-  return p;
-}
-
-PropInfo rw(const QString &name, const TypeDesc &type, Getter get, Setter set,
-            const QJsonValue &def = QJsonValue(QJsonValue::Undefined), const QString &doc = QString()) {
-  PropInfo p;
-  p.name = name;
-  p.type = type;
-  p.get = std::move(get);
-  p.set = std::move(set);
-  p.def = def;
-  p.doc = doc;
-  return p;
-}
-
-PropInfo required(PropInfo p) {
-  p.required = true;
-  return p;
-}
-
-// A property only object.create takes (create uses it; no setter).
-PropInfo createOnly(const QString &name, const TypeDesc &type, Getter get, bool req,
-                    const QJsonValue &def = QJsonValue(QJsonValue::Undefined), const QString &doc = QString()) {
-  PropInfo p;
-  p.name = name;
-  p.type = type;
-  p.get = std::move(get);
-  p.required = req;
-  p.def = def;
-  p.doc = doc;
-  return p;
-}
-
-// A bulk property (section 5.4): returned by object.get only when named.
-PropInfo bulk(PropInfo p, BulkGetter get) {
-  p.bulk = true;
-  p.getBulk = std::move(get);
-  p.get = Getter();
-  return p;
-}
-
-QJsonObject paramData(const QString &param) {
-  QJsonObject d;
-  d.insert(QStringLiteral("param"), param);
-  return d;
-}
-
-void requireAtLeast(const Value &v, qint64 min, const QString &param) {
-  if (v.i < min) {
-    fail(ErrorCode::InvalidParams, QStringLiteral("'%1' must be at least %2").arg(param).arg(min),
-         paramData(param));
-  }
-}
-
-MainWindow *mainWindow() {
-  return kstApp ? kstApp->mainWindow() : nullptr;
-}
-
-int tabOf(ViewItem *item) {
-  if (!item || !item->view() || !mainWindow()) {
-    return -1;
-  }
-  return mainWindow()->tabWidget()->views().indexOf(item->view());
-}
+using namespace TypeUtil;
 
 /***************************************************************************/
 /* object, data_source                                                     */
@@ -214,10 +136,10 @@ const QHash<QString, QString> &propertyDocs() {
     {QStringLiteral("relation.ignore_in_auto_scale"), QStringLiteral("Leave it out when the plot scales its axes automatically.")},
     {QStringLiteral("curve.x"), QStringLiteral("The x vector.")},
     {QStringLiteral("curve.y"), QStringLiteral("The y vector.")},
-    {QStringLiteral("curve.x_error"), QStringLiteral("Error bars in x (symmetric, or the + side if x_minus_error is set); null for no error bars.")},
-    {QStringLiteral("curve.y_error"), QStringLiteral("Error bars in y (symmetric, or the + side if y_minus_error is set); null for no error bars.")},
-    {QStringLiteral("curve.x_minus_error"), QStringLiteral("The - side of asymmetric x error bars; null to use x_error for both.")},
-    {QStringLiteral("curve.y_minus_error"), QStringLiteral("The - side of asymmetric y error bars; null to use y_error for both.")},
+    {QStringLiteral("curve.x_error"), QStringLiteral("The + side of error bars in x; null for none. For symmetric error bars set x_minus_error to the same vector.")},
+    {QStringLiteral("curve.y_error"), QStringLiteral("The + side of error bars in y; null for none. For symmetric error bars set y_minus_error to the same vector.")},
+    {QStringLiteral("curve.x_minus_error"), QStringLiteral("The - side of error bars in x; null for none (only the + side is drawn). The same vector as x_error: symmetric error bars.")},
+    {QStringLiteral("curve.y_minus_error"), QStringLiteral("The - side of error bars in y; null for none (only the + side is drawn). The same vector as y_error: symmetric error bars.")},
     {QStringLiteral("curve.color"), QStringLiteral("Colour of lines and points: a name (\"red\") or \"#rrggbb\". Default: the next colour of kst's sequence.")},
     {QStringLiteral("curve.line_width"), QStringLiteral("Line width, in points.")},
     {QStringLiteral("curve.line_style"), QStringLiteral("Line style.")},
@@ -230,6 +152,7 @@ const QHash<QString, QString> &propertyDocs() {
     {QStringLiteral("curve.bar_fill_color"), QStringLiteral("Fill colour of the bars.")},
     {QStringLiteral("curve.has_head"), QStringLiteral("Mark the last sample.")},
     {QStringLiteral("curve.head_color"), QStringLiteral("Colour of the head mark.")},
+    {QStringLiteral("curve.head_type"), QStringLiteral("The head mark's symbol: as point_type.")},
 
     {QStringLiteral("plot.title"), QStringLiteral("The plot's title; \"\" = automatic.")},
     {QStringLiteral("plot.show_legend"), QStringLiteral("Show a legend of the plot's curves.")},
@@ -351,7 +274,9 @@ void addDataSource(Registry &r) {
     // An IPC data source (section 11) is not a file: no path to resolve,
     // and it may be made before its producer exists.
     const bool ipc = given.startsWith(QLatin1String("IPC:"));
-    const QString file = ipc ? given : QFileInfo(given).absoluteFilePath();
+    // Nor is a source a plugin reads from elsewhere (ssdb://host:port).
+    const bool nonFile = !ipc && DataSourcePluginManager::isNonFileSource(given);
+    const QString file = ipc || nonFile ? given : QFileInfo(given).absoluteFilePath();
     QJsonObject d;
     d.insert(QStringLiteral("param"), QStringLiteral("file"));
     d.insert(QStringLiteral("file"), file);
@@ -367,7 +292,7 @@ void addDataSource(Registry &r) {
       fail(ErrorCode::DataSourceError,
            QStringLiteral("%1: an IPC data source name is 1-64 characters from A-Z a-z 0-9 _ . -").arg(file), d);
     }
-    if (!ipc && !QFileInfo::exists(file)) {
+    if (!ipc && !nonFile && !QFileInfo::exists(file)) {
       fail(ErrorCode::DataSourceError, QStringLiteral("no such file: %1").arg(file), d);
     }
     DataSourcePtr ds = DataSourcePluginManager::findOrLoadSource(ctx.store, file);
@@ -471,6 +396,206 @@ QJsonValue matrixValues(Context &ctx, const Target &target) {
   }
   m->unlock();
   return Objects::attach(ctx, encodeDoubles(out.constData(), out.size()), QStringLiteral("f8"), {ny, nx});
+}
+
+// Data sources whose plugin's options scripts can set (ipc_protocol.md,
+// section 13.5).  Each option's setter only collects the value: the type's
+// check, run once all props of the call are applied, gives them to the
+// plugin together, so a call re-reads the source at most once.
+QHash<const DataSource *, QVariantMap> &pendingOptions() {
+  static QHash<const DataSource *, QVariantMap> pending;
+  return pending;
+}
+
+ScriptOptionsDataSourcePluginInterface *optionsPlugin(const QString &sourceType) {
+  SharedPtr<DataSourcePluginInterface> plugin = DataSourcePluginManager::pluginProviding(sourceType);
+  return qobject_cast<ScriptOptionsDataSourcePluginInterface *>(dynamic_cast<QObject *>(plugin.data()));
+}
+
+struct OptionSpec {
+  QString name;
+  TypeDesc type;
+  QString doc;
+};
+
+// An option's value as the plugin takes it.
+QVariant optionValue(const OptionSpec &o, const Value &v) {
+  switch (o.type.kind) {
+  case K::Bool: return v.b;
+  case K::Int: return v.i;
+  case K::Float: return v.d;
+  default: return v.s;
+  }
+}
+
+QJsonValue optionJson(const OptionSpec &o, const QVariant &v) {
+  switch (o.type.kind) {
+  case K::Bool: return v.toBool();
+  case K::Int: return double(v.toLongLong());
+  case K::Float: return encodeFloat(v.toDouble());
+  default: return v.toString();
+  }
+}
+
+void addOptionSource(Registry &r, const QString &name, const QString &sourceType, const QString &doc,
+                     const QList<OptionSpec> &options) {
+  TypeInfo type;
+  type.name = name;
+  type.inherits = QStringLiteral("data_source");
+  type.prefix = QStringLiteral("DS");
+  type.doc = doc;
+  type.matches = [sourceType](const Target &target) {
+    DataSourcePtr ds = as<DataSource>(target);
+    return ds && ds->fileType() == sourceType;
+  };
+  QStringList optionNames;
+  for (const OptionSpec &o : options) {
+    optionNames << o.name;
+  }
+  // Opened by this plugin, with the options given in place before the first read.
+  type.create = [name, sourceType, optionNames, options](Context &ctx, const QHash<QString, Value> &props) {
+    const QString given = props.value(QStringLiteral("file")).s;
+    const bool nonFile = DataSourcePluginManager::isNonFileSource(given, sourceType);
+    const QString file = nonFile ? given : QFileInfo(given).absoluteFilePath();
+    QJsonObject d = paramData(QStringLiteral("file"));
+    d.insert(QStringLiteral("file"), file);
+    Target target;
+    for (DataSourcePtr ds : ctx.store->dataSourceList()) {
+      if (ds->fileName() == file) {
+        if (ds->fileType() != sourceType) {
+          d.insert(QStringLiteral("source_type"), ds->fileType());
+          fail(ErrorCode::InvalidParams, QStringLiteral("%1 is open as a %2 source, not as an %3")
+                                             .arg(file, ds->fileType(), name), d);
+        }
+        target.object = ds;
+        ctx.createExtra.insert(QStringLiteral("existing"), true);
+        return target;   // the options given are set as on object.set
+      }
+    }
+    if (!nonFile && !QFileInfo::exists(file)) {
+      fail(ErrorCode::DataSourceError, QStringLiteral("no such file: %1").arg(file), d);
+    }
+    SharedPtr<DataSourcePluginInterface> plugin = DataSourcePluginManager::pluginProviding(sourceType);
+    auto *opts = optionsPlugin(sourceType);
+    if (!plugin || !opts) {
+      fail(ErrorCode::DataSourceError, QStringLiteral("kst has no %1 plugin").arg(name), d);
+    }
+    QSettings *cfg = &DataSourcePluginManager::settingsObject();
+    if (plugin->understands(cfg, file) <= 0) {
+      fail(ErrorCode::DataSourceError, QStringLiteral("the %1 plugin cannot read %2").arg(name, file), d);
+    }
+    QVariantMap given_options;
+    for (const OptionSpec &o : options) {
+      if (props.contains(o.name)) {
+        given_options.insert(o.name, optionValue(o, props.value(o.name)));
+      }
+    }
+    if (!given_options.isEmpty()) {
+      const QString error = opts->setScriptOptions(cfg, file, nullptr, given_options);
+      if (!error.isEmpty()) {
+        fail(ErrorCode::InvalidParams, error, d);
+      }
+    }
+    QString reason;
+    DataSourcePtr ds;
+    {
+      NamedObject::UnclaimedScope unclaimed;
+      ds = DataSourcePluginManager::loadSource(ctx.store, file, sourceType, &reason);
+    }
+    if (!ds) {
+      fail(ErrorCode::DataSourceError, reason.isEmpty() ? QStringLiteral("the %1 plugin cannot read %2").arg(name, file)
+                                                        : reason, d);
+    }
+    ds->enableUpdates();
+    target.object = ds;
+    return target;
+  };
+  for (const OptionSpec &o : options) {
+    const QString key = o.name;
+    PropInfo p = rw(key, o.type, [sourceType, o](const Target &target) -> QJsonValue {
+      auto *opts = optionsPlugin(sourceType);
+      if (!opts) {
+        return QJsonValue(QJsonValue::Null);
+      }
+      return optionJson(o, opts->scriptOptions(as<DataSource>(target).data()).value(o.name));
+    }, [o](Context &, const Target &target, const Value &v) {
+      pendingOptions()[as<DataSource>(target).data()].insert(o.name, optionValue(o, v));
+    }, QJsonValue(QJsonValue::Undefined), o.doc);
+    type.props << p;
+  }
+  type.validate = [](const Target &target, const QHash<QString, Value> &) {
+    if (!target.isNull()) {
+      pendingOptions().remove(as<DataSource>(target).data());
+    }
+  };
+  type.check = [name, sourceType](const Target &target) {
+    DataSourcePtr ds = as<DataSource>(target);
+    const QVariantMap options = pendingOptions().take(ds.data());
+    if (options.isEmpty()) {
+      return;
+    }
+    auto *opts = optionsPlugin(sourceType);
+    if (!opts) {
+      fail(ErrorCode::DataSourceError, QStringLiteral("kst has no %1 plugin").arg(name));
+    }
+    const QString error = opts->setScriptOptions(&DataSourcePluginManager::settingsObject(), ds->fileName(),
+                                                 ds.data(), options);
+    if (!error.isEmpty()) {
+      fail(ErrorCode::InvalidParams, error);
+    }
+  };
+  r.add(type);
+}
+
+void addSourceOptions(Registry &r) {
+  const auto line = [](const QString &name, const QString &doc) { return OptionSpec{name, t(K::Int), doc}; };
+  addOptionSource(r, QStringLiteral("ascii_source"), QStringLiteral("ASCII file"),
+                  QStringLiteral("A data file read by the ASCII plugin, with the options of its configuration "
+                                 "dialog. Setting options is the dialog's OK: the file is read again, and kst "
+                                 "keeps them for the file (in the session and in kst's settings). Line numbers "
+                                 "count from 1."),
+                  {
+    {QStringLiteral("comment_delimiters"), t(K::String), QStringLiteral("Characters that start a comment.")},
+    line(QStringLiteral("data_line"), QStringLiteral("The line the data starts on.")),
+    {QStringLiteral("read_field_names"), t(K::Bool), QStringLiteral("Read field names from field_names_line.")},
+    line(QStringLiteral("field_names_line"), QStringLiteral("The line holding the field names.")),
+    {QStringLiteral("read_units"), t(K::Bool), QStringLiteral("Read units from units_line.")},
+    line(QStringLiteral("units_line"), QStringLiteral("The line holding the units.")),
+    {QStringLiteral("column_type"), TypeDesc::enumOf({"whitespace", "fixed", "custom"}),
+     QStringLiteral("How columns are separated: whitespace, fixed width (column_width) or a delimiter "
+                    "(column_delimiter).")},
+    {QStringLiteral("column_delimiter"), t(K::String), QStringLiteral("The delimiter, for column_type custom.")},
+    {QStringLiteral("column_width"), t(K::Int), QStringLiteral("Characters per column, for column_type fixed.")},
+    {QStringLiteral("column_width_is_const"), t(K::Bool), QStringLiteral("Each column has its own constant width.")},
+    {QStringLiteral("decimal_separator"), TypeDesc::enumOf({"dot", "comma"}), QString()},
+    {QStringLiteral("nan_value"), TypeDesc::enumOf({"zero", "nan", "previous"}),
+     QStringLiteral("What an empty value reads as.")},
+    {QStringLiteral("index_field"), t(K::String), QStringLiteral("The field used as the X axis (INDEX).")},
+    {QStringLiteral("index_interpretation"),
+     TypeDesc::enumOf({"none", "ctime", "seconds", "formatted_time", "fixed_rate"}),
+     QStringLiteral("How index_field is read as time.")},
+    {QStringLiteral("time_format"), t(K::String), QStringLiteral("The time format, for formatted_time.")},
+    {QStringLiteral("data_rate"), t(K::Float), QStringLiteral("Samples per second, for fixed_rate.")},
+    {QStringLiteral("time_offset"), TypeDesc::enumOf({"date_time", "file_date", "relative"}),
+     QStringLiteral("Where time starts, for seconds and fixed_rate.")},
+    {QStringLiteral("date_time_offset"), t(K::String),
+     QStringLiteral("The start, for time_offset date_time: ISO 8601, UTC.")},
+    {QStringLiteral("relative_offset"), t(K::Float), QStringLiteral("Seconds, for time_offset relative.")},
+    {QStringLiteral("update_type"), TypeDesc::enumOf({"timer", "file", "none"}),
+     QStringLiteral("How kst notices the file growing: on change (file), by timer, or not at all.")},
+    {QStringLiteral("limit_file_buffer"), t(K::Bool), QStringLiteral("Limit the read buffer to file_buffer_mb.")},
+    {QStringLiteral("file_buffer_mb"), t(K::Int), QStringLiteral("The read buffer's size, MB.")},
+    {QStringLiteral("use_threads"), t(K::Bool), QStringLiteral("Parse with several threads.")},
+  });
+  addOptionSource(r, QStringLiteral("ssdb_source"), QStringLiteral("SST Telemetry Database Reader (SSDB)"),
+                  QStringLiteral("A telemetry server read by the ssdb plugin (file ssdb://host:port), with the "
+                                 "options of its configuration dialog, kept for the server address."),
+                  {
+    {QStringLiteral("frame_rate"), t(K::Float),
+     QStringLiteral("Frames per second, 0.001 to 1000000 (kept to 1 mHz). Changing it reloads the source.")},
+    {QStringLiteral("cache_budget_mb"), t(K::Int),
+     QStringLiteral("16 to 1048576 MB. Setting it does not reload the source: it applies at the next reload.")},
+  });
 }
 
 void addVectors(Registry &r) {
@@ -1582,6 +1707,12 @@ void addRelations(Registry &r) {
   curve.props << curveProp<QColor>(QStringLiteral("head_color"), t(K::Color),
     [](CurvePtr c) { return encodeColor(c->headColor()); },
     [](CurvePtr c, const Value &v) { c->setHeadColor(v.color); });
+  curve.props << curveProp<int>(QStringLiteral("head_type"), t(K::Int),
+    [](CurvePtr c) { return c->headType(); },
+    [](CurvePtr c, const Value &v) {
+      requireAtLeast(v, 0, QStringLiteral("head_type"));
+      c->setHeadType(int(v.i));
+    }, QJsonValue(QJsonValue::Undefined));
   MethodInfo data;
   data.name = QStringLiteral("data");
   data.doc = QStringLiteral("The curve's samples inside x_range and/or y_range (all without either), in their "
@@ -1682,41 +1813,8 @@ void addRelations(Registry &r) {
 /* view items                                                              */
 /***************************************************************************/
 
-void placeItem(ViewItem *item, double x, double y, double w, double h) {
-  item->setItemSize(w, h);
-  item->setItemPos(x, y);
-  item->setTransform(QTransform());
-  item->updateRelativeSize();
-}
-
 void addViewItems(Registry &r) {
-  TypeInfo vi;
-  vi.name = QStringLiteral("view_item");
-  vi.inherits = QStringLiteral("object");
-  vi.prefix = QStringLiteral("D");
-  vi.abstract = true;
-  vi.doc = QStringLiteral("Anything drawn on a tab: plots, labels, legends, boxes, ...");
-  vi.matches = [](const Target &target) { return !target.item.isNull(); };
-  vi.props << createOnly(QStringLiteral("tab"), t(K::Int),
-                         [](const Target &target) { return tabOf(target.item); }, false,
-                         QJsonValue(QJsonValue::Undefined),
-                         QStringLiteral("The tab (index) it is on. Default at creation: the current tab."));
-  vi.props << rw(QStringLiteral("pos"), t(K::Point),
-    [](const Target &target) {
-      const QPointF c = target.item->relativeCenter();
-      return range(c.x(), c.y());
-    },
-    [](Context &, const Target &target, const Value &v) {
-      placeItem(target.item, v.x, v.y, target.item->relativeWidth(), target.item->relativeHeight());
-    }, QJsonValue(QJsonValue::Undefined),
-    QStringLiteral("Centre, as fractions of the tab: [0, 0] top left, [1, 1] bottom right."));
-  vi.props << rw(QStringLiteral("size"), t(K::Size),
-    [](const Target &target) { return range(target.item->relativeWidth(), target.item->relativeHeight()); },
-    [](Context &, const Target &target, const Value &v) {
-      const QPointF c = target.item->relativeCenter();
-      placeItem(target.item, c.x(), c.y(), v.x, v.y);
-    }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Width and height, as fractions of the tab."));
-  r.add(documented(vi));
+  addViewItemBase(r);
 
   const QStringList zoomModes{QStringLiteral("auto"), QStringLiteral("auto_border"), QStringLiteral("fixed"),
                               QStringLiteral("spike_insensitive"), QStringLiteral("mean_centered")};
@@ -1823,6 +1921,198 @@ void addViewItems(Registry &r) {
       return a;
     }, QStringLiteral("The curves and images it shows."));
 
+  // 0.7 (section 13.4).
+  plot.props << label(QStringLiteral("right_label"), [](PlotItem *p) { return p->rightLabelDetails(); },
+                      QStringLiteral("The label on the right; \"\" = automatic."));
+  {
+    FontAccess f;
+    f.font = [=](const Target &target) { return plotOf(target)->globalFont(); };
+    f.setFont = [=](const Target &target, const QFont &font) { plotOf(target)->setGlobalFont(font); };
+    f.size = [=](const Target &target) { return plotOf(target)->globalFontScale(); };
+    f.setSize = [=](const Target &target, qreal s) { plotOf(target)->setGlobalFontScale(s); };
+    f.color = [=](const Target &target) { return plotOf(target)->globalFontColor(); };
+    f.setColor = [=](const Target &target, const QColor &c) { plotOf(target)->setGlobalFontColor(c); };
+    plot.props << fontProps(f, QStringLiteral("the plot's labels (those that use the plot's font)"));
+  }
+  plot.props << appearanceProps(true, true);
+
+  // Axis options, each for x and y (the dialog's axis tabs).
+  auto axisOf = [=](const Target &target, bool x) { PlotItem *p = plotOf(target); return x ? p->xAxis() : p->yAxis(); };
+  auto changed = [=](const Target &target) {
+    PlotItem *p = plotOf(target);
+    p->setPlotBordersDirty(true);
+    p->update();
+  };
+  const QStringList interpretations{QStringLiteral("year"), QStringLiteral("ctime"), QStringLiteral("jd"),
+                                    QStringLiteral("mjd"), QStringLiteral("rjd"), QStringLiteral("ait"),
+                                    QStringLiteral("excel")};   // AxisInterpretationType order
+  const QStringList displays{QStringLiteral("year"), QStringLiteral("yyyy_mm_dd_hh_mm_ss"),
+                             QStringLiteral("dd_mm_yyyy_hh_mm_ss"), QStringLiteral("text_date"),
+                             QStringLiteral("local_date"), QStringLiteral("jd"), QStringLiteral("mjd"),
+                             QStringLiteral("rjd"), QStringLiteral("custom")};   // AxisDisplayType order
+  const QStringList baseOffsets{QStringLiteral("auto"), QStringLiteral("on"), QStringLiteral("off")};
+  const QStringList tickNames{QStringLiteral("coarse"), QStringLiteral("normal"), QStringLiteral("fine"),
+                              QStringLiteral("very_fine")};
+  const QList<MajorTickMode> tickModes{TicksCoarse, TicksNormal, TicksFine, TicksVeryFine};
+  for (bool x : {true, false}) {
+    const QString a = x ? QStringLiteral("x") : QStringLiteral("y");
+    auto name = [a](const char *n) { return a + QLatin1Char('_') + QLatin1String(n); };
+    plot.props << rw(name("reversed"), t(K::Bool),
+      [=](const Target &target) { return axisOf(target, x)->axisReversed(); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisReversed(v.b);
+        changed(target);
+      }, false, QStringLiteral("The axis runs from high to low (Reversed)."));
+    plot.props << rw(name("time"), t(K::Bool),
+      [=](const Target &target) { return axisOf(target, x)->axisInterpret(); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisInterpret(v.b);
+        changed(target);
+      }, false, QStringLiteral("Show the numbers as times (Interpret as), using %1_time_interpretation and "
+                               "%1_time_display.").arg(a));
+    plot.props << rw(name("time_interpretation"), TypeDesc::enumOf(interpretations),
+      [=](const Target &target) { return interpretations.value(int(axisOf(target, x)->axisInterpretation())); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisInterpretation(AxisInterpretationType(interpretations.indexOf(v.s)));
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined),
+      QStringLiteral("What the numbers are: year, ctime (seconds since 1970, UTC), jd, mjd, rjd (Julian dates), "
+                     "ait (TAI seconds), excel (days since 1900)."));
+    plot.props << rw(name("time_display"), TypeDesc::enumOf(displays),
+      [=](const Target &target) { return displays.value(int(axisOf(target, x)->axisDisplay())); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisDisplay(AxisDisplayType(displays.indexOf(v.s)));
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined),
+      QStringLiteral("How times are shown; custom uses %1_time_format.").arg(a));
+    plot.props << rw(name("time_format"), t(K::String),
+      [=](const Target &target) { return axisOf(target, x)->axisDisplayFormatString(); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisDisplayFormatString(v.s);
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined),
+      QStringLiteral("Qt date/time format (e.g. \"hh:mm:ss\"), for %1_time_display custom.").arg(a));
+    plot.props << rw(name("timezone"), t(K::String),
+      [=](const Target &target) { return axisOf(target, x)->timezoneName(); },
+      [=](Context &, const Target &target, const Value &v) {
+        if (!KstTimeZone::recognised(v.s)) {
+          fail(ErrorCode::InvalidParams, QStringLiteral("unknown time zone '%1'").arg(v.s),
+               paramData(name("timezone")));
+        }
+        axisOf(target, x)->setTimezoneName(v.s);
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined),
+      QStringLiteral("Time zone times are shown in: an IANA name (\"Europe/Paris\") or \"UTC\"."));
+    plot.props << rw(name("base_offset"), TypeDesc::enumOf(baseOffsets),
+      [=](const Target &target) {
+        PlotAxis *ax = axisOf(target, x);
+        return ax->axisAutoBaseOffset() ? baseOffsets.at(0) : baseOffsets.at(ax->axisBaseOffset() ? 1 : 2);
+      },
+      [=](Context &, const Target &target, const Value &v) {
+        PlotAxis *ax = axisOf(target, x);
+        ax->setAxisAutoBaseOffset(v.s == baseOffsets.at(0));
+        ax->setAxisBaseOffset(v.s == baseOffsets.at(1));
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined),
+      QStringLiteral("Base / offset mode of the tick labels: auto (when they would be too long), on, off."));
+    plot.props << rw(name("label_rotation"), t(K::Int),
+      [=](const Target &target) { return axisOf(target, x)->axisLabelRotation(); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisLabelRotation(int(v.i));
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Rotation of the tick labels, degrees."));
+    plot.props << rw(name("major_ticks"), TypeDesc::enumOf(tickNames),
+      [=](const Target &target) {
+        return tickNames.value(tickModes.indexOf(axisOf(target, x)->axisMajorTickMode()), QStringLiteral("normal"));
+      },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisMajorTickMode(tickModes.at(tickNames.indexOf(v.s)));
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Spacing of the major ticks."));
+    plot.props << rw(name("minor_ticks"), t(K::Int),
+      [=](const Target &target) {
+        PlotAxis *ax = axisOf(target, x);
+        return ax->axisAutoMinorTicks() ? -1 : ax->axisMinorTickCount();
+      },
+      [=](Context &, const Target &target, const Value &v) {
+        PlotAxis *ax = axisOf(target, x);
+        if (v.i < -1) {
+          fail(ErrorCode::InvalidParams, QStringLiteral("'%1' must be -1 (automatic) or more").arg(name("minor_ticks")),
+               paramData(name("minor_ticks")));
+        }
+        ax->setAxisAutoMinorTicks(v.i < 0);
+        if (v.i >= 0) {
+          ax->setAxisMinorTickCount(int(v.i));
+        }
+        changed(target);
+      }, -1, QStringLiteral("Minor ticks between major ones; -1 = automatic."));
+    plot.props << rw(name("major_grid"), t(K::Bool),
+      [=](const Target &target) { return axisOf(target, x)->drawAxisMajorGridLines(); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setDrawAxisMajorGridLines(v.b);
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Draw grid lines at the major ticks."));
+    plot.props << rw(name("minor_grid"), t(K::Bool),
+      [=](const Target &target) { return axisOf(target, x)->drawAxisMinorGridLines(); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setDrawAxisMinorGridLines(v.b);
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Draw grid lines at the minor ticks."));
+    plot.props << rw(name("major_grid_color"), t(K::Color),
+      [=](const Target &target) { return encodeColor(axisOf(target, x)->axisMajorGridLineColor()); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisMajorGridLineColor(v.color);
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Colour of the major grid lines."));
+    plot.props << rw(name("minor_grid_color"), t(K::Color),
+      [=](const Target &target) { return encodeColor(axisOf(target, x)->axisMinorGridLineColor()); },
+      [=](Context &, const Target &target, const Value &v) {
+        axisOf(target, x)->setAxisMinorGridLineColor(v.color);
+        changed(target);
+      }, QJsonValue(QJsonValue::Undefined), QStringLiteral("Colour of the minor grid lines."));
+  }
+  auto hide = [=](const QString &side, std::function<bool(PlotItem *)> get, std::function<void(PlotItem *, bool)> set) {
+    return rw(QStringLiteral("hide_") + side, t(K::Bool),
+      [=](const Target &target) { return get(plotOf(target)); },
+      [=](Context &, const Target &target, const Value &v) {
+        set(plotOf(target), v.b);
+        changed(target);
+      }, false, QStringLiteral("Hide the margin and labels on the %1 (Hide Margins and Labels).").arg(side));
+  };
+  plot.props << hide(QStringLiteral("top"), [](PlotItem *p) { return p->manuallyHideTopAxisLabel(); },
+                     [](PlotItem *p, bool b) { p->setManuallyHideTopAxisLabel(b); });
+  plot.props << hide(QStringLiteral("bottom"), [](PlotItem *p) { return p->manuallyHideBottomAxisLabel(); },
+                     [](PlotItem *p, bool b) { p->setManuallyHideBottomAxisLabel(b); });
+  plot.props << hide(QStringLiteral("left"), [](PlotItem *p) { return p->manuallyHideLeftAxisLabel(); },
+                     [](PlotItem *p, bool b) { p->setManuallyHideLeftAxisLabel(b); });
+  plot.props << hide(QStringLiteral("right"), [](PlotItem *p) { return p->manuallyHideRightAxisLabel(); },
+                     [](PlotItem *p, bool b) { p->setManuallyHideRightAxisLabel(b); });
+  plot.props << ro(QStringLiteral("legend"), TypeDesc::handle(QStringLiteral("legend"), true),
+    [=](const Target &target) -> QJsonValue {
+      PlotItem *p = plotOf(target);
+      return p->showLegend() ? QJsonValue(p->legend()->shortName()) : QJsonValue(QJsonValue::Null);
+    }, QStringLiteral("Its legend, or null (create one with a legend object, or show_legend)."));
+  plot.props << ro(QStringLiteral("shared_axis_box"), TypeDesc::handle(QStringLiteral("shared_axis_box"), true),
+    [=](const Target &target) -> QJsonValue {
+      PlotItem *p = plotOf(target);
+      return p->isInSharedAxisBox() && p->sharedAxisBox() ? QJsonValue(p->sharedAxisBox()->shortName())
+                                                         : QJsonValue(QJsonValue::Null);
+    }, QStringLiteral("The shared-axis box holding it, or null."));
+
+  for (bool xToY : {true, false}) {
+    MethodInfo m;
+    m.name = xToY ? QStringLiteral("normalize_x_to_y") : QStringLiteral("normalize_y_to_x");
+    m.doc = xToY ? QStringLiteral("Zoom the x axis so that a unit on it is as long as on the y axis "
+                                  "(Normalize X Axis to Y Axis).")
+                 : QStringLiteral("Zoom the y axis so that a unit on it is as long as on the x axis "
+                                  "(Normalize Y Axis to X Axis).");
+    m.call = [=](Context &, const Target &target, const QHash<QString, Value> &) -> QJsonValue {
+      xToY ? plotOf(target)->zoomNormalizeXtoY() : plotOf(target)->zoomNormalizeYtoX();
+      return QJsonValue();
+    };
+    plot.methods << m;
+  }
+
   MethodInfo add;
   add.name = QStringLiteral("add");
   add.doc = QStringLiteral("Show a curve or image in this plot.");
@@ -1867,35 +2157,18 @@ void addViewItems(Registry &r) {
   plot.methods << autoZoom;
 
   plot.create = [](Context &, const QHash<QString, Value> &props) {
-    MainWindow *mw = mainWindow();
-    if (!mw) {
-      fail(ErrorCode::Internal, QStringLiteral("no main window"));
-    }
-    const QList<View *> views = mw->tabWidget()->views();
-    int tab = views.indexOf(mw->tabWidget()->currentView());
-    if (props.contains(QStringLiteral("tab"))) {
-      tab = int(props.value(QStringLiteral("tab")).i);
-      if (tab < 0 || tab >= views.size()) {
-        fail(ErrorCode::InvalidParams, QStringLiteral("there is no tab %1 (%2 tabs)").arg(tab).arg(views.size()),
-             paramData(QStringLiteral("tab")));
-      }
-    }
-    View *view = views.at(tab);
+    View *view = tabView(props);
     CreatePlotForCurve *cmd = new CreatePlotForCurve(view);
     cmd->createItem();
     PlotItem *p = static_cast<PlotItem *>(cmd->item());
     const bool placed = props.contains(QStringLiteral("pos")) || props.contains(QStringLiteral("size"));
     if (placed) {
       // Not in a layout: the item goes straight into the scene, as one
-      // drawn with the mouse does.
+      // drawn with the mouse does.  pos and size are applied next.
       view->scene()->addItem(p);
       view->configurePlotFontDefaults(p);
-      const Value pos = props.value(QStringLiteral("pos"));
-      const Value size = props.value(QStringLiteral("size"));
-      placeItem(p, props.contains(QStringLiteral("pos")) ? pos.x : 0.5,
-                props.contains(QStringLiteral("pos")) ? pos.y : 0.5,
-                props.contains(QStringLiteral("size")) ? size.x : 0.5,
-                props.contains(QStringLiteral("size")) ? size.y : 0.5);
+      setTabSize(p, 0.5, 0.5);
+      setTabCenter(p, 0.5, 0.5);
     } else {
       view->resetPlotFontSizes(p);
       view->configurePlotFontDefaults(p);
@@ -1906,6 +2179,7 @@ void addViewItems(Registry &r) {
     return target;
   };
   r.add(documented(plot));
+  addViewItemTypes(r);
 }
 
 }  // namespace
@@ -2116,6 +2390,7 @@ void registerTypes(Registry &registry) {
   addObject(registry);
   addDataSource(registry);
   addIpcSource(registry);
+  addSourceOptions(registry);
   addVectors(registry);
   addScalarsAndStrings(registry);
   addMatrices(registry);

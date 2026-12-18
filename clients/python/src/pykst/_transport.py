@@ -26,7 +26,7 @@ from . import errors
 log = logging.getLogger("pykst")
 
 #: Protocol versions this client speaks, best first.
-PROTOCOL_VERSIONS = ["0.6"]
+PROTOCOL_VERSIONS = ["0.7"]
 
 # Section 7 of the spec: ping when a response is slow, give up when pings
 # go unanswered.
@@ -206,6 +206,42 @@ class Connection:
         by_id = {r.get("id"): r for r in response}
         return [by_id.get(i, {"id": i, "error": {"code": -32603, "message": "no response",
                                                   "data": {"name": "internal"}}}) for i in ids]
+
+    # Pipelining: several requests in flight, answers taken later (e.g. a stream's appends).
+
+    def send_request(self, method: str, params: Optional[dict] = None) -> int:
+        """Sends a request without waiting; returns its id. Take the answer with
+        :meth:`take_response` or :meth:`wait_response` (each answer is taken once)."""
+        rid = self.new_id()
+        message = {"jsonrpc": "2.0", "id": rid, "method": method}
+        if params:
+            message["params"] = params
+        with self._cv:
+            self._waiting[rid] = rid
+        try:
+            self._send(message)
+        except BaseException:
+            self._forget([rid])
+            raise
+        return rid
+
+    def take_response(self, rid: int) -> Optional[dict]:
+        """The response to a request sent with :meth:`send_request`, if it has arrived; else ``None``."""
+        with self._cv:
+            if rid not in self._responses:
+                return None
+            self._waiting.pop(rid, None)
+            return self._responses.pop(rid)
+
+    def wait_response(self, rid: int, method: str = "request", timeout: Optional[float] = None) -> dict:
+        """Waits for the response to a request sent with :meth:`send_request` (pinging a slow
+        kst, as :meth:`request` does) and returns it, error or not."""
+        return self._wait([rid], rid, timeout, method)
+
+    def wait_closed(self, timeout: Optional[float] = None) -> bool:
+        """Waits until the connection has closed; returns whether it has."""
+        with self._cv:
+            return self._cv.wait_for(lambda: self._closed, timeout)
 
     def notify(self, method: str, params: Optional[dict] = None) -> None:
         """Sends a request without id: kst sends no response."""

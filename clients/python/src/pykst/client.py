@@ -9,6 +9,7 @@ methods (``k.data_vector(...)``) are generated from kst's ``describe`` into
 from __future__ import annotations
 
 import os
+import re
 import threading
 from collections import namedtuple
 from typing import Any, Callable, Dict, List, Optional, Sequence, Type, Union
@@ -17,6 +18,9 @@ import numpy as np
 
 from . import errors
 from ._transport import Connection, decode_float, encode_float
+
+# A name with a URL scheme (ssdb://host:port): a data source that is not a file.
+_URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 
 if False:   # typing only
     from ._interaction import Action  # noqa: F401
@@ -155,7 +159,7 @@ class Batch:
     def send(self) -> None:
         if not self.messages:
             return
-        responses = self._client._conn.batch(self.messages)
+        responses = self._client._connection().batch(self.messages)
         for p, response in zip(self.pending, responses):
             p.done = True
             if "error" in response:
@@ -185,6 +189,11 @@ class Client:
         self._live: Any = None
         self._live_lock = threading.Lock()
         self._actions: Dict[str, Any] = {}   # id -> Action
+        # How kst was found (pykst.connect's rule or pykst.start's arguments), for reconnect().
+        self._how: Optional[Dict[str, Any]] = None
+        self._auto_reconnect = False
+        self._reconnect_lock = threading.RLock()
+        self._closing = False   # close() or reconnect() is closing the connection on purpose
 
     # connection ---------------------------------------------------------------
 
@@ -208,10 +217,35 @@ class Client:
     def close(self) -> None:
         """Closes the connection. A kst started by :func:`pykst.start` then exits, unless it was
         started with ``keep=True``."""
+        self._closing = True
         self._conn.close()
         if self._process is not None:
             self._process.finish()
             self._process = None
+
+    @property
+    def connected(self) -> bool:
+        """Whether the connection to kst is open."""
+        return not self._conn.closed
+
+    def reconnect(self, timeout: float = 30.0, restart: bool = False) -> None:
+        """Connects again after kst quit, crashed or was restarted.
+
+        kst is found by the rule this client was made with: the same session name, ``file=``
+        or socket (see :func:`pykst.connect`). ``restart=True`` starts kst again, with the same
+        arguments, if pykst started it (:func:`pykst.start`) and it is no longer running.
+        Waits up to ``timeout`` seconds for kst.
+
+        What the client had set up is restored: its name, what it watches (:meth:`watch`,
+        :meth:`on`) and its actions (:meth:`action`, with the same handlers). Objects keep
+        their handles: if kst opened the same .kst file they are the same objects again;
+        otherwise using one raises :class:`pykst.NoSuchObject`. Temporary objects are gone.
+        Streams are not reopened: call :meth:`pykst.Stream.reopen` on each when its producer is
+        ready. ``@k.on("reconnect")`` callbacks run (in this thread) once it is done;
+        ``@k.on("disconnect")`` callbacks ran when the connection was lost.
+        """
+        from ._reconnect import reconnect
+        reconnect(self, timeout=timeout, restart=restart)
 
     def __enter__(self) -> "Client":
         return self
@@ -225,7 +259,14 @@ class Client:
 
     def request(self, method: str, params: Optional[dict] = None, timeout: Optional[float] = None) -> Any:
         """Sends any request as is and returns its result (the escape hatch)."""
-        return self._conn.request(method, params, timeout)
+        return self._connection().request(method, params, timeout)
+
+    def _connection(self) -> Connection:
+        """The connection, reconnected first if ``auto_reconnect`` is on and it is known to be gone."""
+        if self._auto_reconnect and self._conn.closed:
+            from ._reconnect import ensure_connected
+            ensure_connected(self)
+        return self._conn
 
     # IPC data sources (section 11) ---------------------------------------------
 
@@ -242,7 +283,7 @@ class Client:
         kst's machine's RAM if smaller). Opening a source again starts a new run.
         """
         from ._stream import Stream
-        return Stream(self.socket, name, fields, scalars=scalars, strings=strings,
+        return Stream(lambda: self.socket, name, fields, scalars=scalars, strings=strings,
                       buffer_frames=buffer_frames, buffer_bytes=buffer_bytes)
 
     def streams(self) -> List[dict]:
@@ -296,8 +337,9 @@ class Client:
     def on(self, kind: str) -> Callable[[Callable], Callable]:
         """Decorator: calls the function with each event of ``kind`` in a pykst thread:
         ``"data"``, ``"ui"``, ``"reset"`` (a new session generation), ``"click"``
-        (:class:`pykst.ClickEvent`) or ``"range"`` (:class:`pykst.RangeEvent`, one call per
-        zoomed plot)::
+        (:class:`pykst.ClickEvent`), ``"range"`` (:class:`pykst.RangeEvent`, one call per
+        zoomed plot), ``"disconnect"`` (the connection to kst was lost) or ``"reconnect"``
+        (:meth:`reconnect` is done)::
 
             @k.on("data")
             def check(ev):
@@ -311,6 +353,10 @@ class Client:
 
         Callbacks run one at a time, in the order events arrive; a slow one delays the rest.
         They may make requests. Anything they share with other threads needs the usual care.
+
+        An ``async def`` callback runs on the asyncio event loop that was running when it was
+        registered (in Jupyter, the notebook's), so it can ``await``; registering one with no
+        loop running raises RuntimeError. What it raises is logged.
         """
         from ._live import add_handler
 
@@ -318,6 +364,32 @@ class Client:
             add_handler(self, kind, fn)
             return fn
         return register
+
+    # asyncio ----------------------------------------------------------------------
+
+    async def call_async(self, method: str, params: Optional[dict] = None) -> Any:
+        """Any request, awaited: the low-level :meth:`request` without blocking the event loop."""
+        import asyncio
+        return await asyncio.get_running_loop().run_in_executor(None, lambda: self.request(method, params))
+
+    async def wait_for_data_async(self) -> None:
+        """:meth:`wait_for_data`, awaited."""
+        import asyncio
+        await asyncio.get_running_loop().run_in_executor(None, self.wait_for_data)
+
+    async def export_async(self, file: "str | os.PathLike | None" = None, **kwargs: Any) -> Any:
+        """:meth:`export`, awaited."""
+        import asyncio
+        return await asyncio.get_running_loop().run_in_executor(None, lambda: self.export(file, **kwargs))
+
+    async def wait_closed(self) -> None:
+        """Waits until the connection to kst closes (kst quit, or :meth:`close`)."""
+        import asyncio
+        loop = asyncio.get_running_loop()
+        closed = asyncio.Event()
+        conn = self._conn
+        conn.add_close_handler(lambda: loop.call_soon_threadsafe(closed.set) if not loop.is_closed() else None)
+        await closed.wait()
 
     def run_forever(self) -> None:
         """Waits, running callbacks (:meth:`on`), until kst closes the connection,
@@ -402,12 +474,12 @@ class Client:
     def _read(self, method: str, params: dict) -> Any:
         if self._batch is not None:
             raise errors.PykstError(f"{method}: cannot read inside a batch")
-        return self._conn.request(method, params)
+        return self._connection().request(method, params)
 
     def _write(self, method: str, params: dict) -> Any:
         if self._batch is not None:
             return self._batch.add(method, params)
-        return self._conn.request(method, params)
+        return self._connection().request(method, params)
 
     # objects ------------------------------------------------------------------
 
@@ -513,6 +585,9 @@ class Client:
                 except (TypeError, ValueError):
                     raise errors.PykstError(f"kst takes arrays of numbers, not of {array.dtype}") from None
             return array
+        if kind == "image" and isinstance(value, (bytes, bytearray, memoryview)):
+            # The file's bytes, sent as a u1 blob (a path is sent as a string).
+            return np.frombuffer(bytes(value), dtype=np.uint8)
         if isinstance(value, np.ndarray):
             return value.item() if value.ndim == 0 else self._encode(desc, value.tolist())
         if kind == "handle" and (desc or {}).get("or_value") and isinstance(value, str):
@@ -524,10 +599,10 @@ class Client:
             return value._ref_or_handle()
         if value is None:
             return None
-        if kind == "path" or isinstance(value, os.PathLike):
+        if kind in ("path", "image") or isinstance(value, os.PathLike):
             path = os.fspath(value)
-            if isinstance(path, str) and path.startswith("IPC:"):
-                return path  # an IPC data source, not a file
+            if isinstance(path, str) and (path.startswith("IPC:") or _URL.match(path)):
+                return path  # an IPC data source or a server (ssdb://host:port), not a file
             # Relative to this script, not to kst's working directory.
             return os.path.abspath(path)
         if isinstance(value, bool) or isinstance(value, str):
@@ -555,6 +630,8 @@ class Client:
             return tuple(decode_float(v) for v in value)
         if kind == "list":
             return [self._decode(desc.get("items"), v) for v in value]
+        if kind == "image":
+            return np.asarray(value, dtype=np.uint8).tobytes()
         if kind == "object" and name in ("outputs", "inputs"):
             return {k: self._wrap(v) for k, v in value.items()}
         return value
@@ -670,6 +747,17 @@ class Client:
     def wait_for_data(self) -> None:
         """Runs an update cycle now and returns when data sources have been read."""
         self._write("session.wait_for_data", {})
+
+    def data_range(self, action: str, scale: Optional[float] = None) -> None:
+        """The *Range* menu, applied to every data vector and matrix.
+
+        ``action`` is ``"back"`` or ``"forward"`` (by ``scale`` of the range shown, default 1;
+        0.2 is the small step), ``"read_from_end"`` (count from end), ``"read_to_end"``, or
+        ``"reload"`` (re-read every data source)."""
+        params: Dict[str, Any] = {"action": action}
+        if scale is not None:
+            params["scale"] = float(scale)
+        self._write("session.data_range", params)
 
     def quit(self) -> None:
         """Quits kst without asking to save."""
