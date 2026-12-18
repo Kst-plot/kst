@@ -2479,8 +2479,11 @@ zooming together.
 | `share_y` | bool | from the plots | the plots share their y axis |
 
 `share_x` and `share_y` both `false` → `invalid_params`: delete the box to
-break it. Given at creation, they are used as given; otherwise kst decides
-from the plots' ranges, as when the GUI makes a box.
+break it. Given at creation, they are used as given, and only the shared
+axes are matched: an axis not shared keeps each plot's own zoom (plots with
+no data yet all show the same range, which would otherwise look shared and
+be fixed). Otherwise kst decides from the plots' ranges, as when the GUI
+makes a box.
 
 - At creation the box takes the rectangle around its plots and lays them
   out as the GUI does. `tab`, `pos` or `size` given at creation →

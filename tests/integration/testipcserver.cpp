@@ -2821,6 +2821,25 @@ private Q_SLOTS:
     QVERIFY(viewItem(p1));
     QCOMPARE(viewItem(p1)->parentViewItem(), nullptr);
     QVERIFY(getProp(*c, p2, "shared_axis_box").isNull());
+
+    // A box made before its plots have data: the axis not shared still follows the data.
+    const QString v = createObject(*c, "generated_vector", obj({{"from", -3}, {"to", 5}, {"num_samples", 50}}));
+    const QString curve = createObject(*c, "curve", obj({{"x", v}, {"y", v}}));
+    const QString p3 = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.25}}, {"size", QJsonArray{1.0, 0.5}},
+                                                       {"x_zoom_mode", "auto"}, {"y_zoom_mode", "auto"}}));
+    const QString p4 = createObject(*c, "plot", obj({{"pos", QJsonArray{0.5, 0.75}}, {"size", QJsonArray{1.0, 0.5}},
+                                                       {"x_zoom_mode", "auto"}, {"y_zoom_mode", "auto"}}));
+    for (const QString &p : {p3, p4}) {
+      QVERIFY(c->call("object.call", obj({{"handle", p}, {"method", "add"}, {"args", obj({{"object", curve}})}}))
+                  .contains("result"));
+    }
+    createObject(*c, "shared_axis_box", obj({{"plots", QJsonArray{p3, p4}}, {"share_x", true}, {"share_y", false}}));
+    c->call("session.wait_for_data");
+    for (const QString &p : {p3, p4}) {
+      QCOMPARE(getProp(*c, p, "y_zoom_mode").toString(), QStringLiteral("auto"));
+      const QJsonArray y = getProp(*c, p, "y_range").toArray();
+      QVERIFY2(y.at(0).toDouble() <= -3 && y.at(1).toDouble() >= 5, qPrintable(p));
+    }
   }
 
   void viewItemsSaveAndOpen() {

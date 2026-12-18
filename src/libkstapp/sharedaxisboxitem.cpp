@@ -206,7 +206,7 @@ bool SharedAxisBoxItem::acceptItems() {
   return bReturn;
 }
 
-bool SharedAxisBoxItem::acceptPlots(const QList<PlotItem*> &plots) {
+bool SharedAxisBoxItem::acceptPlots(const QList<PlotItem*> &plots, bool fromRanges) {
   _loaded = true;
   _sharedPlots.clear();
   if (plots.isEmpty()) {
@@ -227,7 +227,9 @@ bool SharedAxisBoxItem::acceptPlots(const QList<PlotItem*> &plots) {
   }
   storePen(QPen(Qt::white));
   setBrush(Qt::white);
-  ViewGridLayout::updateProjections(this);
+  if (fromRanges) {
+    ViewGridLayout::updateProjections(this);
+  }
   _dirty = true;
   setPos(maxSize.topLeft());
   setViewRect(QRectF(mapFromParent(maxSize.topLeft()), mapFromParent(maxSize.bottomRight())));
@@ -323,6 +325,26 @@ void SharedAxisBoxItem::lockItems() {
   if (!list.isEmpty()) {
     storePen(QPen(Qt::white));
     //setBrush(Qt::white);
+  }
+}
+
+
+void SharedAxisBoxItem::matchSharedRanges() {
+  QRectF r;
+  bool first = true;
+  foreach (PlotItem *plotItem, _sharedPlots) {
+    const QRectF p = plotItem->projectionRect().normalized();
+    r = first ? p : r.united(p);
+    first = false;
+  }
+  foreach (PlotItem *plotItem, _sharedPlots) {
+    if (_shareX && _shareY) {
+      plotItem->zoomFixedExpression(r, true);
+    } else if (_shareX) {
+      plotItem->zoomXRange(r, true);
+    } else if (_shareY) {
+      plotItem->zoomYRange(r, true);
+    }
   }
 }
 

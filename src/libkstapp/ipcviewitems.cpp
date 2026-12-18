@@ -1075,10 +1075,14 @@ void addSharedAxisBox(Registry &r) {
       box->setParentViewItem(parent);
     }
     box->setZValue(plots.first()->zValue());
-    box->acceptPlots(plots);
+    // share_x or share_y given: only the shared axes are matched, so an axis not shared keeps
+    // each plot's own zoom (plots with no data yet all show the same range, which would
+    // otherwise look like a shared one and be fixed).
     const bool x = props.contains(QStringLiteral("share_x")), y = props.contains(QStringLiteral("share_y"));
+    box->acceptPlots(plots, !x && !y);
     if (x || y) {
       box->setSharing(!x || props.value(QStringLiteral("share_x")).b, !y || props.value(QStringLiteral("share_y")).b);
+      box->matchSharedRanges();
     }
     box->updateRelativeSize();
     view->setPlotBordersDirty(true);

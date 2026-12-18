@@ -70,7 +70,11 @@ class SharedAxisBoxItem : public ViewItem
     // Takes these plots, as acceptItems() takes the plots under the box: for
     // scripts, which name them (devel-docs/ipc_protocol.md, section 13.3).
     // They must have the box's parent and be in no other shared-axis box.
-    bool acceptPlots(const QList<PlotItem*> &plots);
+    // Takes these plots (for scripts). fromRanges: share the axes the plots' ranges suggest,
+    // as acceptItems does; else leave the ranges to setSharing and matchSharedRanges.
+    bool acceptPlots(const QList<PlotItem*> &plots, bool fromRanges = true);
+    // Gives the plots the same range on the shared axes only; the others keep their own.
+    void matchSharedRanges();
     void lockItems();
 
     void shareXAxis();
