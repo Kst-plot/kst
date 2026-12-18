@@ -13,9 +13,14 @@ range-limited curve data, session scripts; protocol version `0.6`; section
 12) **reviewed 2026-12-15**. Phase 6 additions (view items, shared-axis
 boxes, the rest of the plot dialog, data source options, the data range;
 client asyncio, `reconnect()`, Jupyter display and `pykst.pyplot`; protocol
-version `0.7`; section 13) **draft 2026-12-16, for review**.
+version `0.7`; section 13) **reviewed 2026-12-16**.
+**Protocol `1.0` (2026-12-18), the first stable version**, released with
+kst 3.3.0: protocol `0.7` as it stood, declared final. From 1.0 on the
+compatibility rule of section 5.1 holds: a `1.x` server speaks every older
+`1.m`, and new features come only as additions that clients find through
+`describe`. The `0.x` versions were development versions, never released;
+everything marked *(since 0.x)* below is part of 1.0.
 See `devel-docs/ipc_plan.md` for the design and its rationale.
-Until the protocol is declared final it stays at `0.x` and may change.
 
 This document is the normative description. The kst server, the Python client
 (`pykst`) and the Rust client (`kstrs`) are built against it; where they
@@ -285,13 +290,13 @@ connection first (`hello_required`).
 
 ```json
 {"jsonrpc": "2.0", "id": 0, "method": "hello",
- "params": {"protocol_versions": ["0.7"],
+ "params": {"protocol_versions": ["1.0"],
             "client": {"name": "pykst", "version": "3.0.0", "language": "python"}}}
 ```
 ```json
 {"jsonrpc": "2.0", "id": 0, "result": {
-  "protocol_version": "0.7",
-  "kst_version": "3.2.1",
+  "protocol_version": "1.0",
+  "kst_version": "3.3.0",
   "instance": {"id": "4711-1764950400123", "pid": 4711, "start_time": "2026-12-05T14:00:00.123Z"},
   "session": {"name": "flight", "file": "/home/u/flight.kst", "private": false,
               "headless": false, "socket": "/run/user/1000/kst/4711.sock"},
@@ -315,7 +320,8 @@ connection first (`hello_required`).
 - Compatibility rule: for `1.x` and later, a server speaking `M.n` also
   speaks every `M.m` with `m ≤ n`, so a client lists e.g. `["1.0"]` and works
   with any `1.x` server, feature-detecting through `describe`. During `0.x`
-  every minor version is treated as incompatible with every other.
+  (development only, before kst 3.3.0) every minor version was treated as
+  incompatible with every other. kst 3.3.0 speaks `1.0`.
 - `instance.id` changes whenever kst is restarted, even with the same pid or
   session name (scenario 10).
 - `hello` may be sent again; it re-negotiates and keeps the connection.
@@ -378,8 +384,8 @@ and docs are generated from it.
 ```
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
-  "protocol_version": "0.7",
-  "kst_version": "3.2.1",
+  "protocol_version": "1.0",
+  "kst_version": "3.3.0",
   "types": {
     "object": {
       "abstract": true, "inherits": null, "doc": "Base of every kst object.",

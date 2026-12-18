@@ -158,7 +158,7 @@
    "writes": true
   }
  },
- "protocol_version": "0.7",
+ "protocol_version": "1.0",
  "types": {
   "activity_level": {
    "abstract": false,

@@ -1,4 +1,4 @@
-//! Statistics of what you see: an interactive kstrs example (protocol 0.6, spec section 12).
+//! Statistics of what you see: an interactive kstrs example (protocol spec section 12).
 //!
 //! Plots a noisy signal with a few steps, then adds:
 //! - **Mean of visible samples** to curves' context menus (`Where::Curve`): the mean and
