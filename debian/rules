@@ -12,11 +12,29 @@ include /usr/share/dpkg/architecture.mk
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 export DEB_LDFLAGS_MAINT_APPEND="-Wl,--as-needed"
 
+# python3-pykst: pykst (clients/python) is built with pybuild next to kst's
+# CMake build. Its tests need a running kst, so they are not run here.
+export PYBUILD_NAME=pykst
+PYKST = --buildsystem=pybuild --sourcedirectory=clients/python
+
 %:
 	dh $@ --sourcedirectory=. --buildsystem=cmake
 
 override_dh_auto_configure:
 	dh_auto_configure -Scmake
+	dh_auto_configure $(PYKST)
+
+override_dh_auto_build:
+	dh_auto_build
+	dh_auto_build $(PYKST)
+
+override_dh_auto_install:
+	dh_auto_install
+	dh_auto_install $(PYKST) --destdir=debian/python3-pykst
+
+override_dh_auto_clean:
+	dh_auto_clean
+	dh_auto_clean $(PYKST)
 
 override_dh_shlibdeps:
 	dh_shlibdeps -l debian/kst/usr/lib/$(DEB_HOST_MULTIARCH)/kst/

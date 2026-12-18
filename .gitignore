@@ -18,6 +18,8 @@ debian/*.substvars
 debian/files
 debian/kst/
 debian/kst-doc/
+debian/python3-pykst/
+.pybuild/
 debian/debhelper-build-stamp
 
 # Build directories
