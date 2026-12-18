@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: None
+# SPDX-License-Identifier: CC0-1.0
+#
+# Publishes the scripting clients when a client tag is pushed to
+# github.com/Kst-plot/kst (only there, not on mirrors; kst's own tags, v*,
+# do nothing here):
+#
+#   pykst-v<version>  pykst to PyPI   (e.g. pykst-v3.0.0, pykst-v3.0.0rc1)
+#   kstrs-v<version>  kstrs to crates.io (e.g. kstrs-v0.1.1)
+#
+# Both use trusted publishing (OpenID Connect): no tokens are stored here.
+# PyPI: a trusted publisher for project pykst, workflow clients.yml,
+# environment "pypi". crates.io: a trusted publisher for crate kstrs, workflow
+# clients.yml, environment "crates-io" (crates.io needs the first version
+# published by hand). The tag must name the version in the package's files.
+# Steps and one-time setup: devel-docs/releasing_clients.md.
+name: Publish clients
+
+on:
+  push:
+    tags:
+      - "pykst-v*"
+      - "kstrs-v*"
+
+permissions: {}
+
+jobs:
+  pykst-build:
+    if: github.repository == 'Kst-plot/kst' && startsWith(github.ref_name, 'pykst-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check the tag names pykst's version
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' clients/python/src/pykst/__init__.py)
+          echo "tag ${GITHUB_REF_NAME}, pykst ${version}"
+          test "${GITHUB_REF_NAME}" = "pykst-v${version}"
+      - name: Build the sdist and wheel
+        run: |
+          python -m pip install build twine
+          python -m build --outdir dist clients/python
+          python -m twine check --strict dist/*
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pykst-dist
+          path: dist/
+
+  pykst-publish:
+    needs: pykst-build
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pykst
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pykst-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  kstrs-publish:
+    if: github.repository == 'Kst-plot/kst' && startsWith(github.ref_name, 'kstrs-v')
+    runs-on: ubuntu-24.04
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/kstrs
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: clients/rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tag names kstrs's version
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          echo "tag ${GITHUB_REF_NAME}, kstrs ${version}"
+          test "${GITHUB_REF_NAME}" = "kstrs-v${version}"
+          # A version published by hand (the first one must be) is tagged too: skip it.
+          status=$(curl -s -o /dev/null -w '%{http_code}' -A 'kst release workflow' \
+                   "https://crates.io/api/v1/crates/kstrs/${version}")
+          if [ "$status" = 200 ]; then
+            echo "kstrs ${version} is already on crates.io: nothing to publish"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Package (builds the packed crate)
+        run: cargo package
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: steps.version.outputs.publish == 'true'
+        id: auth
+      - name: Publish
+        if: steps.version.outputs.publish == 'true'
+        run: cargo publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

@@ -13,18 +13,22 @@ batch jobs.
 
 <para>
 Scripts talk to &kst; over a local socket, using &kst;'s scripting protocol.
-There are client libraries for two languages, in the <filename>clients</filename>
-directory of &kst;'s sources:
+There are client libraries for two languages, developed in the
+<filename>clients</filename> directory of &kst;'s sources:
 </para>
 
 <itemizedlist>
   <listitem><para>
-    <application>pykst</application>, for Python 3. Its manual
-    (<filename>clients/python/docs</filename>) describes connecting to &kst;,
-    creating objects, live data, and every type and property, with examples.
+    <application>pykst</application>, for Python 3: <command>pip install pykst</command>,
+    or on Ubuntu with &kst; from the &kst; PPA, the <filename>python3-pykst</filename>
+    package. Its manual (<ulink url="https://pykst.readthedocs.io/">pykst.readthedocs.io</ulink>)
+    describes connecting to &kst;, creating objects, live data, and every type
+    and property, with examples.
   </para></listitem>
   <listitem><para>
-    <application>kstrs</application>, for Rust (<filename>clients/rust</filename>).
+    <application>kstrs</application>, for Rust: <literal>kstrs</literal> on crates.io
+    (<command>cargo add kstrs</command>), documented on
+    <ulink url="https://docs.rs/kstrs">docs.rs/kstrs</ulink>.
   </para></listitem>
 </itemizedlist>
 

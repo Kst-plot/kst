@@ -4,6 +4,10 @@ Remotes: `origin` is invent.kde.org (the main repo), `github` is the GitHub mirr
 Launchpad imports. Only make a release if something has changed. Every release needs a new
 version number.
 
+The scripting clients, pykst (PyPI and the `python3-pykst` deb built here) and kstrs
+(crates.io), have versions of their own and a checklist of their own:
+`releasing_clients.md`, which also says where they fit into the steps below.
+
 ## 1. Merge the feature branch and bump the version (master)
 
     git switch master
