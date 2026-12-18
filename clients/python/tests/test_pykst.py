@@ -1521,6 +1521,8 @@ class TestPyplot(unittest.TestCase):
         self.assertEqual(list(c.x.values), [0.0, 1.0, 2.0])
         e = plt.errorbar([1, 2, 3], [1, 4, 9], yerr=0.5)
         self.assertEqual(list(e.y_error.values), [0.5, 0.5, 0.5])
+        self.assertEqual(e.y_minus_error, e.y_error)   # symmetric: kst draws only + without it
+        self.assertIsNone(e.x_error)
         with self.assertRaises(ValueError):
             plt.plot([1, 2], [1, 2], "q")
 

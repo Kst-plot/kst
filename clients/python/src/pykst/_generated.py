@@ -1259,8 +1259,8 @@ class Curve(Relation):
 
     @property
     def x_error(self) -> Optional["Vector"]:
-        """Error bars in x (symmetric, or the + side if x_minus_error is set); None for no error
-        bars. Default: None.
+        """The + side of error bars in x; None for none. For symmetric error bars set x_minus_error
+        to the same vector. Default: None.
         """
         return self._get("x_error")
 
@@ -1270,8 +1270,8 @@ class Curve(Relation):
 
     @property
     def y_error(self) -> Optional["Vector"]:
-        """Error bars in y (symmetric, or the + side if y_minus_error is set); None for no error
-        bars. Default: None.
+        """The + side of error bars in y; None for none. For symmetric error bars set y_minus_error
+        to the same vector. Default: None.
         """
         return self._get("y_error")
 
@@ -1281,7 +1281,9 @@ class Curve(Relation):
 
     @property
     def x_minus_error(self) -> Optional["Vector"]:
-        """The - side of asymmetric x error bars; None to use x_error for both. Default: None."""
+        """The - side of error bars in x; None for none (only the + side is drawn). The same vector
+        as x_error: symmetric error bars. Default: None.
+        """
         return self._get("x_minus_error")
 
     @x_minus_error.setter
@@ -1290,7 +1292,9 @@ class Curve(Relation):
 
     @property
     def y_minus_error(self) -> Optional["Vector"]:
-        """The - side of asymmetric y error bars; None to use y_error for both. Default: None."""
+        """The - side of error bars in y; None for none (only the + side is drawn). The same vector
+        as y_error: symmetric error bars. Default: None.
+        """
         return self._get("y_minus_error")
 
     @y_minus_error.setter
@@ -6009,14 +6013,14 @@ class Client(_client.Client):
                 back on.
             ignore_in_auto_scale: Leave it out when the plot scales its axes automatically.
                 Default: False.
-            x_error: Error bars in x (symmetric, or the + side if x_minus_error is set); None
-                for no error bars. Default: None.
-            y_error: Error bars in y (symmetric, or the + side if y_minus_error is set); None
-                for no error bars. Default: None.
-            x_minus_error: The - side of asymmetric x error bars; None to use x_error for both.
-                Default: None.
-            y_minus_error: The - side of asymmetric y error bars; None to use y_error for both.
-                Default: None.
+            x_error: The + side of error bars in x; None for none. For symmetric error bars set
+                x_minus_error to the same vector. Default: None.
+            y_error: The + side of error bars in y; None for none. For symmetric error bars set
+                y_minus_error to the same vector. Default: None.
+            x_minus_error: The - side of error bars in x; None for none (only the + side is
+                drawn). The same vector as x_error: symmetric error bars. Default: None.
+            y_minus_error: The - side of error bars in y; None for none (only the + side is
+                drawn). The same vector as y_error: symmetric error bars. Default: None.
             color: Colour of lines and points: a name ("red") or "#rrggbb". Default: the next
                 colour of kst's sequence.
             line_width: Line width, in points. Default: 1.

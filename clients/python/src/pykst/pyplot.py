@@ -259,10 +259,11 @@ def errorbar(x: Any, y: Any, yerr: Any = None, xerr: Any = None, fmt: str = "", 
         if isinstance(e, KstObject):
             return e
         return _vector(np.broadcast_to(np.asarray(e, dtype=np.float64), (n,)))
+    # kst draws only the + side unless the - side is set; the same vector both ways is symmetric.
     if yerr is not None:
-        props["y_error"] = err(yerr)
+        props["y_error"] = props["y_minus_error"] = err(yerr)
     if xerr is not None:
-        props["x_error"] = err(xerr)
+        props["x_error"] = props["x_minus_error"] = err(xerr)
     c = k.curve(x=xv, y=yv, **props)
     gca().add(object=c)
     return c
