@@ -1,8 +1,9 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
 Status (2026-12-22): **phases 0 to 6 are merged into master** (phase 6
-merged 2026-12-17; its spec is `ipc_protocol.md` section 13). The ssdb
-source options still need a hand-test with an ssdb build. **Packaging is
+merged 2026-12-17; its spec is `ipc_protocol.md` section 13; all its
+hand-tests passed, the ssdb source options last, by the user from pykst on
+2026-12-22). **Packaging is
 built and tested** (decisions under "Clients"; steps in
 `releasing_clients.md`): pykst 3.0.0rc1, to test the publishing workflow
 right before the release, then pykst 3.0.0 and kstrs 0.1.0 with kst 3.3.0;
@@ -815,7 +816,7 @@ Principles:
 | **3 Live** | subscriptions, session events, temporary objects + `replace=True`, `notify()`, `connect(file=…)` | most of **iii** alerts (started by hand) | done, merged 2026-12-14 (protocol `0.4`); before the 3.3.0 release |
 | **4 Streams** | stream data source, kstrs streaming API | **ii** simulation | done, merged 2026-12-15 (protocol `0.5`): `IPC:<name>` data sources, `stream.*`, kstrs and pykst streams; hand-tested |
 | **5 Interaction** | view events, client actions (menus, toolbar), session-launched scripts with trust prompt; the selection tool is deferred (decided 2026-12-15): context-action events carry the plot's visible x range instead | **v** selection fitting, **iii** fully | done, merged 2026-12-16 (protocol `0.6`, `ipc_protocol.md` section 12): `action.*`, `view.clicked`/`view.range_changed`, `curve.data`, session scripts (trust per folder + command; *File → Session Scripts...*; `--run-session-scripts`); pykst and kstrs; hand-tested |
-| **6 Rest** | view items (label, legend, box, circle, ellipse, line, arrow, picture, svg) with explicit parents, shared-axis boxes, the rest of the plot dialog's axis tab, ASCII and ssdb source options, the data-range menu; pykst asyncio (events and waits), `reconnect()`, `_repr_png_`, `pykst.pyplot`; kstrs `reconnect()`; zoom hooks instead of polling, `.kst` files with unknown elements; protocol `0.7`, `ipc_protocol.md` section 13 (scope agreed 2026-12-16). As built: data source options through a new optional plugin interface (`ScriptOptionsDataSourcePluginInterface`), so other plugins can add theirs; Lock Position to Data now right on log and reversed axes (GUI too); `data_source` also opens non-file sources (`ssdb://`); pyplot plots get a blank title; a tour notebook (`clients/python/examples/notebook`). Found in hand-tests: a new plot copied every axis setting of the first plot on its tab, zoom included; it now copies only the look (fonts, pens, grid, ticks), GUI too; a shared-axis box with `share_x`/`share_y` made before data arrived fixed the unshared axis; pyplot `errorbar` drew only the + side | — | merged 2026-12-17; ssdb options hand-test pending (needs an ssdb build) |
+| **6 Rest** | view items (label, legend, box, circle, ellipse, line, arrow, picture, svg) with explicit parents, shared-axis boxes, the rest of the plot dialog's axis tab, ASCII and ssdb source options, the data-range menu; pykst asyncio (events and waits), `reconnect()`, `_repr_png_`, `pykst.pyplot`; kstrs `reconnect()`; zoom hooks instead of polling, `.kst` files with unknown elements; protocol `0.7`, `ipc_protocol.md` section 13 (scope agreed 2026-12-16). As built: data source options through a new optional plugin interface (`ScriptOptionsDataSourcePluginInterface`), so other plugins can add theirs; Lock Position to Data now right on log and reversed axes (GUI too); `data_source` also opens non-file sources (`ssdb://`); pyplot plots get a blank title; a tour notebook (`clients/python/examples/notebook`). Found in hand-tests: a new plot copied every axis setting of the first plot on its tab, zoom included; it now copies only the look (fonts, pens, grid, ticks), GUI too; a shared-axis box with `share_x`/`share_y` made before data arrived fixed the unshared axis; pyplot `errorbar` drew only the + side | — | merged 2026-12-17; hand-tested (ssdb options by the user from pykst, 2026-12-22) |
 
 **Phase 2 as built (2026-12-10).** Decisions taken while specifying and
 building it, beyond the plan above:

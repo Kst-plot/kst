@@ -44,8 +44,12 @@ repository or in GitHub.
 
 1. **GitHub environments.** github.com/Kst-plot/kst, *Settings → Environments*: create
    `pypi` and `crates-io`. In each, *Deployment branches and tags → Selected branches and
-   tags → Add rule*, type *Tag*: `pykst-v*` for `pypi`, `kstrs-v*` for `crates-io`, so
-   nothing else can publish through them. Optionally give each a required reviewer
+   tags → Add rule*, **Ref type: Tag** (the dialog defaults to *Branch*, and a branch rule
+   never matches a tag): `pykst-v*` for `pypi`, `kstrs-v*` for `crates-io`, so nothing else
+   can publish through them. With a branch rule, or with *Protected branches only*, the
+   publish job fails with "Tag ... is not allowed to deploy to pypi due to environment
+   protection rules"; nothing is uploaded. Fix the rule, then *Re-run failed jobs* on that
+   run (no new tag needed). Optionally give each a required reviewer
    (yourself), so a pushed tag waits for a click before it uploads.
 2. **PyPI.** Log in at pypi.org (with two-factor authentication). *Your account →
    Publishing → Add a new pending publisher*, GitHub: PyPI project name `pykst`, owner
@@ -117,7 +121,7 @@ that when pykst 3.0.0 appears there is a kst it can talk to.
 4. **UBUNTU-NOBLE** (`launchpad.md` step 4): merge master, translations, changelog entry
    `kst (3.3.0+ppa1)`, build locally, push to github; Launchpad build (step 5) for noble and
    resolute; wait until `kst`, `kst-doc` and `python3-pykst` are *published* in the PPA.
-5. **Clients**, both from the release commit of step 2:
+5. **Clients**, both from the release commit (the version bump of step 2, tagged `3.3.0`):
    - **kstrs 0.1.0 by hand**, the first version on crates.io: one-time setup step 3
      (`cargo publish` from `clients/rust` on that commit, then the trusted publisher for
      later versions).

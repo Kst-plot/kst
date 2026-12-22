@@ -156,7 +156,7 @@ class PreparedDataSourcePluginInterface {
 // DataSource, DataSourcePluginInterface or the classes they use, changing class
 // layouts, or changing signatures plugins call or override. Keep the
 // kst-datasource-abi-N Provides in debian/control in sync.
-#define KST_DATASOURCE_IID "com.kst.DataSourcePluginInterface/4"
+#define KST_DATASOURCE_IID "com.kst.DataSourcePluginInterface/5"
 
 Q_DECLARE_INTERFACE(Kst::PluginInterface, "com.kst.PluginInterface/2.0")
 Q_DECLARE_INTERFACE(Kst::DataSourcePluginInterface, KST_DATASOURCE_IID)

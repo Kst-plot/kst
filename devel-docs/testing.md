@@ -46,14 +46,13 @@ CTest runs every test with the offscreen Qt platform (set it yourself when runni
 directly). No test touches your own Kst settings: each redirects them to a temporary directory.
 
 **SSDB tests** are built only when the SSDB plugin is, which needs the Rust workspace next to
-kst (`../ss/cmd-tlm`). They also need the database binaries:
+kst (`../ss/cmd-tlm`) and cargo. The build then also makes the programs they run, `database`
+and `ssdb-synth` (`cargo build --release -p database -p ssdb-synth` in the workspace, at every
+build; cargo does nothing when they are current). Without the workspace, or with
+`-DSSDB_WORKSPACE_ROOT=` (empty), none of this is built and the SSDB tests don't exist.
 
-    (cd ../ss/cmd-tlm && cargo build --release -p database -p ssdb-synth)
-
-Without them, the SSDB tests skip rather than fail.
-
-**Sanitizer build.** `build-asan/` is a second build with AddressSanitizer and UBSan, configured
-as shown in `launchpad.md` ("Tests before a release"). It catches memory errors and leaks. Two
+**Sanitizer build.** `build-asan/` is a second build with AddressSanitizer and UBSan, which
+`tests/prepush.sh` (below) configures when it is missing (see the script for the flags). It catches memory errors and leaks. Two
 things there don't fail a test, so check the output for them:
 
     ctest -V 2>&1 | grep -E "runtime error|SKIP"
@@ -84,8 +83,8 @@ because CI's Sphinx warns about things an older one accepts.
   `.kde-ci.yml` builds with `KST_BUILD_TESTS=ON`, and a failing test fails the pipeline. Its
   build image may lack optional libraries; tests that need a plugin it doesn't have skip.
 - **Before a push**, `tests/prepush.sh` (above) runs the suite in both builds.
-- **Before a release**, run the sanitizer build with the SSDB tests locally, as described in
-  `launchpad.md`.
+- **Before a release**, `tests/prepush.sh --latest-sphinx` with the SSDB workspace present, and
+  no skipped tests in its summary (`launchpad.md`, "Tests before a release").
 - **The Launchpad PPA never runs tests.** That is why `KST_BUILD_TESTS` is OFF by default. Don't
   switch to CMake's standard `BUILD_TESTING`, which defaults to ON.
 

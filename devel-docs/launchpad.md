@@ -4,9 +4,11 @@ Remotes: `origin` is invent.kde.org (the main repo), `github` is the GitHub mirr
 Launchpad imports. Only make a release if something has changed. Every release needs a new
 version number.
 
-The scripting clients, pykst (PyPI and the `python3-pykst` deb built here) and kstrs
-(crates.io), have versions of their own and a checklist of their own:
-`releasing_clients.md`, which also says where they fit into the steps below.
+This file is the release procedure to follow. The scripting clients, pykst (PyPI, and the
+`python3-pykst` deb built here) and kstrs (crates.io), have versions of their own; when a
+client is released with kst, the lines marked **Clients:** below and step 5b add what it
+needs. The one-time setup for PyPI, crates.io, GitHub and Read the Docs, and the details, are
+in `releasing_clients.md`.
 
 ## 1. Merge the feature branch and bump the version (master)
 
@@ -21,6 +23,13 @@ Then edit `./CMakeLists.txt` and bump at least one of these numbers:
 
 Then run the tests that KDE GitLab can't (see "Tests before a release" below) before you commit.
 
+**Clients:** in the same commit, set the version of each client released with kst:
+`__version__` in `clients/python/src/pykst/__init__.py` (e.g. `"3.0.0"`) and `version` in
+`clients/rust/Cargo.toml` (e.g. `"0.1.0"`). Then check what will be uploaded, against the kst
+just built (it builds, checks and tests the packages, uploads nothing):
+
+    clients/check_packages.sh /tmp/kst-packages build/bin/kst
+
 ### Tests before a release
 
 The unit and integration tests run on invent.kde.org for every push and merge request
@@ -33,25 +42,18 @@ leaks, UBSan for undefined behaviour) that includes the SSDB plugin:
 - the whole suite under the sanitizers;
 - the SSDB tests (label `ssdb`), which need the Rust workspace next to kst (`../ss/cmd-tlm`).
 
-Build the SSDB binaries the tests run, then build and test (create `build-asan` once, as shown):
+`tests/prepush.sh` runs both, and the normal suite as CI does (`testing.md`):
 
-    (cd ../ss/cmd-tlm && cargo build --release -p database -p ssdb-synth)
-    cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKST_BUILD_TESTS=ON \
-        -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-        -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-        -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined \
-        -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address,undefined \
-        -DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=address,undefined
-    cmake --build build-asan
-    cd build-asan && ctest --output-on-failure
+    tests/prepush.sh --latest-sphinx
 
-All tests must pass. Two things don't fail a test, so check them in the output:
+It builds `build/` and `build-asan/` (creating them if missing), and with the workspace found
+the build also makes the SSDB programs the tests run (`database`, `ssdb-synth`, with cargo).
+`--latest-sphinx` also builds pykst's manual with the newest Sphinx, as Read the Docs does.
 
-    ctest -V 2>&1 | grep -E "runtime error|SKIP"
-
-UBSan only prints `runtime error` lines. A test skips (`SKIP`) when what it needs is missing,
-such as an SSDB binary or an optional datasource plugin. Look at any line that shows up.
-Known leaks in Qt and in the equation parser are suppressed in `tests/lsan.supp`.
+All tests must pass. Its summary fails the run on UBSan `runtime error` lines and lists skipped
+tests. A test skips when what it needs is missing, such as the SSDB workspace or an optional
+datasource plugin: before a release, nothing should be listed. Known leaks in Qt and in the
+equation parser are suppressed in `tests/lsan.supp`.
 
 ## 2. Check the datasource plugin IID (only if datasource ABI changed)
 
@@ -119,6 +121,11 @@ suffix (`3.2.0+ppa2`) instead of the kst version. If the IID changed, update the
 line in `debian/control` too. Build problems usually mean editing `debian/control` (for example,
 its Build-Depends).  Get the date with `date -R`.
 
+**Clients:** the branch also builds `python3-pykst` (from `clients/python`), so the local test
+is best done with `tools/check-debs-in-podman.sh noble .` and then `resolute .` (from this
+checkout, one after the other): it builds the three debs, runs lintian, installs them in a
+fresh container and runs pykst's tests. Each takes about 15 minutes.
+
 Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble container), then:
 
     git commit -am "debian: 3.2.0+ppa1"   # includes the staged po/ files
@@ -132,12 +139,25 @@ Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble 
 2. Go to https://code.launchpad.net/~kst-plot/+recipes and log in. Choose the recipe (e.g.
    kst-noble2) and click "Request build(s)", the green link near the bottom left. Pick the series.
 3. Wait until the packages are *published* in the PPA, not just built. Check with
-   `apt-cache policy kst` after `add-apt-repository ppa:kst-plot/ppa`.
+   `apt-cache policy kst` after `add-apt-repository ppa:kst-plot/ppa`. There are three:
+   `kst`, `kst-doc` and `python3-pykst` (`apt-cache policy python3-pykst`).
+
+## 5b. Release the clients (when pykst or kstrs is released)
+
+Once the PPA has the new kst, so that `pip install pykst` finds a kst it can talk to: follow
+`releasing_clients.md`, "Release checklist", steps 5 to 7. In short: upload a kstrs version
+by hand if it is kstrs's first (`cargo publish`); push the tags `pykst-v<version>` and
+`kstrs-v<version>` (annotated, on the version-bump commit tagged in step 3) to both
+remotes, and the GitHub workflow publishes them; check PyPI, crates.io, docs.rs and Read
+the Docs; smoke-test as a user. For a kst release without a client release, skip this step.
 
 ## 6. Announce the release on invent.kde.org
 
 Go to https://invent.kde.org/graphics/kst-plot, then Releases, then New release. Choose the
 existing tag `3.2.0` (pushed in step 3) and write the release notes.
+
+**Clients:** mention what was released with it: `pip install pykst` and the `python3-pykst`
+package, kstrs on crates.io, and the manual at https://pykst.readthedocs.io/.
 
 ## 7. Separately built datasource packages
 

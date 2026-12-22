@@ -122,7 +122,8 @@ if (( LATEST_SPHINX )); then
   if [[ ! -x $venv/bin/python ]]; then
     python3 -m venv "$venv" || { fail "making $venv"; venv=""; }
   fi
-  if [[ -n $venv ]] && "$venv/bin/pip" install -q --upgrade sphinx; then
+  # NumPy because conf.py imports pykst (as clients/python/docs/requirements.txt says).
+  if [[ -n $venv ]] && "$venv/bin/pip" install -q --upgrade sphinx numpy; then
     ver=$("$venv/bin/python" -c 'import sphinx; print(sphinx.__version__)')
     if (cd "$ROOT/clients/python" && "$venv/bin/python" tools/build_docs.py "$NORMAL/clients-python-docs-latest"); then
       pass "pykst docs, Sphinx $ver"
