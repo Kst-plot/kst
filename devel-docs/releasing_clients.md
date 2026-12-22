@@ -121,7 +121,7 @@ that when pykst 3.0.0 appears there is a kst it can talk to.
 4. **UBUNTU-NOBLE** (`launchpad.md` step 4): merge master, translations, changelog entry
    `kst (3.3.0+ppa1)`, build locally, push to github; Launchpad build (step 5) for noble and
    resolute; wait until `kst`, `kst-doc` and `python3-pykst` are *published* in the PPA.
-5. **Clients**, both from the release commit of step 2:
+5. **Clients**, both from the release commit (the version bump of step 2, tagged `3.3.0`):
    - **kstrs 0.1.0 by hand**, the first version on crates.io: one-time setup step 3
      (`cargo publish` from `clients/rust` on that commit, then the trusted publisher for
      later versions).
