@@ -9,8 +9,9 @@ kst (3.3.0+ppa1) noble; urgency=medium
   * New package python3-pykst: the Python 3 client, pykst 3. The old
     script server and the Python 2 pykst are gone, and scripts written
     for them must be rewritten. --session-name replaces --serverName.
-  * The datasource plugin interface ID is now /5, so datasource plugins
-    built for 3.2 must be rebuilt. Provide kst-datasource-abi-5.
+  * The datasource plugin interface ID is now /5, so externally provided
+    datasource plugins (for example, ssdb) that were
+    built for 3.2 must be rebuilt. Provide kst-datasource-abi-5.  
   * New features:
     - Line widths are in points rather than pixels, so they look the
       same on high resolution screens and in exports. Widths in older
