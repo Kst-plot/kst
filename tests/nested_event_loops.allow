@@ -9,3 +9,9 @@ src/libkstapp/mainwindow.cpp|QMessageBox::warning(this, tr("Kst: Save Prompt")
 src/libkstapp/commandlineparser.cpp|QMessageBox::question(0, "Kst reading datafile"
 # fatalError (out of memory deep in a read): Abort/Ignore can't wait (aborts non-interactively)
 src/libkst/primitive.cpp|QMessageBox::critical(0, "A fatal error occurred"
+# The application's own event loop.
+src/kst/main.cpp|app.exec()
+# BadDatasourceDialog while a session loads (plan step g: resumable loading, or ask afterwards)
+src/libkstapp/datasourcepluginfactory.cpp|dialog.exec();
+# printText on Windows only (no console there)
+src/libkstapp/commandlineparser.cpp|box.exec();

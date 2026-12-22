@@ -37,6 +37,9 @@ class ArrowItemDialog : public LineItemDialog
 
     ArrowPropertiesTab *_propertiesTab;
     ArrowItem *_arrowItem;
+
+  protected:
+    void reloadFromTarget() override;
 };
 
 }

@@ -49,37 +49,32 @@ DialogLauncher::~DialogLauncher() {
 }
 
 
-void DialogLauncher::showVectorDialog(QString &vectorname, ObjectPtr objectPtr, bool modal) {
+void DialogLauncher::showVectorDialog(ObjectPtr objectPtr, AppliedFn applied, const QString &field) {
   Q_UNUSED(objectPtr);
-  Q_UNUSED(vectorname);
-  Q_UNUSED(modal);
+  Q_UNUSED(applied);
+  Q_UNUSED(field);
 }
 
 
-void DialogLauncher::showMatrixDialog(QString &matrixName, ObjectPtr objectPtr, bool modal) {
+void DialogLauncher::showMatrixDialog(ObjectPtr objectPtr, AppliedFn applied) {
   Q_UNUSED(objectPtr);
-  Q_UNUSED(matrixName);
-  Q_UNUSED(modal);
+  Q_UNUSED(applied);
 }
 
 
-void DialogLauncher::showScalarDialog(QString &scalarname, ObjectPtr objectPtr, bool modal) {
+void DialogLauncher::showScalarDialog(ObjectPtr objectPtr, AppliedFn applied) {
   Q_UNUSED(objectPtr);
-  Q_UNUSED(scalarname);
-  Q_UNUSED(modal);
+  Q_UNUSED(applied);
 }
 
 
-void DialogLauncher::showStringDialog(QString &scalarname, ObjectPtr objectPtr, bool modal) {
+void DialogLauncher::showStringDialog(ObjectPtr objectPtr, AppliedFn applied) {
   Q_UNUSED(objectPtr);
-  Q_UNUSED(scalarname);
-  Q_UNUSED(modal);
+  Q_UNUSED(applied);
 }
 
-void DialogLauncher::showDataSourceDialog(QString &datasourcename, ObjectPtr objectPtr, bool modal) {
+void DialogLauncher::showDataSourceDialog(ObjectPtr objectPtr) {
   Q_UNUSED(objectPtr);
-  Q_UNUSED(datasourcename);
-  Q_UNUSED(modal);
 }
 
 void DialogLauncher::showCurveDialog(ObjectPtr objectPtr, VectorPtr vector, PlotItemInterface *plotItem) {

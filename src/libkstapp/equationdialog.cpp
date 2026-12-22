@@ -26,6 +26,7 @@
 #include "updateserver.h"
 #include "dialogdefaults.h"
 #include "vector.h"
+#include "expressioncheck.h"
 
 #include <QPushButton>
 
@@ -34,9 +35,16 @@ namespace Kst {
 QString EquationDialog::_lastXVectorName;
 
 EquationTab::EquationTab(QWidget *parent)
-  : DataTab(parent) {
+  : DataTab(parent), _store(0L) {
 
   setupUi(this);
+
+  // Bad expressions are refused here, with a message saying what is wrong,
+  // rather than accepted and logged (devel-docs/messages_plan.md, §2).
+  _equationCheck = new ExpressionCheck(_equation, _equationMessage,
+                                       [this](const QString &text, QString *message) {
+    return !_store || Equation::check(_store, text, message);
+  });
 
   populateFunctionList();
 
@@ -58,6 +66,11 @@ EquationTab::EquationTab(QWidget *parent)
   connect(_doInterpolation, SIGNAL(clicked()), this, SIGNAL(modified()));
   connect(_curvePlacement->_noPlot, SIGNAL(toggled(bool)), _curveAppearance, SLOT(setDisabled(bool)));
   connect(UpdateServer::self(), SIGNAL(objectListsChanged()), this->_equation, SLOT(fillKstObjects()));
+  // An object the expression names may have come or gone.
+  connect(UpdateServer::self(), &UpdateServer::objectListsChanged, this, [this]() {
+    _equationCheck->refresh();
+    emit optionsChanged();
+  });
 
 }
 
@@ -134,7 +147,6 @@ void EquationTab::populateFunctionList() {
   Operators.push_back("EXP()");
   Operators.push_back("LN()");
   Operators.push_back("LOG()");
-  Operators.push_back("PLUGIN()");
 
   QList<CompletionCase> data;
   data.push_back(CompletionCase(""));
@@ -175,6 +187,11 @@ QString EquationTab::equation() const {
 
 bool EquationTab::equationDirty() const {
   return (!_equation->text().isEmpty());
+}
+
+
+bool EquationTab::equationValid(bool emptyAllowed) const {
+  return _equationCheck->isValid(emptyAllowed);
 }
 
 
@@ -221,6 +238,7 @@ CurvePlacement* EquationTab::curvePlacement() const {
 
 
 void EquationTab::setObjectStore(ObjectStore *store) {
+  _store = store;
   _equation->setObjectStore(store);
   _xVectors->setObjectStore(store);
 }
@@ -298,8 +316,8 @@ void EquationDialog::updateButtons() {
 
 
 bool EquationDialog::dialogValid() const {
-  bool valid = (_equationTab->xVectorSelected()) || (editMode() == EditMultiple);
-  return (valid);
+  const bool multiple = (editMode() == EditMultiple);
+  return (_equationTab->xVectorSelected() || multiple) && _equationTab->equationValid(multiple);
 }
 
 void EquationDialog::configureTab(ObjectPtr object) {
@@ -451,6 +469,12 @@ ObjectPtr EquationDialog::editExistingDataObject() const {
   }
 
   return dataObject();
+}
+
+
+
+void EquationDialog::configureFromObject() {
+  configureTab(dataObject());
 }
 
 }

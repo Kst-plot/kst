@@ -37,7 +37,9 @@
 
 extern int yyparse(Kst::ObjectStore *store);
 extern void *ParsedEquation;
-extern struct yy_buffer_state *yy_scan_string(const char*);
+extern struct yy_buffer_state *yy_scan_bytes(const char*, int);
+extern void yy_delete_buffer(struct yy_buffer_state *);
+typedef struct yy_buffer_state *YY_BUFFER_STATE;
 
 namespace Kst {
 
@@ -88,14 +90,20 @@ EventMonitorEntry::EventMonitorEntry(ObjectStore *store) : DataObject(store) {
 }
 
 void EventMonitorEntry::_initializeShortName() {
+  _shortName = 'A'+QString::number(_eventmonitornum);
+  if (_eventmonitornum>max_eventmonitornum)
+    max_eventmonitornum = _eventmonitornum;
+  _eventmonitornum++;
 }
 
 bool EventMonitorEntry::reparse() {
   _isValid = false;
   if (!_event.isEmpty()) {
     Equations::mutex().lock();
-    yy_scan_string(_event.toLatin1());
+    const QByteArray bytes = _event.toLatin1();
+    YY_BUFFER_STATE buffer = yy_scan_bytes(bytes.constData(), bytes.length());
     int rc = yyparse(store());
+    yy_delete_buffer(buffer);
     if (rc == 0) {
       _pExpression = static_cast<Equations::Node*>(ParsedEquation);
       Equations::Context ctx;
@@ -130,6 +138,7 @@ void EventMonitorEntry::save(QXmlStreamWriter &xml) {
   xml.writeAttribute("logelog", QVariant(_logELOG).toString());
   xml.writeAttribute("emailrecipients", _eMailRecipients);
   xml.writeAttribute("script", _script);
+  saveNameInfo(xml, VECTORNUM|SCALARNUM|EVENTMONITORNUM);
   xml.writeEndElement();
 }
 
@@ -218,8 +227,28 @@ void EventMonitorEntry::setEvent(const QString& strEvent) {
 }
 
 
+qint64 EventMonitorEntry::minInputSerial() const {
+  qint64 serial = DataObject::minInputSerial();
+  for (VectorMap::ConstIterator i = _vectorsUsed.constBegin(); i != _vectorsUsed.constEnd(); ++i) {
+    serial = qMin(serial, i.value()->serial());
+  }
+  return serial;
+}
+
+
+qint64 EventMonitorEntry::maxInputSerialOfLastChange() const {
+  qint64 serial = DataObject::maxInputSerialOfLastChange();
+  for (VectorMap::ConstIterator i = _vectorsUsed.constBegin(); i != _vectorsUsed.constEnd(); ++i) {
+    serial = qMax(serial, i.value()->serialOfLastChange());
+  }
+  return serial;
+}
+
+
 bool EventMonitorEntry::needToEvaluate() {
-  return _logDebug || _logEMail || _logELOG || !_script.isEmpty();
+  // Always: its output vectors and match count are read (by plots, by
+  // scripts) whether or not it logs.  doLog() checks what to log.
+  return true;
 }
 
 
@@ -304,6 +333,8 @@ void EventMonitorEntry::doLog(const QString& logMessage) const {
 
 
 void EventMonitorEntry::log(int idx) {
+  ++_matchCount;
+  _lastMatch = idx;
   _indexArray.append(idx);
   if (_indexArray.size() > 1000) {
     logImmediately();

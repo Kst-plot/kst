@@ -130,6 +130,9 @@ class VectorDialog : public DataDialog {
   private:
     VectorTab *_vectorTab;
 
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

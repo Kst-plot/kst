@@ -26,7 +26,7 @@ from . import errors
 log = logging.getLogger("pykst")
 
 #: Protocol versions this client speaks, best first.
-PROTOCOL_VERSIONS = ["0.3"]
+PROTOCOL_VERSIONS = ["1.0"]
 
 # Section 7 of the spec: ping when a response is slow, give up when pings
 # go unanswered.
@@ -147,12 +147,14 @@ class Connection:
         self._closed = False
         self._closing_reason: Optional[str] = None
         self._event_handlers: List[Callable[[str, dict], None]] = []
+        self._close_handlers: List[Callable[[], None]] = []
         self._reader = threading.Thread(target=self._read_loop, name="pykst reader", daemon=True)
         self._reader.start()
         try:
             self.hello = self.request("hello", {"protocol_versions": PROTOCOL_VERSIONS,
-                                                "client": client_name,
-                                                "client_version": client_version})
+                                                "client": {"name": client_name,
+                                                           "version": client_version,
+                                                           "language": "python"}})
         except BaseException:
             self.close()
             raise
@@ -173,6 +175,12 @@ class Connection:
     def add_event_handler(self, handler: Callable[[str, dict], None]) -> None:
         """Calls ``handler(method, params)`` (in the reader thread) for each event."""
         self._event_handlers.append(handler)
+
+    def add_close_handler(self, handler: Callable[[], None]) -> None:
+        """Calls ``handler()`` (in the reader thread) once the connection has closed."""
+        self._close_handlers.append(handler)
+        if self._closed:
+            handler()
 
     def request(self, method: str, params: Optional[dict] = None, timeout: Optional[float] = None) -> Any:
         """Sends a request and returns its result; raises :class:`errors.KstError` on error."""
@@ -198,6 +206,42 @@ class Connection:
         by_id = {r.get("id"): r for r in response}
         return [by_id.get(i, {"id": i, "error": {"code": -32603, "message": "no response",
                                                   "data": {"name": "internal"}}}) for i in ids]
+
+    # Pipelining: several requests in flight, answers taken later (e.g. a stream's appends).
+
+    def send_request(self, method: str, params: Optional[dict] = None) -> int:
+        """Sends a request without waiting; returns its id. Take the answer with
+        :meth:`take_response` or :meth:`wait_response` (each answer is taken once)."""
+        rid = self.new_id()
+        message = {"jsonrpc": "2.0", "id": rid, "method": method}
+        if params:
+            message["params"] = params
+        with self._cv:
+            self._waiting[rid] = rid
+        try:
+            self._send(message)
+        except BaseException:
+            self._forget([rid])
+            raise
+        return rid
+
+    def take_response(self, rid: int) -> Optional[dict]:
+        """The response to a request sent with :meth:`send_request`, if it has arrived; else ``None``."""
+        with self._cv:
+            if rid not in self._responses:
+                return None
+            self._waiting.pop(rid, None)
+            return self._responses.pop(rid)
+
+    def wait_response(self, rid: int, method: str = "request", timeout: Optional[float] = None) -> dict:
+        """Waits for the response to a request sent with :meth:`send_request` (pinging a slow
+        kst, as :meth:`request` does) and returns it, error or not."""
+        return self._wait([rid], rid, timeout, method)
+
+    def wait_closed(self, timeout: Optional[float] = None) -> bool:
+        """Waits until the connection has closed; returns whether it has."""
+        with self._cv:
+            return self._cv.wait_for(lambda: self._closed, timeout)
 
     def notify(self, method: str, params: Optional[dict] = None) -> None:
         """Sends a request without id: kst sends no response."""
@@ -374,6 +418,11 @@ class Connection:
             with self._cv:
                 self._closed = True
                 self._cv.notify_all()
+            for handler in list(self._close_handlers):
+                try:
+                    handler()
+                except Exception:
+                    log.exception("pykst close handler failed")
 
     def _dispatch(self, message: Any) -> None:
         if isinstance(message, list):

@@ -143,6 +143,7 @@ target_sources(Kst6App PRIVATE
     ellipseitem.h
     equationdialog.h
     eventmonitordialog.h
+    expressioncheck.h
     exportgraphicsdialog.h
     exportvectorsdialog.h
     filltab.h
@@ -178,11 +179,19 @@ target_sources(Kst6App PRIVATE
     ipcqueue.h
     ipcregistry.h
     ipcserver.h
+    ipcstream.h
+    ipcstreamsource.h
+    ipcinteraction.h
+    ipctypeutil.h
+    ipcviewitems.h
+    sessionscripts.h
+    sessionscriptsdialog.h
     mainwindow.h
     markerstab.h
     matrixdialog.h
     matrixmodel.h
     memorywidget.h
+    notificationlabel.h
     overridelabeltab.h
     pictureitem.h
     plotaxis.h
@@ -272,6 +281,7 @@ target_sources(Kst6App PRIVATE
     ellipseitem.cpp
     equationdialog.cpp
     eventmonitordialog.cpp
+    expressioncheck.cpp
     exportgraphicsdialog.cpp
     exportvectorsdialog.cpp
     filltab.cpp
@@ -305,15 +315,22 @@ target_sources(Kst6App PRIVATE
     ipciothread.cpp
     ipcprotocol.cpp
     ipcqueue.cpp
+    ipcstream.cpp
+    ipcstreamsource.cpp
+    ipcinteraction.cpp
+    sessionscripts.cpp
+    sessionscriptsdialog.cpp
     ipcregistry.cpp
     ipcserver.cpp
     ipctypes.cpp
     ipcplugins.cpp
+    ipcviewitems.cpp
     mainwindow.cpp
     markerstab.cpp
     matrixdialog.cpp
     matrixmodel.cpp
     memorywidget.cpp
+    notificationlabel.cpp
     overridelabeltab.cpp
     pictureitem.cpp
     plotaxis.cpp

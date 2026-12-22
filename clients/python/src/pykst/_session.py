@@ -71,6 +71,7 @@ class SessionInfo:
     start_time: str
     last_focus_time: Optional[str]
     kst_version: str
+    cwd: str = ""
 
     def __str__(self) -> str:
         where = f", {self.file}" if self.file else ""
@@ -104,7 +105,7 @@ def _probe(path: str) -> Optional[SessionInfo]:
     return SessionInfo(socket=path, name=info.get("name", ""), pid=int(info.get("pid", 0)),
                        file=info.get("file"), start_time=info.get("start_time", ""),
                        last_focus_time=info.get("last_focus_time"),
-                       kst_version=info.get("kst_version", ""))
+                       kst_version=info.get("kst_version", ""), cwd=info.get("cwd", ""))
 
 
 def sessions() -> List[SessionInfo]:
@@ -123,14 +124,32 @@ def sessions() -> List[SessionInfo]:
     return found
 
 
+def _same_file(a: str, b: str) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.realpath(a) == os.path.realpath(b)
+
+
 def resolve(name: Optional[str] = None, *, path: Optional[str] = None,
-            most_recent: bool = False) -> str:
+            most_recent: bool = False, file: Optional[str] = None) -> str:
     """The socket to connect to, by the rules of ipc_plan.md ("Session discovery").
 
     Raises :class:`errors.NotRunning` if there is no (single) session.
     """
     if path:
         return path
+    if file is not None:
+        # Protocol section 10.7: the session that has this .kst file open.
+        wanted = os.path.abspath(os.fspath(file))
+        matches = [s for s in sessions()
+                   if s.file and _same_file(os.path.join(s.cwd or "/", s.file), wanted)]
+        if not matches:
+            raise errors.NotRunning(f"no kst session has {wanted} open {OLD_KST_NOTE}")
+        if len(matches) > 1 and not most_recent:
+            raise errors.NotRunning(f"{len(matches)} kst sessions have {wanted} open; pass most_recent=True: "
+                                    + ", ".join(str(s) for s in matches))
+        return _most_recent(matches).socket
     if name and os.sep in name:
         return name
     if name:

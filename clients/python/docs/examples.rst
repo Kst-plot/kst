@@ -26,6 +26,46 @@ Writes a file while kst plots it.
 .. literalinclude:: ../examples/live_sine.py
    :language: python
 
+Streaming from a simulation
+---------------------------
+
+Sends groups of frames to an IPC data source while kst plots them (see
+:doc:`streams`).
+
+.. literalinclude:: ../examples/simulation.py
+   :language: python
+
+Alerts
+------
+
+Watches live data and raises warnings and errors in kst's status bar.
+
+.. literalinclude:: ../examples/alert.py
+   :language: python
+
+A session that starts its own script
+------------------------------------
+
+``battery_session.py`` makes ``battery.kst``, a session whose script
+``battery_alert.py`` plays a battery and raises alarms; opening the session
+starts the script, once the user agrees (see :doc:`interaction`).
+
+.. literalinclude:: ../examples/battery_session.py
+   :language: python
+
+.. literalinclude:: ../examples/battery_alert.py
+   :language: python
+
+Fit what you see
+----------------
+
+Adds *Fit Lorentzian* to the curves' context menu: it fits the samples in
+view. This one waits for you (it is in ``examples/interactive``, which the
+tests do not run).
+
+.. literalinclude:: ../examples/interactive/fit_lorentzian.py
+   :language: python
+
 Batch: save a session without a window
 --------------------------------------
 
@@ -63,4 +103,12 @@ Batch export without a window
 Plots arrays and writes a multi-page PDF and PNGs; for cron jobs and CI.
 
 .. literalinclude:: ../examples/batch_export.py
+   :language: python
+
+matplotlib-style plotting
+-------------------------
+
+Four subplots and an image with :mod:`pykst.pyplot`, saved as a PNG.
+
+.. literalinclude:: ../examples/pyplot_demo.py
    :language: python

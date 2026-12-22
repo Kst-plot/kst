@@ -5,7 +5,8 @@ Maintainer: Barth Netterfield <netterfield@astro.utoronto.ca>
 Build-Depends: debhelper-compat (= 13), cmake (>=3.22),
  qt6-base-dev, qt6-svg-dev, qt6-tools-dev, qt6-l10n-tools, kdoctools5,
  libnetcdf-c++4-dev, libgsl-dev, extra-cmake-modules,
- libcfitsio-dev, libgetdata-dev, libtiff-dev, libmatio-dev, libhdf5-dev
+ libcfitsio-dev, libgetdata-dev, libtiff-dev, libmatio-dev, libhdf5-dev,
+ dh-sequence-python3, python3-all, pybuild-plugin-pyproject, python3-hatchling
 Standards-Version: 4.7.0
 Homepage: https://kst-plot.kde.org/
 
@@ -34,3 +35,18 @@ Description: handbook and example files for kst
  This package contains the Kst handbook as HTML, which kst's Help menu
  opens (without it, Help opens the copy on kst-plot.kde.org), and
  example data files and a session to try.
+
+Package: python3-pykst
+Section: python
+Architecture: all
+# kst 3.3.0 is the first kst with scripting protocol 1.0, which pykst 3 speaks;
+# every later kst speaks it too (devel-docs/ipc_protocol.md, section 5.1).
+Depends: ${python3:Depends}, ${misc:Depends}, python3-numpy, kst (>= 3.3.0~)
+Description: Python 3 scripting interface for kst
+ pykst controls kst from Python over a local socket: it opens data files,
+ creates vectors, equations, fits, filters, curves, images, plots and the
+ other kst objects, sends NumPy arrays to kst and reads them back, streams
+ data into kst, exports plots, reacts to clicks and zooms, and saves
+ sessions. It finds a running kst or starts one, with or without a window.
+ .
+ This is not the Python 2 pykst of kst 2.x.

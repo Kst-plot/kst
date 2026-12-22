@@ -28,6 +28,38 @@ Use :func:`connect` or :func:`start` to get one.
 .. autoclass:: Tab
    :no-members:
 
+Live updates
+------------
+
+.. autoclass:: Watcher
+   :members: next, poll, close
+.. autoclass:: Event
+.. autoclass:: FrameReader
+   :members: read
+
+.. autofunction:: pykst.conditions.sustained
+.. autoclass:: pykst.conditions.Sustained
+   :members: update
+.. autoclass:: pykst.conditions.Episode
+
+Menus, clicks and zooms
+-----------------------
+
+.. autoclass:: Action()
+   :members: triggered, remove, text, tooltip, enabled, checked, icon
+.. autoclass:: ActionEvent
+.. autoclass:: ClickEvent
+.. autoclass:: ImageHit
+.. autoclass:: RangeEvent
+
+Streams
+-------
+
+.. autoclass:: Stream()
+   :members:
+.. autofunction:: field
+.. autofunction:: matrix_field
+
 Objects
 -------
 
@@ -43,6 +75,7 @@ Data sources
 ~~~~~~~~~~~~
 
 .. autoclass:: DataSource
+.. autoclass:: IpcSource
 
 Vectors
 ~~~~~~~
@@ -76,6 +109,7 @@ Data objects
 .. autoclass:: Histogram
 .. autoclass:: Spectrum
 .. autoclass:: Spectrogram
+.. autoclass:: EventMonitor
 
 Plugins
 ~~~~~~~

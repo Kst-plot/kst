@@ -65,6 +65,7 @@ def hint(desc: dict) -> str:
         "bool": "bool", "int": "int", "float": "float", "string": "str", "color": "str",
         "path": "Union[str, os.PathLike]", "range": "Tuple[float, float]",
         "point": "Tuple[float, float]", "size": "Tuple[float, float]", "object": "Dict[str, Any]",
+        "image": "Union[str, os.PathLike, bytes]",
     }.get(kind)
     if kind == "enum":
         base = "Literal[" + ", ".join(json.dumps(v) for v in desc.get("values", [])) + "]"
@@ -92,6 +93,8 @@ def get_hint(desc: dict, name: str) -> str:
         return 'Dict[str, "KstObject"]'
     if desc.get("kind") == "array":
         return "np.ndarray"
+    if desc.get("kind") == "image":
+        return "bytes"
     return hint(desc)
 
 
@@ -108,18 +111,38 @@ def docstring(text: str, indent: str) -> str:
         (indent + line if line else "") + "\n" for line in lines[1:]) + f'{indent}"""\n'
 
 
-def factory_docstring(name: str, t: dict, props: dict, required: list, optional: list, indent: str) -> str:
+TEMPORARY_DOC = ("Owned by this connection: deleted when it closes, never saved; it becomes "
+                 "permanent if something permanent uses it (or a plot shows it). Default: False.")
+REPLACE_DOC = ("If an object of this type is already named ``name``, set the given properties on it "
+               "instead of creating another (for results a script recomputes). Default: False.")
+
+
+def is_a(types: dict, name: str, ancestor: str) -> bool:
+    while name:
+        if name == ancestor:
+            return True
+        name = types.get(name, {}).get("inherits", "")
+    return False
+
+
+def factory_docstring(name: str, t: dict, props: dict, required: list, optional: list, indent: str,
+                      temporary: bool = False, replace: bool = True) -> str:
     width = 96 - len(indent)
     lines = textwrap.wrap(python_words(t.get("doc", "")) or f"Creates a {name}.", width)
-    if required or optional:
-        lines += ["", "Args:"]
-        for p in required + optional:
-            d = props[p]
-            text = prop_doc(d) or f"{hint(d['type']).strip(chr(34))}."
-            if d.get("required"):
-                text = "Required. " + text
-            lines += textwrap.wrap(f"{py_name(p)}: {text}", width, initial_indent="    ",
-                                   subsequent_indent="        ")
+    lines += ["", "Args:"]
+    for p in required + optional:
+        d = props[p]
+        text = prop_doc(d) or f"{hint(d['type']).strip(chr(34))}."
+        if d.get("required"):
+            text = "Required. " + text
+        lines += textwrap.wrap(f"{py_name(p)}: {text}", width, initial_indent="    ",
+                               subsequent_indent="        ")
+    if temporary:
+        lines += textwrap.wrap(f"temporary: {TEMPORARY_DOC}", width, initial_indent="    ",
+                               subsequent_indent="        ")
+    if replace:
+        lines += textwrap.wrap(f"replace: {REPLACE_DOC}", width, initial_indent="    ",
+                               subsequent_indent="        ")
     body = "\n".join(lines).replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
     out = [indent + '"""' + body.split("\n")[0]]
     out += [(indent + line) if line else "" for line in body.split("\n")[1:]]
@@ -243,16 +266,24 @@ def generate(schema: dict) -> str:
         settable = [p for p in order if props[p].get("access") == "rw"]
         required = [p for p in settable if props[p].get("required")]
         optional = [p for p in settable if not props[p].get("required")]
-        sig = ["self"]
-        if settable:
-            sig.append("*")
+        # Data sources and view items cannot be temporary (protocol section 10.4).
+        temporary = not (is_a(types, name, "data_source") or is_a(types, name, "view_item"))
+        sig = ["self", "*"]
         sig += [f"{py_name(p)}: {hint(props[p]['type'])}" for p in required]
         sig += [f"{py_name(p)}: {hint(props[p]['type'])} = UNSET" for p in optional]
+        replace = t.get("replace", True)   # false: a legend (protocol section 13.2.2)
+        if temporary:
+            sig.append("temporary: bool = False")
+        if replace:
+            sig.append("replace: bool = False")
         cls = class_name(name)
         w(f"\n    def {name}({', '.join(sig)}) -> {cls}:\n")
-        w(factory_docstring(name, t, props, required, optional, "        "))
+        w(factory_docstring(name, t, props, required, optional, "        ", temporary, replace))
         call_args = ", ".join(f"{json.dumps(p)}: {py_name(p)}" for p in required + optional)
-        w(f"        return self.create({json.dumps(name)}, **{{{call_args}}})  # type: ignore[return-value]\n")
+        extra = "temporary=temporary, " if temporary else ""
+        extra += "replace=replace, " if replace else ""
+        w(f"        return self.create({json.dumps(name)}, {extra}"
+          f"**{{{call_args}}})  # type: ignore[return-value]\n")
 
     w("\n\nClient._classes = {\n")
     for name in names:

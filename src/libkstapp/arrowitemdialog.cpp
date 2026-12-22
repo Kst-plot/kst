@@ -69,6 +69,13 @@ void ArrowItemDialog::propertiesChanged() {
   _arrowItem->update();
 }
 
+
+
+void ArrowItemDialog::reloadFromTarget() {
+  LineItemDialog::reloadFromTarget();
+  setupProperties();
+}
+
 }
 
 // vim: ts=2 sw=2 et

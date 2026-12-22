@@ -17,27 +17,22 @@
 
 #include "debugnotifier.h"
 
-#include <QMouseEvent>
-#include <QTimer>
-#include <QToolTip>
+#include "geticon.h"
 
-#define TIMER_TICK 250
-#define TIMER_ITERATIONS 10
+#include <QMouseEvent>
+#include <QPainter>
+#include <QTimer>
+
+#define BLINK_TICK 250
+#define BLINK_STAGES 10
 
 namespace Kst {
 
 DebugNotifier::DebugNotifier(QWidget *parent)
-: QLabel(parent) {
-  _animationStage = 0;
-  _gotPress = false;
-  setToolTip(tr("An error has occurred.  Click on this icon for more details."));
-#define IMAGE_STAGES 2
-  _pm.resize(IMAGE_STAGES);
-  _pm[0] = QPixmap("kst/pics/kst_error_1.png"); // FIXME
-  _pm[1] = QPixmap("kst/pics/kst_error_2.png"); // FIXME
-  setPixmap(_pm[0]);
-  show();
-  QTimer::singleShot(TIMER_TICK, this, SLOT(animate()));
+: QLabel(parent), _errors(0), _warnings(0), _blinkStage(BLINK_STAGES), _gotPress(false) {
+  setObjectName(QStringLiteral("_logIcon"));
+  _plain = KstGetIcon("text-x-log").pixmap(16, 16);
+  updateIcon(false);
 }
 
 
@@ -45,32 +40,69 @@ DebugNotifier::~DebugNotifier() {
 }
 
 
-void DebugNotifier::close() {
-  _animationStage = 999;
-  deleteLater();
+void DebugNotifier::logged(const Debug::LogMessage &message) {
+  if (message.level == Debug::Error) {
+    ++_errors;
+    if (_blinkStage >= BLINK_STAGES) {
+      _blinkStage = 0;
+      QTimer::singleShot(BLINK_TICK, this, SLOT(blink()));
+    }
+  } else if (message.level == Debug::Warning) {
+    ++_warnings;
+  } else {
+    return;
+  }
+  updateIcon(true);
 }
 
 
-void DebugNotifier::animate() {
-  if (_animationStage > TIMER_ITERATIONS) {
-    setPixmap(_pm[0]);
-    return;
-  }
-
-  setPixmap(_pm[_animationStage % IMAGE_STAGES]);
-  QTimer::singleShot(TIMER_TICK, this, SLOT(animate()));
-  ++_animationStage;
+void DebugNotifier::markRead() {
+  _errors = 0;
+  _warnings = 0;
+  _blinkStage = BLINK_STAGES;
+  updateIcon(false);
 }
 
 
-void DebugNotifier::reanimate() {
-  if (_animationStage <= TIMER_ITERATIONS) {
+void DebugNotifier::blink() {
+  if (_blinkStage >= BLINK_STAGES || (_errors == 0 && _warnings == 0)) {
+    return;
+  }
+  ++_blinkStage;
+  // Ends with the mark on.
+  updateIcon(_blinkStage % 2 == 0 || _blinkStage >= BLINK_STAGES);
+  QTimer::singleShot(BLINK_TICK, this, SLOT(blink()));
+}
+
+
+void DebugNotifier::updateIcon(bool mark) {
+  if (_errors == 0 && _warnings == 0) {
+    setPixmap(_plain);
+    setToolTip(tr("Open log"));
     return;
   }
 
-  _animationStage = 0;
-  setPixmap(_pm[0]);
-  QTimer::singleShot(TIMER_TICK, this, SLOT(animate()));
+  QPixmap pm = _plain;
+  if (mark) {
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(Qt::white, 1));
+    p.setBrush(_errors > 0 ? QColor(0xd0, 0x20, 0x20) : QColor(0xf0, 0xa0, 0x20));
+    const qreal d = pm.width() / pm.devicePixelRatio() * 0.6;
+    const qreal w = pm.width() / pm.devicePixelRatio();
+    p.drawEllipse(QRectF(w - d - 0.5, w - d - 0.5, d, d));
+  }
+  setPixmap(pm);
+
+  QString since;
+  if (_errors > 0 && _warnings > 0) {
+    since = tr("%n error(s) and ", "", _errors) + tr("%n warning(s)", "", _warnings);
+  } else if (_errors > 0) {
+    since = tr("%n error(s)", "", _errors);
+  } else {
+    since = tr("%n warning(s)", "", _warnings);
+  }
+  setToolTip(tr("Open log (%1 unread)").arg(since));
 }
 
 
@@ -84,13 +116,13 @@ void DebugNotifier::mousePressEvent(QMouseEvent *e) {
 void DebugNotifier::mouseReleaseEvent(QMouseEvent *e) {
   if (_gotPress && rect().contains(e->pos()) && e->button() == Qt::LeftButton) {
     emit showDebugLog();
-    close();
   }
   _gotPress = false;
 }
 
 }
 
-#undef TIMER_ITERATIONS
+#undef BLINK_TICK
+#undef BLINK_STAGES
 
 // vim: ts=2 sw=2 et

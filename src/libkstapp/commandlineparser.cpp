@@ -116,6 +116,7 @@ namespace Kst {
 "      --ipc-socket <path>      Listen for scripts on this socket only (a private session).\n"
 "      --ipc-owned              With --ipc-socket: exit when the first client disconnects.\n"
 "      --no-ipc                 Do not listen for scripts.\n"
+"      --run-session-scripts    Run the scripts a session file names without asking (once).\n"
 "\n"
 "****************\n"
 "*** Examples ***\n"
@@ -847,7 +848,8 @@ bool CommandLineParser::processCommandLine(bool *ok) {
       // Read by Ipc::Server::optionsFromArguments.
       QString ignored;
       *ok = _setStringArg(ignored, tr("Usage: --ipc-socket <path>\n"));
-    } else if (arg == "--ipc-owned" || arg == "--headless" || arg == "--no-ipc") {
+    } else if (arg == "--ipc-owned" || arg == "--headless" || arg == "--no-ipc"
+               || arg == "--run-session-scripts") {
       // Read by main() and Ipc::Server::optionsFromArguments.
     } else { // arg is not an option... must be a file
       if (new_fileList) { // if the file list has been used, clear it.

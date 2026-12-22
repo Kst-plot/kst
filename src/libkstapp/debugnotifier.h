@@ -20,36 +20,50 @@
 
 #include <QLabel>
 #include <QPixmap>
-#include <QVector>
+
+#include "debug.h"
 
 class QMouseEvent;
 
 namespace Kst {
 
+// The log icon in the status bar (devel-docs/messages_plan.md, §6).  Always
+// there; while warnings or errors have come since the user last looked at
+// the log it carries an orange (warnings) or red (an error) mark, and it
+// blinks a few times when an error comes.  A click opens the log.
 class DebugNotifier : public QLabel {
   Q_OBJECT
   public:
     explicit DebugNotifier(QWidget *parent);
     ~DebugNotifier();
 
+    int unreadErrors() const { return _errors; }
+    int unreadWarnings() const { return _warnings; }
+
   Q_SIGNALS:
     void showDebugLog();
 
   public Q_SLOTS:
-    void close();
-    void reanimate();
+    // A message was logged.
+    void logged(const Kst::Debug::LogMessage &message);
+    // The user has seen the log (or it was cleared).
+    void markRead();
 
   private Q_SLOTS:
-    void animate();
+    void blink();
 
   protected:
-    void mousePressEvent(QMouseEvent *e);
-    void mouseReleaseEvent(QMouseEvent *e);
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
 
   private:
-    int _animationStage;
+    void updateIcon(bool mark);
+
+    int _errors;
+    int _warnings;
+    int _blinkStage;
     bool _gotPress;
-    QVector<QPixmap> _pm;
+    QPixmap _plain;
 };
 
 }

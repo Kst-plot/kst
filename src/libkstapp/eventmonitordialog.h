@@ -24,6 +24,8 @@
 
 namespace Kst {
 
+class ExpressionCheck;
+
 class EventMonitorTab : public DataTab, Ui::EventMonitorTab {
   Q_OBJECT
   public:
@@ -38,6 +40,8 @@ class EventMonitorTab : public DataTab, Ui::EventMonitorTab {
 
     QString kstEvent() const;
     bool eventDirty() const;
+    // Whether the expression can be applied (empty only when emptyAllowed).
+    bool eventValid(bool emptyAllowed) const;
     void setEvent(const QString event);
 
     QString description() const;
@@ -78,6 +82,8 @@ class EventMonitorTab : public DataTab, Ui::EventMonitorTab {
 
   private:
     bool _logLevelDirty;
+    ObjectStore *_store;
+    ExpressionCheck *_eventCheck;
 };
 
 class EventMonitorDialog : public DataDialog {
@@ -85,6 +91,7 @@ class EventMonitorDialog : public DataDialog {
   public:
     explicit EventMonitorDialog(ObjectPtr dataObject, QWidget *parent = 0);
     virtual ~EventMonitorDialog();
+    virtual bool dialogValid() const;
 
   protected:
 //     virtual QString tagString() const;
@@ -100,6 +107,9 @@ class EventMonitorDialog : public DataDialog {
     void configureTab(ObjectPtr object);
 
     EventMonitorTab *_eventMonitorTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

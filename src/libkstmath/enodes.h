@@ -36,6 +36,14 @@ namespace Equations {
    */
   KSTMATH_EXPORT double interpret(Kst::ObjectStore *store, const char *txt, bool *ok = 0L, int len = -1);
 
+  /*    Checks the expression @p txt without creating, changing or logging
+   *    anything: it must parse, and every name in it must exist (objects in
+   *    [brackets] in @p store, functions, constants).  Returns true if it
+   *    can be used; otherwise @p message (if given) says what is wrong, in
+   *    words for the user.  Takes mutex(): do not call it while holding it.
+   */
+  KSTMATH_EXPORT bool check(Kst::ObjectStore *store, const QString &txt, QString *message = 0L);
+
   class KSTMATH_EXPORT Context 
   {
     public:
@@ -63,6 +71,9 @@ namespace Equations {
       virtual void visit(NodeVisitor*);
       virtual Kst::Object::UpdateType update(Context *ctx);
       virtual QString text() const = 0;
+      /* Appends a message for each name in this subtree that does not
+       * exist (Equations::check).  Logs nothing. */
+      virtual void checkNames(QStringList &problems) const;
 
       void parenthesize() { _parentheses = true; }
 
@@ -79,6 +90,7 @@ namespace Equations {
       virtual bool takeVectors(const Kst::VectorMap& c);
       virtual void visit(NodeVisitor*);
       virtual Kst::Object::UpdateType update(Context *ctx);
+      virtual void checkNames(QStringList &problems) const;
 
       Node *& left();
       Node *& right();
@@ -108,6 +120,7 @@ namespace Equations {
       Node *node(int idx);
       Kst::Object::UpdateType update(Context *ctx);
       QString text() const;
+      void checkNames(QStringList &problems) const;
 
     protected:
       QList<Node*> _args;
@@ -125,6 +138,7 @@ namespace Equations {
       bool takeVectors(const Kst::VectorMap& c);
       Kst::Object::UpdateType update(Context *ctx);
       QString text() const;
+      void checkNames(QStringList &problems) const;
 
     protected:
       char *_name;
@@ -168,6 +182,7 @@ namespace Equations {
       double value(Context*);
       const char *name() const;
       QString text() const;
+      void checkNames(QStringList &problems) const;
 
     protected:
       char *_name;
@@ -187,6 +202,7 @@ namespace Equations {
       bool takeVectors(const Kst::VectorMap& c);
       Kst::Object::UpdateType update(Context *ctx);
       QString text() const;
+      void checkNames(QStringList &problems) const;
 
     protected:
       Kst::ObjectStore *_store;
@@ -229,6 +245,7 @@ namespace Equations {
       double value(Context*);
       QString text() const;
       bool collectObjects(Kst::VectorMap& v, Kst::ScalarMap& s, Kst::StringMap& t);
+      void checkNames(QStringList &problems) const;
 
     protected:
       Node *_n;
@@ -241,6 +258,7 @@ namespace Equations {
       bool isConst();
       double value(Context*);
       QString text() const;
+      void checkNames(QStringList &problems) const;
 
     protected:
       Node *_n;

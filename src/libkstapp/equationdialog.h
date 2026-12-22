@@ -23,6 +23,8 @@
 
 namespace Kst {
 
+class ExpressionCheck;
+
 class EquationTab : public DataTab, Ui::EquationTab {
   Q_OBJECT
   public:
@@ -38,6 +40,8 @@ class EquationTab : public DataTab, Ui::EquationTab {
 
     QString equation() const;
     bool equationDirty() const;
+    // Whether the expression can be applied (empty only when emptyAllowed).
+    bool equationValid(bool emptyAllowed) const;
     void setEquation(const QString &equation);
 
     bool doInterpolation() const;
@@ -65,6 +69,9 @@ class EquationTab : public DataTab, Ui::EquationTab {
 
   private:
     void populateFunctionList();
+
+    ObjectStore *_store;
+    ExpressionCheck *_equationCheck;
 };
 
 class EquationDialog : public DataDialog {
@@ -89,6 +96,9 @@ class EquationDialog : public DataDialog {
     void configureTab(ObjectPtr object);
 
     EquationTab *_equationTab;
+
+  protected:
+    void configureFromObject() override;
 };
 
 }

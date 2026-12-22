@@ -115,6 +115,7 @@ struct FoundPlugin
 
 typedef QList<FoundPlugin> PluginList;
 static PluginList _pluginList;
+static PluginList _builtinPlugins;
 
 
 void DataSourcePluginManager::cleanupForExit() {
@@ -161,7 +162,7 @@ QString DataSourcePluginManager::obtainFile(const QString& source) {
 
 // Scans for plugins and stores the information for them in "_pluginList"
 static void scanPlugins() {
-  PluginList tmpList;
+  PluginList tmpList = _builtinPlugins;
 
   Debug::self()->log(DataSource::tr("Scanning for data-source plugins."));
 
@@ -207,6 +208,15 @@ void DataSourcePluginManager::initPlugins() {
   QMutexLocker locker(&managerMutex);
   if (_pluginList.isEmpty()) {
       scanPlugins();
+  }
+}
+
+void DataSourcePluginManager::registerBuiltinPlugin(DataSourcePluginInterface *plugin) {
+  QMutexLocker locker(&managerMutex);
+  const FoundPlugin found{SharedPtr<DataSourcePluginInterface>(plugin), QString()};
+  _builtinPlugins.append(found);
+  if (!_pluginList.isEmpty()) {
+    _pluginList.append(found);   // already scanned
   }
 }
 
@@ -502,6 +512,18 @@ bool DataSourcePluginManager::pluginHasConfigWidget(const QString& plugin) {
 }
 
 
+SharedPtr<DataSourcePluginInterface> DataSourcePluginManager::pluginProviding(const QString& type) {
+  initPlugins();
+  const PluginList info = pluginSnapshot();
+  for (const FoundPlugin &helper : info) {
+    if (helper.plugin && helper.plugin->provides(type)) {
+      return helper.plugin;
+    }
+  }
+  return SharedPtr<DataSourcePluginInterface>();
+}
+
+
 DataSourceConfigWidget* DataSourcePluginManager::configWidgetForPlugin(const QString& plugin) {
   initPlugins();
 
@@ -534,7 +556,7 @@ bool DataSourcePluginManager::sourceHasConfigWidget(const QString& filename, con
     return (*i).plugin->hasConfigWidget();
   }
 
-  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Error);
+  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Trace);
   return false;
 }
 
@@ -556,7 +578,7 @@ DataSourceConfigWidget* DataSourcePluginManager::configWidgetForSource(const QSt
     return w;
   }
 
-  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Error);
+  Debug::self()->log(DataSource::tr("Could not find a datasource for '%1'(%2), but we found one just prior.  Something is wrong with Kst.").arg(filename).arg(type), Debug::Trace);
   return 0L;
 }
 

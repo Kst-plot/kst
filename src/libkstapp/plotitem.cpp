@@ -44,6 +44,7 @@
 #include "dialogdefaults.h"
 
 #include <QMenu>
+#include "ipcinteraction.h"
 #include <QDebug>
 #include <QGraphicsSceneMouseEvent>
 #include <QClipboard>
@@ -376,7 +377,11 @@ void PlotItem::save(QXmlStreamWriter &xml) {
 
 
 void PlotItem::edit(PlotClickEditRegion region) {
-  PlotItemDialog *editDialog = new PlotItemDialog(this, kstApp->mainWindow());
+  // One dialog per plot: an open one is raised (at the page clicked).
+  PlotItemDialog *editDialog = qobject_cast<PlotItemDialog *>(Dialog::editorFor(this));
+  if (!editDialog) {
+    editDialog = new PlotItemDialog(this, kstApp->mainWindow());
+  }
   if (region == LABEL) {
     editDialog->selectLabelsPage();
   } else if (region == XAXIS) {
@@ -385,6 +390,8 @@ void PlotItem::edit(PlotClickEditRegion region) {
     editDialog->selectYAxisPage();
   }
   editDialog->show();
+  editDialog->raise();
+  editDialog->activateWindow();
 }
 
 
@@ -793,6 +800,13 @@ void PlotItem::createSharedAxisBoxMenu() {
 }
 
 
+
+
+void PlotItem::addClientActions(QMenu &menu, const QPointF &scenePos) {
+  if (Ipc::Interaction *interaction = Ipc::Interaction::self()) {
+    interaction->addToContextMenu(menu, this, scenePos);
+  }
+}
 
 
 void PlotItem::addToMenuForContextEvent(QMenu &menu) {
@@ -2831,6 +2845,15 @@ bool PlotItem::tryShortcut(const QString &keySequence) {
 }
 
 
+static std::function<void(PlotItem *)> &projectionHook() {
+  static std::function<void(PlotItem *)> hook;
+  return hook;
+}
+
+void PlotItem::setProjectionHook(std::function<void(PlotItem *)> hook) {
+  projectionHook() = std::move(hook);
+}
+
 void PlotItem::setProjectionRect(const QRectF &rect, bool forceAxisUpdate) {
   if (!(rect.isEmpty() || !rect.isValid())) {
     _projectionRect = rect;
@@ -2853,6 +2876,9 @@ void PlotItem::setProjectionRect(const QRectF &rect, bool forceAxisUpdate) {
         item->applyDataLockedDimensions();
       }
     }
+  }
+  if (projectionHook()) {
+    projectionHook()(this);
   }
 }
 

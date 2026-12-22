@@ -43,6 +43,9 @@ class LabelItemDialog : public ViewItemDialog
     LabelDimensionsTab *_labelDimensionsTab;
 
     LabelItem *_labelItem;
+
+  protected:
+    void reloadFromTarget() override;
 };
 
 }

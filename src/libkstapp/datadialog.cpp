@@ -32,6 +32,8 @@
 #include "updatemanager.h"
 // #include "sessionmodel.h"
 #include "updateserver.h"
+#include "datasource.h"
+#include "objectstore.h"
 
 namespace Kst {
 
@@ -53,6 +55,10 @@ DataDialog::DataDialog(Kst::ObjectPtr dataObject, QWidget *parent, bool edit_mul
   }
 
   createGui(edit_multiple);
+
+  if (_mode == Edit) {
+    trackEdits(_dataObject.data());
+  }
 }
 
 
@@ -176,6 +182,10 @@ void DataDialog::slotApply() {
   kstApp->mainWindow()->document()->setChanged(true);
 
   clearModified();
+
+  if (ptr && _applied) {
+    _applied(ptr);
+  }
 }
 
 
@@ -234,6 +244,7 @@ void DataDialog::slotEditMultiple() {
     _mode = Edit;
     _editMultipleButton->setText(tr("Edit Multiple >>"));
     emit editSingleMode();
+    resetEditBase();
   } else {
     if (currentWidth<charWidth*50) currentWidth = charWidth*80; // FIXME: magic number hack...
     _tagString->setVisible(false);
@@ -252,6 +263,42 @@ void DataDialog::slotEditMultiple() {
 
 QString DataDialog::dataObjectName() const {
   return _dataObjectName;
+}
+
+
+bool DataDialog::tracksTarget() const {
+  return _mode == Edit && _dataObject;
+}
+
+
+bool DataDialog::targetGone() const {
+  if (!_dataObject) {
+    return true;
+  }
+  ObjectStore *store = _document->objectStore();
+  if (DataSourcePtr ds = kst_cast<DataSource>(_dataObject)) {
+    return !store->dataSourceList().contains(ds);
+  }
+  return !store->objectList().contains(_dataObject);
+}
+
+
+void DataDialog::reloadFromTarget() {
+  const bool modified = _modified;
+  setTagString(_dataObject->descriptiveName());
+  setShortName(_dataObject->shortName());
+  _tagStringAuto->setChecked(!_dataObject->descriptiveNameIsManual());
+  configureFromObject();
+  _modified = modified;
+}
+
+
+QByteArray DataDialog::targetState() const {
+  if (!_dataObject) {
+    return QByteArray();
+  }
+  return QByteArray::number(_dataObject->editCount()) + '|' + _dataObject->descriptiveName().toUtf8() + '|'
+         + QByteArray(_dataObject->descriptiveNameIsManual() ? "m" : "a");
 }
 
 

@@ -61,7 +61,7 @@ static bool isValidUtf8(const QByteArray &bytes) {
   return true;
 }
 
-const char ProtocolVersion[] = "0.3";
+const char ProtocolVersion[] = "1.0";
 
 QString errorName(ErrorCode code) {
   switch (code) {
@@ -248,6 +248,9 @@ QVector<double> decodeArray(const QByteArray &bytes, const QString &dtype) {
     return QVector<double>();
   }
   const qint64 n = bytes.size() / size;
+  if (n == 0) {
+    return QVector<double>();
+  }
   QVector<double> out(n);
   const char *p = bytes.constData();
   double *o = out.data();
@@ -290,7 +293,9 @@ QVector<double> decodeArray(const QByteArray &bytes, const QString &dtype) {
 QByteArray encodeDoubles(const double *values, qint64 n) {
   QByteArray out(n * 8, Qt::Uninitialized);
 #if Q_BYTE_ORDER == Q_LITTLE_ENDIAN
-  memcpy(out.data(), values, size_t(n) * 8);
+  if (n > 0) {   // an empty vector may have no data pointer, and memcpy must not get null
+    memcpy(out.data(), values, size_t(n) * 8);
+  }
 #else
   for (qint64 i = 0; i < n; ++i) {
     quint64 bits;

@@ -20,6 +20,8 @@
 
 #include <QObject>
 
+#include <functional>
+
 #include "object.h"
 #include "vector.h"
 #include "matrix.h"
@@ -41,16 +43,27 @@ class KSTMATH_EXPORT DialogLauncher : public QObject {
     static void replaceSelf(DialogLauncher *newInstance);
     static DialogLauncher *self();
 
+    // Called with the object once the dialog has created it (or applied
+    // changes to it).  Dialogs never run a nested event loop: a caller that
+    // needs the new object (a selector's "New..." button) gets it here,
+    // later, instead of waiting for the dialog.  The caller must guard
+    // against having been deleted meanwhile (QPointer).
+    typedef std::function<void(ObjectPtr)> AppliedFn;
+
+    // The edit dialog of an object is only ever open once: these raise the
+    // open one if there is one.
+    virtual void showDataSourceDialog(ObjectPtr objectPtr = 0) = 0;
+    //primitives.  field: preselected field for a new data vector.
+    virtual void showVectorDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn(),
+                                  const QString &field = QString()) = 0;
+
+    virtual void showMatrixDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn()) = 0;
+
+    virtual void showScalarDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn()) = 0;
+
+    virtual void showStringDialog(ObjectPtr objectPtr = 0, AppliedFn applied = AppliedFn()) = 0;
+
   public Q_SLOTS:
-    virtual void showDataSourceDialog(QString &datasourcename, ObjectPtr objectPtr = 0, bool modal = false)= 0;
-    //primitives
-    virtual void showVectorDialog(QString &vectorname, ObjectPtr objectPtr = 0, bool modal = false) = 0;
-
-    virtual void showMatrixDialog(QString &matrixName, ObjectPtr objectPtr = 0, bool modal = false) = 0;
-
-    virtual void showScalarDialog(QString &scalarname, ObjectPtr objectPtr = 0, bool modal = false) = 0;
-
-    virtual void showStringDialog(QString &scalarname, ObjectPtr objectPtr = 0, bool modal = false) = 0;
 
     //standard objects
     virtual void showCurveDialog(ObjectPtr objectPtr = 0, VectorPtr vector = 0, PlotItemInterface *plotItem = 0) = 0;

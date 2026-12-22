@@ -490,7 +490,10 @@ void CurveAppearance::drawSampleLine() {
       ? 0.0
       : lineWidth() * fontMetrics().lineSpacing() / 18.0;
 
-  QPen pen(color(),line_width,LineStyle[lineStyle()]);
+  // While the style list is rebuilt, or when editing several curves with
+  // differing styles, no style is selected: draw solid.
+  const int style = (lineStyle() >= 0 && lineStyle() < (int)LINESTYLE_MAXTYPE) ? lineStyle() : 0;
+  QPen pen(color(),line_width,LineStyle[style]);
 
   p.fillRect(0, 0, pix_w, pix_h, QColor("white"));
 
@@ -503,7 +506,7 @@ void CurveAppearance::drawSampleLine() {
 
 
     p.fillRect(rectBar,QBrush(QColor(barFillColor())));
-    p.setPen(QPen(QColor(color()),line_width, LineStyle[lineStyle()]));
+    p.setPen(QPen(QColor(color()),line_width, LineStyle[style]));
     p.drawRect(rectBar);
   }
 

@@ -11,6 +11,10 @@
  ***************************************************************************/
 
 #include "mainwindow.h"
+#include "sessionscripts.h"
+#include "sessionscriptsdialog.h"
+#include "notificationlabel.h"
+#include "dialog.h"
 #include "boxitem.h"
 #include <QActionGroup>
 #include <QPageLayout>
@@ -121,11 +125,14 @@ MainWindow::MainWindow() :
     _sessionFileName(QString()),
     _sessionNameSet(false)
 {
+  _sessionScripts = new SessionScripts(this);
   _doc = new Document(this);
   _videoMapper = new QSignalMapper(this);
 
   _tabWidget = new TabWidget(this);
   _undoGroup = new QUndoGroup(this);
+  // Moving, resizing, undo and redo of view items: open edit dialogs look again.
+  connect(_undoGroup, &QUndoGroup::indexChanged, this, []() { Dialog::objectsChanged(); });
   _debugDialog = new DebugDialog(this);
 
   Debug::self()->setHandler(_debugDialog);
@@ -354,6 +361,7 @@ void MainWindow::newDoc(bool force) {
       _debugDialog->setObjectStore(0);
     }
 
+    _sessionScripts->sessionClosing();
     tabWidget()->clear();
     cleanup();
     delete _doc;
@@ -363,6 +371,8 @@ void MainWindow::newDoc(bool force) {
       _debugDialog->setObjectStore(_doc->objectStore());
     }
     tabWidget()->createView();
+    ++_sessionGeneration;
+    emit sessionReset();
     return;
   } else {
     return;
@@ -580,7 +590,11 @@ bool MainWindow::initFromCommandLine() {
 
   CommandLineParser P(_doc, this);
 
+  // Loading a session or many data files can log a burst of warnings: one
+  // summary instead.
+  Debug::self()->holdAnnouncements();
   bool ok = _doc->initFromCommandLine(&P);
+  announceHeld(tr("Started"));
   if (!P.pngFile().isEmpty()) {
     int w = 1280;
     int h = 1024;
@@ -631,7 +645,10 @@ bool MainWindow::openSession(const QString &file, QString *error) {
 
   QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
   newDoc(true); // Does all the init stuff, but does not ask for override as it's supposed to be done elsewhere
+  // Loading a session can log a burst of warnings: one summary instead.
+  Debug::self()->holdAnnouncements();
   bool ok = _doc->open(file);
+  announceHeld(ok ? tr("Session loaded") : tr("Session not loaded"));
   updateProgress(100, "");
   QApplication::restoreOverrideCursor();
 
@@ -661,6 +678,39 @@ bool MainWindow::saveSession(const QString &file, QString *error) {
   _sessionFileName = _doc->fileName();
   setKstWindowTitle();
   return true;
+}
+
+
+void MainWindow::notify(const QString &message, int level, int timeoutMs) {
+  if (_notification) {
+    _notification->notify(message, NotificationLabel::Level(qBound(0, level, 2)), timeoutMs);
+  }
+  // Logged, but shown already: not announced again.
+  if (level == 1) {
+    Debug::self()->log(message, Debug::Warning, false);
+  } else if (level >= 2) {
+    Debug::self()->log(message, Debug::Error, false);
+  }
+}
+
+
+void MainWindow::announceHeld(const QString &what) {
+  int errors = 0;
+  int warnings = 0;
+  Debug::self()->releaseAnnouncements(&errors, &warnings);
+  if (!_notification || (errors == 0 && warnings == 0)) {
+    return;
+  }
+  QString counts;
+  if (errors > 0 && warnings > 0) {
+    counts = tr("%n error(s) and ", "", errors) + tr("%n warning(s)", "", warnings);
+  } else if (errors > 0) {
+    counts = tr("%n error(s)", "", errors);
+  } else {
+    counts = tr("%n warning(s)", "", warnings);
+  }
+  _notification->announce(tr("%1 with %2.").arg(what, counts),
+                          errors > 0 ? NotificationLabel::Error : NotificationLabel::Warning);
 }
 
 
@@ -1064,26 +1114,22 @@ void MainWindow::createSharedAxisBox() {
 }
 
 void MainWindow::createVector() {
-  QString tmp;
-  DialogLauncher::self()->showVectorDialog(tmp);
+  DialogLauncher::self()->showVectorDialog();
 }
 
 
 void MainWindow::createMatrix() {
-  QString tmp;
-  DialogLauncher::self()->showMatrixDialog(tmp);
+  DialogLauncher::self()->showMatrixDialog();
 }
 
 
 void MainWindow::createScalar() {
-  QString scalarName;
-  DialogLauncher::self()->showScalarDialog(scalarName);
+  DialogLauncher::self()->showScalarDialog();
 }
 
 
 void MainWindow::createString() {
-  QString stringName;
-  DialogLauncher::self()->showStringDialog(stringName);
+  DialogLauncher::self()->showStringDialog();
 }
 
 
@@ -1276,6 +1322,10 @@ void MainWindow::createActions() {
   _logAct->setStatusTip(tr("Commit a log entry"));
   _logAct->setIcon(KstGetIcon("new-log-event"));
   connect(_logAct, SIGNAL(triggered()), this, SLOT(showLogDialog()));
+
+  _sessionScriptsAct = new QAction(tr("Session Scr&ipts..."), this);
+  _sessionScriptsAct->setStatusTip(tr("Programs this session runs when it is opened"));
+  connect(_sessionScriptsAct, &QAction::triggered, this, &MainWindow::showSessionScriptsDialog);
 
   _newTabAct = new QAction(tr("&New Tab"), this);
   _newTabAct->setStatusTip(tr("Create a new tab"));
@@ -1708,6 +1758,7 @@ void MainWindow::createMenus() {
   _fileMenu->addAction(_exportGraphicsAct);
   _fileMenu->addAction(_exportVectorsAct);
   _fileMenu->addAction(_logAct);
+  _fileMenu->addAction(_sessionScriptsAct);
   _fileMenu->addSeparator();
   // Tabs
   _fileMenu->addAction(_newTabAct);
@@ -1925,22 +1976,29 @@ void MainWindow::createStatusBar() {
   _messageLabel = new QLabel(statusBar());
   setStatusMessage(tr("Ready"), 3000);
 
+  _notification = new NotificationLabel(statusBar());
+  statusBar()->addPermanentWidget(_notification);
+
   _progressBar = new QProgressBar(statusBar());
   _progressBar->setFixedWidth(200);
   _progressBar->hide();
   statusBar()->addPermanentWidget(_progressBar);
+  _logIcon = new DebugNotifier(statusBar());
+  connect(_logIcon, &DebugNotifier::showDebugLog, this, &MainWindow::showDebugLog);
+  connect(_notification, &NotificationLabel::openLog, this, &MainWindow::showDebugLog);
+  connect(_debugDialog, &DebugDialog::notifyAllClear, _logIcon, &DebugNotifier::markRead);
+  // Warnings and errors are logged rather than shown in dialogs; the status
+  // bar draws attention to them (devel-docs/messages_plan.md).
+  connect(_debugDialog, &DebugDialog::messageLogged, this, [this](const Debug::LogMessage &message) {
+    _logIcon->logged(message);
+    if (message.announce && (message.level == Debug::Error || message.level == Debug::Warning)) {
+      _notification->announce(message.msg, message.level == Debug::Error ? NotificationLabel::Error
+                                                                         : NotificationLabel::Warning);
+    }
+  });
+  statusBar()->addPermanentWidget(_logIcon);
   MemoryWidget *mw = new MemoryWidget(statusBar());
   statusBar()->addPermanentWidget(mw);
-  DebugNotifier *dn = new DebugNotifier(statusBar());
-  connect(dn, SIGNAL(showDebugLog()), this, SLOT(showDebugDialog()));
-  connect(_debugDialog, SIGNAL(notifyOfError()), dn, SLOT(reanimate()));
-  connect(_debugDialog, SIGNAL(notifyAllClear()), dn, SLOT(close()));
-  // Errors that come up by themselves (e.g. during an update) are logged
-  // rather than shown in a dialog: show them in the status bar as well.
-  connect(_debugDialog, &DebugDialog::errorLogged, this, [this](const QString &msg) {
-    setStatusMessage(tr("Error: %1").arg(msg.simplified()), 10000);
-  });
-  statusBar()->addPermanentWidget(dn);
 
   bool statusBarVisible = _settings.value("showstatusbar", true).toBool();
   statusBar()->setVisible( statusBarVisible );
@@ -2504,6 +2562,16 @@ void MainWindow::showDebugDialog() {
     _debugDialog->activateWindow();
   }
   _debugDialog->show();
+  if (_logIcon) {
+    _logIcon->markRead();
+  }
+}
+
+
+void MainWindow::showDebugLog() {
+  _notification->dismiss();
+  showDebugDialog();
+  _debugDialog->showLog();
 }
 
 
@@ -2530,6 +2598,18 @@ void MainWindow::showExportVectorsDialog() {
     _exportVectors->activateWindow();
   }
   _exportVectors->show();
+}
+
+
+void MainWindow::showSessionScriptsDialog() {
+  SessionScriptsDialog *d = findChild<SessionScriptsDialog *>();
+  if (!d) {
+    d = new SessionScriptsDialog(_sessionScripts, this);
+    connect(d, &SessionScriptsDialog::edited, this, [this]() { _doc->setChanged(true); });
+  }
+  d->show();
+  d->raise();
+  d->activateWindow();
 }
 
 

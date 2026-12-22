@@ -10,6 +10,7 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <QPointer>
 #include "vectorselector.h"
 
 #include "dialoglauncher.h"
@@ -155,15 +156,18 @@ void VectorSelector::newVector() {
   if (_isX) {
     newName = dialogDefaults().value("curve/xvectorfield","INDEX").toString();
   }
-  DialogLauncher::self()->showVectorDialog(newName, 0, true);
-  fillVectors();
-  VectorPtr vector = kst_cast<Vector>(_store->retrieveObject(newName));
-
-  if (vector) {
-    setSelectedVector(vector);
-    emitSelectionChanged();
-    emit contentChanged();
-  }
+  // Not modal: the new vector is selected once the dialog has made it.
+  QPointer<VectorSelector> self(this);
+  DialogLauncher::self()->showVectorDialog(0, [self](ObjectPtr created) {
+    VectorPtr vector = kst_cast<Vector>(created);
+    if (!self || !vector) {
+      return;
+    }
+    self->fillVectors();
+    self->setSelectedVector(vector);
+    self->emitSelectionChanged();
+    emit self->contentChanged();
+  }, newName);
 }
 
 
@@ -174,12 +178,14 @@ void VectorSelector::editVector() {
   else if (selectedVector()->provider()) {
     DialogLauncher::self()->showObjectDialog(selectedVector()->provider());
   } else {
-    QString vectorname;
-    DialogLauncher::self()->showVectorDialog(vectorname, ObjectPtr(selectedVector()), true);
+    QPointer<VectorSelector> self(this);
+    DialogLauncher::self()->showVectorDialog(ObjectPtr(selectedVector()), [self](ObjectPtr) {
+      if (self) {
+        self->fillVectors(); // we might have just changed the name, so refill the combo.
+        emit self->contentChanged();
+      }
+    });
   }
-  fillVectors(); // we might have just changed the name, so refill the combo.
-
-  emit contentChanged();
 }
 
 

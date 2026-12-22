@@ -234,6 +234,19 @@ Config readConfig(QSettings &s, const QString &group) {
   return c;
 }
 
+// Save a group's settings (the dialog's OK, and scripts), dropping legacy keys.
+void writeConfig(QSettings &s, const QString &group, quint64 mhz, quint64 budgetMb) {
+  s.beginGroup("SSDB");
+  s.beginGroup(group);
+  s.setValue("frameRateMilliHz", mhz);
+  s.setValue("cacheBudgetMb", budgetMb);
+  s.remove("frameRateHz");
+  s.remove("endDelayMs");
+  s.remove("repairWindowMs");
+  s.endGroup();
+  s.endGroup();
+}
+
 class SsdbConfigWidget : public DataSourceConfigWidget {
   public:
     SsdbConfigWidget(QSettings &settings, const QString &address)
@@ -269,15 +282,7 @@ class SsdbConfigWidget : public DataSourceConfigWidget {
       if (!isOkAcceptabe()) return;
       const quint64 mhz = milliHzFromHz(_rate->value());
       const quint64 budget = quint64(_budget->value());
-      settings().beginGroup("SSDB");
-      settings().beginGroup(_address);
-      settings().setValue("frameRateMilliHz", mhz);
-      settings().setValue("cacheBudgetMb", budget);
-      settings().remove("frameRateHz");
-      settings().remove("endDelayMs");
-      settings().remove("repairWindowMs");
-      settings().endGroup();
-      settings().endGroup();
+      writeConfig(settings(), _address, mhz, budget);
       if (hasInstance()) {
         auto src = Kst::kst_cast<SsdbSource>(instance());
         src->setConfig(mhz, budget);
@@ -1114,6 +1119,46 @@ QStringList SsdbSourcePlugin::provides() const { return {ssdbTypeString}; }
 
 DataSourceConfigWidget *SsdbSourcePlugin::configWidget(QSettings *cfg, const QString &name) const {
   return cfg ? new SsdbConfigWidget(*cfg, SsdbSource::endpoint(name)) : nullptr;
+}
+
+// Options for scripts (devel-docs/ipc_protocol.md, section 13.5).
+QVariantMap SsdbSourcePlugin::scriptOptions(DataSource *source) const {
+  auto *src = qobject_cast<SsdbSource *>(source);
+  if (!src) return {};
+  QVariantMap o;
+  o["frame_rate"] = double(src->frameRateMilliHz()) / 1000.0;
+  o["cache_budget_mb"] = double(src->cacheBudgetMb());
+  return o;
+}
+
+// As SsdbConfigWidget::save (the dialog's OK): a frame rate change reloads the source; the cache
+// budget applies at the next reload.
+QString SsdbSourcePlugin::setScriptOptions(QSettings *cfg, const QString &file, DataSource *source,
+                                           const QVariantMap &options) const {
+  auto *src = qobject_cast<SsdbSource *>(source);
+  const QString address = SsdbSource::endpoint(file);
+  Config c = cfg ? readConfig(*cfg, address) : Config();
+  if (src) {
+    c.mhz = src->frameRateMilliHz();
+    c.budgetMb = src->cacheBudgetMb();
+  }
+  for (auto it = options.begin(); it != options.end(); ++it) {
+    if (it.key() == "frame_rate") {
+      const double hz = it.value().toDouble();
+      const quint64 mhz = hz > 0 && hz <= 1e6 ? milliHzFromHz(hz) : 0;
+      if (!mhz) return QString("frame_rate is from 0.001 to 1000000 Hz, not %1").arg(hz);
+      c.mhz = mhz;
+    } else if (it.key() == "cache_budget_mb") {
+      const qint64 mb = it.value().toLongLong();
+      if (mb < 16 || mb > (1 << 20)) return QString("cache_budget_mb is from 16 to 1048576, not %1").arg(mb);
+      c.budgetMb = quint64(mb);
+    } else {
+      return QString("an ssdb source has no option '%1'").arg(it.key());
+    }
+  }
+  if (cfg) writeConfig(*cfg, address, c.mhz, c.budgetMb);
+  if (src) src->setConfig(c.mhz, c.budgetMb);
+  return QString();
 }
 
 PreparedDataSourceOptions SsdbSourcePlugin::prepareOptions(QSettings *cfg, const QString &name) const {

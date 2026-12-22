@@ -144,9 +144,21 @@ void BasicPlugin::internalUpdate() {
   //and produce the outputs.  errorMessage() is that of the last run.
   _errorString.clear();
   if ( !algorithm() ) {
-    Debug::self()->log(tr("There is an error in the %1 algorithm.").arg(propertyString()), Debug::Error);
+    // Logged when it starts or changes, not on every update.
+    const QString reason = _errorString.simplified();
+    const QString failure = reason.isEmpty()
+        ? tr("%1: the %2 algorithm failed.").arg(Name(), propertyString())
+        : tr("%1: the %2 algorithm failed: %3").arg(Name(), propertyString(), reason);
+    if (failure != _loggedFailure) {
+      Debug::self()->log(failure, Debug::Error);
+      _loggedFailure = failure;
+    }
     unlockInputsAndOutputs();
     return;
+  }
+  if (!_loggedFailure.isEmpty()) {
+    Debug::self()->log(tr("%1 works again.").arg(Name()), Debug::Notice);
+    _loggedFailure.clear();
   }
 
   // Register that the outputs have been recalculated.
