@@ -20,8 +20,10 @@ also into the PPA as the `python3-pykst` deb, built from kst's own source packag
   `PROTOCOL_VERSIONS` if they use the new things), and release the clients after that kst.
 - The `python3-pykst` deb has kst's version (it is built from kst's sources); its
   Python metadata says pykst's.
-- Tags: `pykst-v<version>` and `kstrs-v<version>`, pushed **to the github remote only**.
-  kst's tags (`3.3.0`) do not trigger anything there.
+- Tags: `pykst-v<version>` and `kstrs-v<version>`, annotated, pushed to **both remotes**:
+  github publishes (`.github/workflows/clients.yml`), invent keeps the record of which
+  commit each upload came from (there a tag runs only the normal CI pipeline). kst's tags
+  (`3.3.0`) do not trigger anything on github.
 
 ## Checking the packages
 
@@ -41,8 +43,10 @@ Done once, by the maintainer, in the web pages of each service. No token is stor
 repository or in GitHub.
 
 1. **GitHub environments.** github.com/Kst-plot/kst, *Settings → Environments*: create
-   `pypi` and `crates-io`. Optionally give each a required reviewer (yourself), so a pushed
-   tag waits for a click before it uploads.
+   `pypi` and `crates-io`. In each, *Deployment branches and tags → Selected branches and
+   tags → Add rule*, type *Tag*: `pykst-v*` for `pypi`, `kstrs-v*` for `crates-io`, so
+   nothing else can publish through them. Optionally give each a required reviewer
+   (yourself), so a pushed tag waits for a click before it uploads.
 2. **PyPI.** Log in at pypi.org (with two-factor authentication). *Your account →
    Publishing → Add a new pending publisher*, GitHub: PyPI project name `pykst`, owner
    `Kst-plot`, repository `kst`, workflow `clients.yml`, environment `pypi`. The first
@@ -82,6 +86,7 @@ and need a kst built from master.
 
        git tag -a pykst-v3.0.0rc1 -m "pykst 3.0.0rc1"
        git push github pykst-v3.0.0rc1
+       git push origin pykst-v3.0.0rc1
 
    Watch *Actions → Publish clients* on GitHub (approve the `pypi` environment if it has a
    reviewer), then check https://pypi.org/project/pykst/.
@@ -90,6 +95,7 @@ and need a kst built from master.
 
        git tag -a kstrs-v0.1.0-rc.1 -m "kstrs 0.1.0-rc.1"
        git push github kstrs-v0.1.0-rc.1
+       git push origin kstrs-v0.1.0-rc.1
 
 6. Try them: in a fresh venv `pip install --pre pykst`; in a scratch cargo project
    `kstrs = "=0.1.0-rc.1"`; both against a kst built from master.
@@ -97,7 +103,7 @@ and need a kst built from master.
 
 ## Release checklist: kst 3.3.0 with pykst 3.0.0 and kstrs 0.1.0
 
-In this order. Steps 1 to 4 and 7 are `launchpad.md`; the client steps go after kst, so
+In this order. Steps 1 to 4 and 8 are `launchpad.md`; the client steps go after kst, so
 that when pykst 3.0.0 appears there is a kst it can talk to.
 
 1. **master: versions.** `CMakeLists.txt` 3.3.0; `clients/python/src/pykst/__init__.py`
@@ -111,11 +117,12 @@ that when pykst 3.0.0 appears there is a kst it can talk to.
 4. **UBUNTU-NOBLE** (`launchpad.md` step 4): merge master, translations, changelog entry
    `kst (3.3.0+ppa1)`, build locally, push to github; Launchpad build (step 5) for noble and
    resolute; wait until `kst`, `kst-doc` and `python3-pykst` are *published* in the PPA.
-5. **Clients**, both tags on the release commit of step 2, pushed to github only:
+5. **Clients**, both tags on the release commit of step 2, pushed to both remotes:
 
        git tag -a pykst-v3.0.0 -m "pykst 3.0.0"
        git tag -a kstrs-v0.1.0 -m "kstrs 0.1.0"
        git push github pykst-v3.0.0 kstrs-v0.1.0
+       git push origin pykst-v3.0.0 kstrs-v0.1.0
 
    The workflow uploads both (approve the environments if they have reviewers). Check
    https://pypi.org/project/pykst/, https://crates.io/crates/kstrs, docs.rs/kstrs a few
@@ -125,10 +132,13 @@ that when pykst 3.0.0 appears there is a kst it can talk to.
    `add-apt-repository ppa:kst-plot/ppa`, `apt install kst python3-pykst`, then a headless
    export with the system `python3`; and in a venv `pip install pykst` (3.0.0, not the rc)
    against the same kst.
-7. **Announce** (`launchpad.md` step 6), mentioning `pip install pykst`, `python3-pykst`,
+7. **The old pyKst web page.** kst-plot.kde.org/pykst/ still describes the Python 2 pykst of
+   kst 2.x: replace it with a short page (or a redirect) pointing at
+   https://pykst.readthedocs.io/ and `pip install pykst`.
+8. **Announce** (`launchpad.md` step 6), mentioning `pip install pykst`, `python3-pykst`,
    kstrs on crates.io and the manual. Then the separately built datasource packages
    (`launchpad.md` step 7).
-8. **After the release**, the client versions on master stay as released until the next
+9. **After the release**, the client versions on master stay as released until the next
    release of that client bumps them.
 
 If an upload fails half way (PyPI has pykst, crates.io not), fix the cause and re-run the
@@ -138,13 +148,16 @@ version, `3.0.1`, instead).
 
 ## Checking in containers
 
-Ubuntu's own Python, NumPy and cargo, as the deb and users there have them:
+The debs and the PyPI / crates.io packages on an Ubuntu series, with its own Python, NumPy
+and cargo, from a checkout of `UBUNTU-NOBLE` (master merged in):
 
-    podman run --rm -it -v $PWD:/src:ro ubuntu:noble bash     # and ubuntu:resolute
-    # inside: apt-get update && apt-get install -y python3-venv cargo ... (kst's
-    # Build-Depends from debian/control on UBUNTU-NOBLE), build kst, then
-    # clients/check_packages.sh /tmp/out build/bin/kst
+    tools/check-debs-in-podman.sh noble    ../kst-noble    # path of that checkout
+    tools/check-debs-in-podman.sh resolute ../kst-noble
 
-The deb itself: on `UBUNTU-NOBLE`, `dpkg-buildpackage -b -us -uc` in the container, then
-`lintian` on the `.changes`, and install `kst_*.deb` and `python3-pykst_*.deb` in a fresh
-container and run pykst's tests with the system `python3` (`launchpad.md` step 4).
+Each builds `kst`, `kst-doc` and `python3-pykst` with `dpkg-buildpackage` in
+`ubuntu:SERIES`, runs `lintian --pedantic -I`, then installs the debs in a fresh container
+and runs pykst's tests with the system `python3`, and `clients/check_packages.sh` against
+the installed kst. Output (debs, `build.log`, `test.log`) in `/tmp/kst-debs-SERIES`. Run
+them one after the other: two LTO builds at once can run out of memory. Each takes about
+15 minutes. Before the release's changelog entry exists, the copy is built as
+`3.3.0~test1`; the checkout is not changed.
