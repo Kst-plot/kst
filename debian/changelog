@@ -1,3 +1,56 @@
+kst (3.3.0+ppa1) noble; urgency=medium
+
+  * New release 3.3.0.
+  * All new scripting: kst can be controlled from other programs through a new,
+    documented local interface (scripting protocol 1.0). Scripts can
+    create and edit kst objects, exchange arrays, stream live data into
+    kst, export plots, add menu and toolbar actions, and react to clicks
+    and zooms. Session files can start their own scripts, after asking.
+  * New package python3-pykst: the Python 3 client, pykst 3. The old
+    script server and the Python 2 pykst are gone, and scripts written
+    for them must be rewritten. --session-name replaces --serverName.
+  * The datasource plugin interface ID is now /5, so datasource plugins
+    built for 3.2 must be rebuilt. Provide kst-datasource-abi-5.
+  * New features:
+    - Line widths are in points rather than pixels, so they look the
+      same on high resolution screens and in exports. Widths in older
+      sessions are converted.
+    - Rewritten automatic plot layout, with an adjustable snap
+      tolerance.
+    - Warnings and errors show in the status bar until read, with an
+      icon that opens the log.
+    - Edit dialogs no longer block the rest of kst, and follow changes
+      made to their object elsewhere.
+    - The equation and event monitor dialogs check expressions as they
+      are typed, and say what is wrong.
+    - New plots copy the fonts and lines of the plots on their tab, but
+      no longer their zoom, log or time axis settings.
+    - Exporting from the command line (--png, --print) never waits for a
+      dialog, and exits with an error status if something failed.
+  * Fixes:
+    - Equations: the constant e was wrong in the fourth digit (2.7128
+      instead of 2.7183), so results that use it change. References to
+      one sample, such as [V1[2]], no longer turn into the whole vector
+      when saved.
+    - ASCII files: read signed nan and inf correctly, honour the setting
+      for empty values in fields without digits, and no longer count
+      extra columns because of comment lines.
+    - Changing the data range to "read to end" now also applies to
+      matrices and scalars read from vectors.
+    - Boxcar filter dialogs show the exact -6 dB cutoff frequency.
+    - Event monitors run again when the vectors they use change.
+    - Editable matrices and vectors are saved at full precision.
+    - Fix crashes when undoing a column layout, and after closing a
+      session that contains plugins.
+    - Fix the blank Keyboard Shortcuts help page.
+  * Translations are included in kst again, and load at startup.
+  * kst-doc: ship the built handbook, which the Help menu now opens
+    locally.
+  * Packaging: build with all hardening flags, use multiarch paths, drop
+    unused patches, and update the homepage, watch file and copyright.
+
+ -- Barth Netterfield <netterfield@astro.utoronto.ca>  Tue, 22 Dec 2026 16:44:16 -0500
+
 kst (3.2.1) noble; urgency=medium
 
   * New release 3.2.1: bug fixes.
