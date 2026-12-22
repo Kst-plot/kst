@@ -1,0 +1,4 @@
+# What Read the Docs installs to build this manual (.readthedocs.yaml).
+# conf.py imports pykst from ../src, which needs NumPy.
+sphinx>=7,<9
+numpy

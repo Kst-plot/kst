@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from typing import Optional, Sequence
 
-__version__ = "3.0.0.dev0"
+__version__ = "3.0.0rc1"
 
 from . import errors
 from ._generated import *  # noqa: F401,F403

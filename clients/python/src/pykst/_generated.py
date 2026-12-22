@@ -15,7 +15,7 @@ from numpy.typing import ArrayLike
 from . import client as _client
 from .client import UNSET, KstObject
 
-PROTOCOL_VERSION = "0.7"
+PROTOCOL_VERSION = "1.0"
 
 
 class Object(KstObject):

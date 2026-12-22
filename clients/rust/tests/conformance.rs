@@ -44,7 +44,7 @@ fn kind<T: std::fmt::Debug>(r: Result<T, Error>) -> ErrorKind {
 #[test]
 fn hello_and_info() {
     let Some(mut k) = start() else { return };
-    assert_eq!(k.protocol_version(), "0.7");
+    assert_eq!(k.protocol_version(), "1.0");
     assert!(!k.kst_version().is_empty());
     let info = k.session_info().unwrap();
     assert_eq!(info["private"], json!(true));
@@ -150,7 +150,7 @@ fn session_calls() {
     k.open(&file).unwrap();
     assert_eq!(k.list(None, Some("answer")).unwrap().len(), 1);
     assert_eq!(k.tabs().unwrap()[0].0, 0);
-    assert_eq!(k.describe().unwrap()["protocol_version"], json!("0.7"));
+    assert_eq!(k.describe().unwrap()["protocol_version"], json!("1.0"));
 }
 
 #[test]

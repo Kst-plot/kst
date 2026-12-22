@@ -1,14 +1,17 @@
 [package]
 name = "kstrs"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 edition = "2021"
 rust-version = "1.70"
 description = "Script the kst plotting program from Rust"
 license = "GPL-2.0-or-later"
 repository = "https://invent.kde.org/graphics/kst-plot"
 homepage = "https://kst-plot.kde.org/"
+documentation = "https://docs.rs/kstrs"
 readme = "README.md"
-keywords = ["kst", "plotting", "ipc"]
+# What goes in the crate (`cargo package --list`); never needs kst to build.
+include = ["src/**/*.rs", "examples/**/*.rs", "tests/**/*.rs", "README.md", "COPYING", "Cargo.toml"]
+keywords = ["kst", "plotting", "plot", "visualization", "ipc"]
 categories = ["visualization", "api-bindings"]
 
 [dependencies]

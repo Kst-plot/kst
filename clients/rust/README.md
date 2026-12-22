@@ -2,9 +2,8 @@
 
 Script the [kst](https://kst-plot.kde.org/) plotting program from Rust.
 
-kstrs talks to a running kst over a local socket, using kst's scripting
-protocol (`devel-docs/ipc_protocol.md` in the kst sources; kst 3.3 or later,
-protocol 0.7). It is a blocking client with generic object calls, binary
+kstrs talks to a running kst over a local socket, using kst's
+[scripting protocol](https://invent.kde.org/graphics/kst-plot/-/blob/master/devel-docs/ipc_protocol.md) (kst 3.3.0 or later, protocol 1.x). It is a blocking client with generic object calls, binary
 arrays, export and data streaming, and a few typed helpers. Every object
 type, fits and filters included, is created with the generic calls
 (`k.create("gaussian_fit", json!({"x": x, "y": y}))`); a number may be given
@@ -63,7 +62,7 @@ found.
 
 A program such as a simulation sends its data to kst as an IPC data source,
 `IPC:<name>`, which kst shows like a data file growing on disk
-(`devel-docs/ipc_protocol.md`, section 11). The layout is fixed when the
+([protocol](https://invent.kde.org/graphics/kst-plot/-/blob/master/devel-docs/ipc_protocol.md), section 11). The layout is fixed when the
 stream opens: vector fields with a dtype and samples per frame, matrix
 fields (one matrix per frame, of any size), quantity and units for labels,
 static scalars and strings, and how many frames (or bytes) kst keeps. Then
@@ -112,7 +111,7 @@ staying responsive.
 ## Menus, clicks and zooms
 
 A program can add entries to kst's menus and toolbar, and hear about the
-user's clicks and zooms (`devel-docs/ipc_protocol.md`, section 12). kstrs has
+user's clicks and zooms ([protocol](https://invent.kde.org/graphics/kst-plot/-/blob/master/devel-docs/ipc_protocol.md), section 12). kstrs has
 no reader thread, so there are no callbacks: the program asks for the next
 event.
 

@@ -11,3 +11,9 @@ built by CMake and not run by ctest; the automated tests are in `tests/`.
 | `sine_writer.py` | a growing ASCII file: time, sine; frequency, rate, amplitude and duration are options | `python3 sine_writer.py [-f Hz] [-r rate] [-s seconds] [--header] [file]` |
 | `datagenerator.pl` | a growing ASCII file: index, noisy sine, noisy cosine | `perl datagenerator.pl <file>` |
 | `asciifilegenerator.cpp` | a large ASCII file, for parser speed | Qt Core: `c++ -fPIC asciifilegenerator.cpp $(pkg-config --cflags --libs Qt6Core)`; `./a.out <file> <columns> <size in MB>` |
+
+# Packaging checks
+
+| Tool | Does | Run |
+|---|---|---|
+| `check-debs-in-podman.sh` | builds the debs (`kst`, `kst-doc`, `python3-pykst`) from a checkout of `UBUNTU-NOBLE` in a podman container of an Ubuntu series, runs lintian, installs them in a fresh container and tests pykst and the PyPI / crates.io packages | `tools/check-debs-in-podman.sh noble ../kst-noble` (`devel-docs/releasing_clients.md`) |

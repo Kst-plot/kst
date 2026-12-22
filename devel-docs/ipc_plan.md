@@ -1,11 +1,13 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
-Status (2026-12-17): **phases 0 to 6 are merged into master** (protocol
-`0.7`; phase 6 merged 2026-12-17, not yet pushed; its spec is
-`ipc_protocol.md` section 13). The ssdb source options still need a
-hand-test with an ssdb build. After phase 6 come packaging (PyPI, crates.io,
-`python3-pykst` deb) and then the kst 3.3.0 release, the first with the
-new IPC; there is no release before that. Master is version 3.2.90.
+Status (2026-12-22): **phases 0 to 6 are merged into master** (phase 6
+merged 2026-12-17; its spec is `ipc_protocol.md` section 13). The ssdb
+source options still need a hand-test with an ssdb build. **Packaging is
+built and tested** (decisions under "Clients"; steps in
+`releasing_clients.md`): pykst 3.0.0rc1 and kstrs 0.1.0-rc.1, ready to
+upload; `python3-pykst` on `UBUNTU-NOBLE`. The protocol is now **`1.0`**,
+declared stable for the kst 3.3.0 release, the first with the new IPC;
+there is no release before that. Master is version 3.2.90.
 The status-bar messages rework is done (`messages_plan.md`). The protocol is
 specified in `devel-docs/ipc_protocol.md`; the table under "Phasing" has
 each phase's state. Decisions below were agreed in a design discussion on
@@ -333,6 +335,49 @@ not yet reserved.
   `python3-pykst` deb work above is not part of phase 2; it comes in a later
   phase. Suggested when it is done: the deb pins kst to the same version while
   the protocol is 0.x, `>=` from 1.0.
+
+**Packaging (decided 2026-12-18, by the user):**
+- **Protocol `1.0` for kst 3.3.0.** `0.7` as it stood is declared final;
+  within 1.x only additions, which clients find through `describe`
+  (spec section 5.1). So any pykst 3 / kstrs 0.1+ works with any kst from
+  3.3.0 on, and the deb needs only `kst (>= 3.3.0)`. The `0.x` versions were
+  development versions, never released.
+- **Names reserved early with pre-releases**, pykst `3.0.0rc1` and kstrs
+  `0.1.0-rc.1` (pip and cargo skip pre-releases unless asked), uploaded by
+  the user once the packaging is tested; they need a kst built from master.
+- **Publishing:** pykst from GitHub Actions (`.github/workflows/clients.yml`)
+  on a `pykst-v<version>` tag pushed to github.com/Kst-plot/kst (the user's
+  own repository; KDE's read-only mirror is github.com/KDE/kst-plot, and the
+  workflow runs only in Kst-plot/kst), with PyPI trusted publishing: a pending
+  publisher, so even the first upload needs no token. invent's GitLab CI is
+  not used: PyPI supports self-managed GitLab only in beta, and its CI has no
+  network for cargo. kstrs: crates.io needs the first version uploaded by hand
+  (`cargo publish`, with a token the user makes); later versions can come
+  from the same workflow on `kstrs-v<version>` tags once a trusted publisher
+  is set up. Client tags go to both remotes (github publishes; invent keeps
+  the record). kst's own tags
+  (`3.3.0`, no `v`) are untouched.
+- **Docs:** pykst's manual on Read the Docs (`.readthedocs.yaml`,
+  pykst.readthedocs.io; needs only Sphinx and NumPy); kstrs on docs.rs.
+- **`python3-pykst` deb** from the kst source package on `UBUNTU-NOBLE`;
+  version = kst's, `Architecture: all`, depends `python3-numpy`,
+  `kst (>= 3.3.0)`. Changes made by Claude on a local branch, reviewed and
+  pushed by the user. **No kstrs deb**: Rust programs take it from crates.io.
+- pykst builds with **hatchling** (not setuptools): the SPDX `license` string
+  needs setuptools >= 77, the table form stops being accepted in 2027, and
+  noble builds the deb with its own hatchling 1.21.
+- **As built (2026-12-18).** Checks: `clients/check_packages.sh` builds the
+  sdist, wheel and crate, runs `twine check --strict` and `cargo package`,
+  and tests each as installed (the wheel in a fresh venv with the sdist's
+  tests; the packed crate's tests), against a headless kst;
+  `tools/check-debs-in-podman.sh` builds the debs in podman on an Ubuntu
+  series, runs lintian, and tests them in a fresh container. Both passed on
+  the dev machine and on noble (Python 3.12, cargo 1.75) and resolute
+  (Python 3.14, cargo 1.93); lintian finds nothing in `python3-pykst`. The
+  workflow pins its actions to exact versions, checks that the tag names the
+  package's version, and skips a kstrs version already on crates.io. The
+  GitHub environments accept only their own tags (`pykst-v*`, `kstrs-v*`).
+  The release replaces the old Python 2 page at kst-plot.kde.org/pykst/.
 
 **Old-kst detection (decided 2026-12-10, phase 2).** kst 3.2.1, the current
 release, has no IPC; the first kst with IPC will be released as 3.3.0, along
@@ -875,4 +920,6 @@ after it. **Changed again 2026-12-14:** pykst and kstrs are packaged only
 once they are finished, after phase 6, and there is no kst release until
 they are packaged. So the order is phases 4, 5, 6, then packaging, then
 **kst 3.3.0**; no release between phases. The protocol stays at **0.x** ("may still
-change") until it is declared final.
+change") until it is declared final. **Declared final as `1.0` (2026-12-18)**
+for kst 3.3.0; release steps for kst together with the clients in
+`releasing_clients.md`.
