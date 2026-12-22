@@ -1,12 +1,13 @@
 # Plan: A New Scripting IPC for Kst (replacing pykst)
 
-Status (2026-12-18): **phases 0 to 6 are merged into master** (phase 6
+Status (2026-12-22): **phases 0 to 6 are merged into master** (phase 6
 merged 2026-12-17; its spec is `ipc_protocol.md` section 13). The ssdb
-source options still need a hand-test with an ssdb build. **Packaging is in
-progress** (PyPI, crates.io, `python3-pykst` deb; decisions under "Clients",
-steps in `releasing_clients.md`); the protocol is now **`1.0`**, declared
-stable for the kst 3.3.0 release, the first with the new IPC; there is no
-release before that. Master is version 3.2.90.
+source options still need a hand-test with an ssdb build. **Packaging is
+built and tested** (decisions under "Clients"; steps in
+`releasing_clients.md`): pykst 3.0.0rc1 and kstrs 0.1.0-rc.1, ready to
+upload; `python3-pykst` on `UBUNTU-NOBLE`. The protocol is now **`1.0`**,
+declared stable for the kst 3.3.0 release, the first with the new IPC;
+there is no release before that. Master is version 3.2.90.
 The status-bar messages rework is done (`messages_plan.md`). The protocol is
 specified in `devel-docs/ipc_protocol.md`; the table under "Phasing" has
 each phase's state. Decisions below were agreed in a design discussion on
@@ -365,6 +366,18 @@ not yet reserved.
 - pykst builds with **hatchling** (not setuptools): the SPDX `license` string
   needs setuptools >= 77, the table form stops being accepted in 2027, and
   noble builds the deb with its own hatchling 1.21.
+- **As built (2026-12-18).** Checks: `clients/check_packages.sh` builds the
+  sdist, wheel and crate, runs `twine check --strict` and `cargo package`,
+  and tests each as installed (the wheel in a fresh venv with the sdist's
+  tests; the packed crate's tests), against a headless kst;
+  `tools/check-debs-in-podman.sh` builds the debs in podman on an Ubuntu
+  series, runs lintian, and tests them in a fresh container. Both passed on
+  the dev machine and on noble (Python 3.12, cargo 1.75) and resolute
+  (Python 3.14, cargo 1.93); lintian finds nothing in `python3-pykst`. The
+  workflow pins its actions to exact versions, checks that the tag names the
+  package's version, and skips a kstrs version already on crates.io. The
+  GitHub environments accept only their own tags (`pykst-v*`, `kstrs-v*`).
+  The release replaces the old Python 2 page at kst-plot.kde.org/pykst/.
 
 **Old-kst detection (decided 2026-12-10, phase 2).** kst 3.2.1, the current
 release, has no IPC; the first kst with IPC will be released as 3.3.0, along
