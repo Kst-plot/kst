@@ -106,7 +106,7 @@ that contains the `telemetry_c` crate; by default it looks for a sibling
 `ss/cmd-tlm`. The build runs Cargo to build `libtelemetry_c.a`, and uses the
 C header (`telemetry_c/c/flightapi.h`, `ssdb_*` functions) that it generates.
 
-The datasource ABI is `com.kst.DataSourcePluginInterface/4`: rebuild Kst and
+The datasource ABI is `com.kst.DataSourcePluginInterface/5`: rebuild Kst and
 every datasource plugin together.
 
 Tests: configure with `-DKST_BUILD_TESTS=ON` and run `ctest`.
