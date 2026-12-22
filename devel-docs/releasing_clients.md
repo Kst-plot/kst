@@ -44,8 +44,12 @@ repository or in GitHub.
 
 1. **GitHub environments.** github.com/Kst-plot/kst, *Settings → Environments*: create
    `pypi` and `crates-io`. In each, *Deployment branches and tags → Selected branches and
-   tags → Add rule*, type *Tag*: `pykst-v*` for `pypi`, `kstrs-v*` for `crates-io`, so
-   nothing else can publish through them. Optionally give each a required reviewer
+   tags → Add rule*, **Ref type: Tag** (the dialog defaults to *Branch*, and a branch rule
+   never matches a tag): `pykst-v*` for `pypi`, `kstrs-v*` for `crates-io`, so nothing else
+   can publish through them. With a branch rule, or with *Protected branches only*, the
+   publish job fails with "Tag ... is not allowed to deploy to pypi due to environment
+   protection rules"; nothing is uploaded. Fix the rule, then *Re-run failed jobs* on that
+   run (no new tag needed). Optionally give each a required reviewer
    (yourself), so a pushed tag waits for a click before it uploads.
 2. **PyPI.** Log in at pypi.org (with two-factor authentication). *Your account →
    Publishing → Add a new pending publisher*, GitHub: PyPI project name `pykst`, owner
