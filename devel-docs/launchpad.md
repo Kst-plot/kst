@@ -136,6 +136,14 @@ Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble 
 
 1. Go to https://code.launchpad.net/~kst-plot/kst/+git/kstgithub and check that the last
    import includes your push. If it doesn't, request an import and wait for it to finish.
+   "Import finished" doesn't say which commits it got. To be sure, check that these two print
+   the same commit:
+
+       git rev-parse UBUNTU-NOBLE
+       git ls-remote https://git.launchpad.net/~kst-plot/kst/+git/kstgithub refs/heads/UBUNTU-NOBLE
+
+   The "Branches" list on the page shows the same thing, but can lag behind while the page says
+   "Updating repository...".
 2. Go to https://code.launchpad.net/~kst-plot/+recipes and log in. Choose the recipe (e.g.
    kst-noble2) and click "Request build(s)", the green link near the bottom left. Pick the series.
 3. Wait until the packages are *published* in the PPA, not just built. Check with
