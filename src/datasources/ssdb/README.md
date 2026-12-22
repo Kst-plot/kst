@@ -111,5 +111,5 @@ every datasource plugin together.
 
 Tests: configure with `-DKST_BUILD_TESTS=ON` and run `ctest`.
 `testssdbsource` runs the plugin end to end. It needs the `database` and
-`ssdb-synth` binaries; build them with
-`cargo build --release -p database -p ssdb-synth`.
+`ssdb-synth` binaries, which the build makes in the workspace along with the
+plugin (`cargo build --release -p database -p ssdb-synth`, tests/ssdb/CMakeLists.txt).

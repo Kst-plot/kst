@@ -42,25 +42,18 @@ leaks, UBSan for undefined behaviour) that includes the SSDB plugin:
 - the whole suite under the sanitizers;
 - the SSDB tests (label `ssdb`), which need the Rust workspace next to kst (`../ss/cmd-tlm`).
 
-Build the SSDB binaries the tests run, then build and test (create `build-asan` once, as shown):
+`tests/prepush.sh` runs both, and the normal suite as CI does (`testing.md`):
 
-    (cd ../ss/cmd-tlm && cargo build --release -p database -p ssdb-synth)
-    cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKST_BUILD_TESTS=ON \
-        -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-        -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-        -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined \
-        -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address,undefined \
-        -DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=address,undefined
-    cmake --build build-asan
-    cd build-asan && ctest --output-on-failure
+    tests/prepush.sh --latest-sphinx
 
-All tests must pass. Two things don't fail a test, so check them in the output:
+It builds `build/` and `build-asan/` (creating them if missing), and with the workspace found
+the build also makes the SSDB programs the tests run (`database`, `ssdb-synth`, with cargo).
+`--latest-sphinx` also builds pykst's manual with the newest Sphinx, as Read the Docs does.
 
-    ctest -V 2>&1 | grep -E "runtime error|SKIP"
-
-UBSan only prints `runtime error` lines. A test skips (`SKIP`) when what it needs is missing,
-such as an SSDB binary or an optional datasource plugin. Look at any line that shows up.
-Known leaks in Qt and in the equation parser are suppressed in `tests/lsan.supp`.
+All tests must pass. Its summary fails the run on UBSan `runtime error` lines and lists skipped
+tests. A test skips when what it needs is missing, such as the SSDB workspace or an optional
+datasource plugin: before a release, nothing should be listed. Known leaks in Qt and in the
+equation parser are suppressed in `tests/lsan.supp`.
 
 ## 2. Check the datasource plugin IID (only if datasource ABI changed)
 
