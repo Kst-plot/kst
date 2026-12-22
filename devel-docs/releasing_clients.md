@@ -71,18 +71,23 @@ repository or in GitHub.
    at each release (until then, `latest` = master).
 5. **docs.rs** needs nothing: it builds each kstrs version uploaded to crates.io.
 
-## Pre-releases that reserve the names (pykst 3.0.0rc1, kstrs 0.1.0-rc.1)
+## A pykst pre-release to test the workflow (pykst 3.0.0rc1)
 
-`pip install pykst` and `kstrs = "0.1"` skip pre-releases, so these reach only those who
-ask for them (`pip install --pre pykst`, `kstrs = "0.1.0-rc.1"`). They speak protocol 1.0
-and need a kst built from master.
+Done right before the release, the same day. It is the first run of
+`.github/workflows/clients.yml` and of PyPI trusted publishing: a mistake found here costs
+one more commit before the release commit, while one found on `pykst-v3.0.0` would mean
+moving a published tag or skipping to 3.0.1 (PyPI never takes a version twice). `pip
+install pykst` skips pre-releases, so the rc reaches only those who ask for it (`pip
+install --pre pykst`); it speaks protocol 1.0 and needs a kst built from master.
 
-1. The packaging branch is merged into master and master is pushed to both remotes
-   (`.github/workflows/clients.yml` must be on GitHub).
-2. Check the packages (above), on master, with the versions as they are (`3.0.0rc1`,
-   `0.1.0-rc.1`).
-3. One-time setup steps 1 and 2 (GitHub environments, PyPI pending publisher).
-4. pykst, through the workflow:
+kstrs has no pre-release (decided 2026-12-22): crates.io takes its first version by hand
+anyway, so an rc would not test the workflow, and `cargo package` already builds the packed
+crate. kstrs 0.1.0 is uploaded by hand at the release (checklist step 5).
+
+1. master is pushed to both remotes (`.github/workflows/clients.yml` must be on GitHub).
+2. Check the packages (above), on master, with pykst's version as it is (`3.0.0rc1`).
+3. One-time setup steps 1 and 2 (GitHub environment `pypi`, PyPI pending publisher).
+4. Tag and push:
 
        git tag -a pykst-v3.0.0rc1 -m "pykst 3.0.0rc1"
        git push github pykst-v3.0.0rc1
@@ -90,16 +95,11 @@ and need a kst built from master.
 
    Watch *Actions → Publish clients* on GitHub (approve the `pypi` environment if it has a
    reviewer), then check https://pypi.org/project/pykst/.
-5. kstrs, by hand: one-time setup step 3 (`cargo publish`, then the trusted publisher).
-   Then tag it (the workflow sees the version is already on crates.io and skips it):
+5. Try it: in a fresh venv `pip install --pre pykst`, against a kst built from master.
+6. One-time setup step 4 (Read the Docs), so the manual is up before the release.
 
-       git tag -a kstrs-v0.1.0-rc.1 -m "kstrs 0.1.0-rc.1"
-       git push github kstrs-v0.1.0-rc.1
-       git push origin kstrs-v0.1.0-rc.1
-
-6. Try them: in a fresh venv `pip install --pre pykst`; in a scratch cargo project
-   `kstrs = "=0.1.0-rc.1"`; both against a kst built from master.
-7. One-time setup step 4 (Read the Docs), so the manual is up before the release.
+If the workflow fails, fix it in a new commit on master, push, and tag `pykst-v3.0.0rc2`
+on that commit (with `__version__ = "3.0.0rc2"`); the rc1 tag stays where it is.
 
 ## Release checklist: kst 3.3.0 with pykst 3.0.0 and kstrs 0.1.0
 
@@ -117,17 +117,21 @@ that when pykst 3.0.0 appears there is a kst it can talk to.
 4. **UBUNTU-NOBLE** (`launchpad.md` step 4): merge master, translations, changelog entry
    `kst (3.3.0+ppa1)`, build locally, push to github; Launchpad build (step 5) for noble and
    resolute; wait until `kst`, `kst-doc` and `python3-pykst` are *published* in the PPA.
-5. **Clients**, both tags on the release commit of step 2, pushed to both remotes:
+5. **Clients**, both from the release commit of step 2:
+   - **kstrs 0.1.0 by hand**, the first version on crates.io: one-time setup step 3
+     (`cargo publish` from `clients/rust` on that commit, then the trusted publisher for
+     later versions).
+   - **Tags**, pushed to both remotes:
 
-       git tag -a pykst-v3.0.0 -m "pykst 3.0.0"
-       git tag -a kstrs-v0.1.0 -m "kstrs 0.1.0"
-       git push github pykst-v3.0.0 kstrs-v0.1.0
-       git push origin pykst-v3.0.0 kstrs-v0.1.0
+         git tag -a pykst-v3.0.0 -m "pykst 3.0.0"
+         git tag -a kstrs-v0.1.0 -m "kstrs 0.1.0"
+         git push github pykst-v3.0.0 kstrs-v0.1.0
+         git push origin pykst-v3.0.0 kstrs-v0.1.0
 
-   The workflow uploads both (approve the environments if they have reviewers). Check
-   https://pypi.org/project/pykst/, https://crates.io/crates/kstrs, docs.rs/kstrs a few
-   minutes later, and on Read the Docs that `pykst-v3.0.0` was built; make it the default
-   version.
+     The workflow uploads pykst (approve the `pypi` environment if it has a reviewer) and
+     skips kstrs 0.1.0, which is already on crates.io. Check https://pypi.org/project/pykst/,
+     https://crates.io/crates/kstrs, docs.rs/kstrs a few minutes later, and on Read the
+     Docs that `pykst-v3.0.0` was built; make it the default version.
 6. **Smoke test as a user**, in a fresh `ubuntu:noble` container:
    `add-apt-repository ppa:kst-plot/ppa`, `apt install kst python3-pykst`, then a headless
    export with the system `python3`; and in a venv `pip install pykst` (3.0.0, not the rc)
@@ -141,10 +145,10 @@ that when pykst 3.0.0 appears there is a kst it can talk to.
 9. **After the release**, the client versions on master stay as released until the next
    release of that client bumps them.
 
-If an upload fails half way (PyPI has pykst, crates.io not), fix the cause and re-run the
-failed job from the Actions page; a version that is already on crates.io is skipped, and
-PyPI refuses a file it already has (it never lets a version be replaced: release a new
-version, `3.0.1`, instead).
+If a later release's upload fails half way (PyPI has pykst, crates.io not), fix the cause
+and re-run the failed job from the Actions page; a version that is already on crates.io is
+skipped, and PyPI refuses a file it already has (it never lets a version be replaced:
+release a new version, `3.0.1`, instead).
 
 ## Checking in containers
 

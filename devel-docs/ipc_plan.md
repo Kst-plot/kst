@@ -4,8 +4,9 @@ Status (2026-12-22): **phases 0 to 6 are merged into master** (phase 6
 merged 2026-12-17; its spec is `ipc_protocol.md` section 13). The ssdb
 source options still need a hand-test with an ssdb build. **Packaging is
 built and tested** (decisions under "Clients"; steps in
-`releasing_clients.md`): pykst 3.0.0rc1 and kstrs 0.1.0-rc.1, ready to
-upload; `python3-pykst` on `UBUNTU-NOBLE`. The protocol is now **`1.0`**,
+`releasing_clients.md`): pykst 3.0.0rc1, to test the publishing workflow
+right before the release, then pykst 3.0.0 and kstrs 0.1.0 with kst 3.3.0;
+`python3-pykst` on `UBUNTU-NOBLE`. The protocol is now **`1.0`**,
 declared stable for the kst 3.3.0 release, the first with the new IPC;
 there is no release before that. Master is version 3.2.90.
 The status-bar messages rework is done (`messages_plan.md`). The protocol is
@@ -345,6 +346,11 @@ not yet reserved.
 - **Names reserved early with pre-releases**, pykst `3.0.0rc1` and kstrs
   `0.1.0-rc.1` (pip and cargo skip pre-releases unless asked), uploaded by
   the user once the packaging is tested; they need a kst built from master.
+  **Changed 2026-12-22** (the release follows at once): only a pykst rc, the
+  same day, to test the workflow and PyPI trusted publishing before
+  `pykst-v3.0.0`; no kstrs rc (crates.io takes the first version by hand
+  anyway, so an rc tests nothing more): kstrs 0.1.0 is uploaded by hand at
+  the release.
 - **Publishing:** pykst from GitHub Actions (`.github/workflows/clients.yml`)
   on a `pykst-v<version>` tag pushed to github.com/Kst-plot/kst (the user's
   own repository; KDE's read-only mirror is github.com/KDE/kst-plot, and the
