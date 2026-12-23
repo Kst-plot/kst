@@ -125,6 +125,7 @@ its Build-Depends).  Get the date with `date -R`.
 is best done with `tools/check-debs-in-podman.sh noble .` and then `resolute .` (from this
 checkout, one after the other): it builds the three debs, runs lintian, installs them in a
 fresh container and runs pykst's tests. Each takes about 15 minutes.
+It passed only if the last line says "tests passed".
 
 Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble container), then:
 
@@ -172,6 +173,15 @@ package, kstrs on crates.io, and the manual at https://pykst.readthedocs.io/.
 Plugin packages built outside Launchpad, such as kst-datasource-ssdb (in the private cmd-tlm
 repo, `packaging/kst-ssdb`), must be rebuilt for each new minor release and for each IID change.
 Do this once the PPA kst is published: `./build.sh noble 3.2.0`, then `./test.sh noble`.
+
+To save time, build and test them while Launchpad is still building, against the kst debs that
+step 4's `tools/check-debs-in-podman.sh` left in `/tmp/kst-debs-<series>`:
+
+    KST_DEBS=/tmp/kst-debs-noble ./build.sh noble 3.2.0
+    KST_DEBS=/tmp/kst-debs-noble ./test.sh noble
+
+Then run `./test.sh noble` once more, without `KST_DEBS`, when the PPA kst is published, before
+giving the deb to anyone.
 
 ## Launchpad navigation
 
