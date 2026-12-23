@@ -55,16 +55,28 @@ tests. A test skips when what it needs is missing, such as the SSDB workspace or
 datasource plugin: before a release, nothing should be listed. Known leaks in Qt and in the
 equation parser are suppressed in `tests/lsan.supp`.
 
-## 2. Check the datasource plugin IID (only if datasource ABI changed)
+## 2. Check the datasource plugin IID
 
 `src/libkst/dataplugin.h` defines
 
-    #define KST_DATASOURCE_IID "com.kst.DataSourcePluginInterface/4"
+    #define KST_DATASOURCE_IID "com.kst.DataSourcePluginInterface/5"
 
-Bump the number when a change breaks compiled datasource plugins: that is, when it changes
-`DataSource`, `DataSourcePluginInterface` or the classes they use (class layout, virtual
-functions, signatures that plugins call or override). Qt then refuses old plugins instead of
-loading them and crashing. When you bump it, also change `Provides: kst-datasource-abi-N` in
+The number must go up when a change breaks compiled datasource plugins. Qt then refuses old
+plugins instead of loading them and crashing. Changes far from the plugin interface can do that,
+such as a new member in `Object`, which `DataSource` inherits, so let the script decide:
+
+    tools/check-datasource-abi.py
+
+It compares the libkst headers that the datasource plugins use with the last release, as the
+compilers see them (class layouts, virtual functions, function parameters, enum values), and
+ends with "OK" or "BUMP IT". It takes about 10 seconds, and needs clang++ and a configured
+`build/`, which `tests/prepush.sh` made in step 1. Run it before step 3: once the new release is
+tagged, name the release to compare with (`tools/check-datasource-abi.py 3.2.1`).
+
+It can't see a function that keeps its form but behaves differently, or changed inline code and
+macros. It lists the changed headers when it finds nothing else, so you can look.
+
+When you bump the IID, commit it with step 3, and change `Provides: kst-datasource-abi-N` in
 `debian/control` on UBUNTU-NOBLE to match (step 4). Separately built plugin packages, such as
 kst-datasource-ssdb, depend on that name.
 
