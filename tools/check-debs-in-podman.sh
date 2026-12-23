@@ -5,7 +5,8 @@
 #   - pykst's tests with the system python3 and /usr/bin/kst;
 #   - clients/check_packages.sh (the PyPI and crates.io packages, with that
 #     series' Python and cargo; needs the network).
-# Nothing is pushed or uploaded.
+# Nothing is pushed or uploaded. It passed only if the last line says
+# "tests passed"; a failure is reported and exits nonzero.
 #
 # Usage: tools/check-debs-in-podman.sh SERIES [TREE] [OUT_DIR]
 #   SERIES   noble, resolute, ...
@@ -68,15 +69,27 @@ if dpkg --compare-versions "$version" lt 3.3.0~; then
     echo "changelog: $version is older than 3.3.0, built as 3.3.0~test1"
 fi
 
+# Runs a step of this script in a container, into a log; on failure, says so,
+# shows what failed and stops.
+run_step() {    # NAME LOG STEP
+    podman run --rm -v "$out:/work" -v "$script:/check.sh:ro" "ubuntu:$series" \
+        bash /check.sh "$3" > "$2" 2>&1 && return
+    echo
+    echo "== $series: $1 FAILED. Failures in $2:"
+    grep -n -E '^(FAIL|ERROR): |FAILED|panicked at|(^|[ :])error[: ]' "$2" | tail -20 || true
+    echo "== The end of $2:"
+    tail -25 "$2"
+    echo "== $series: $1 FAILED"
+    exit 1
+}
+
 echo "== building in ubuntu:$series (log: $out/build.log)"
-podman run --rm -v "$out:/work" -v "$script:/check.sh:ro" "ubuntu:$series" \
-    bash /check.sh --inside-build > "$out/build.log" 2>&1
+run_step "building the debs" "$out/build.log" --inside-build
 ls -l "$out"/*.deb
 echo "== lintian"
 sed -n '/^==== lintian$/,$p' "$out/build.log" | grep -E '^[EWIPNX]: ' || echo "(no tags)"
 
 echo "== testing in a fresh ubuntu:$series (log: $out/test.log)"
-podman run --rm -v "$out:/work" -v "$script:/check.sh:ro" "ubuntu:$series" \
-    bash /check.sh --inside-test > "$out/test.log" 2>&1
+run_step "testing the debs" "$out/test.log" --inside-test
 grep -E '^system pykst|^Ran |^OK|^FAILED|^== |^test result' "$out/test.log"
 echo "== $series: debs built, lintian run, tests passed"
