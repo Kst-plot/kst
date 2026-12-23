@@ -161,10 +161,20 @@ fn timeout_cancels() {
     assert_eq!(k.tabs().unwrap().len(), 1);
 }
 
+/// Waits for kst to close the connection after quit(): kst answers session.quit first
+/// and exits a moment later, so a request sent at once can still be answered.
+fn wait_closed(k: &mut Client) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while k.next_notification(Some(Duration::from_millis(200))).is_ok() {
+        assert!(std::time::Instant::now() < deadline, "kst did not close the connection after quit");
+    }
+}
+
 #[test]
 fn quit() {
     let Some(mut k) = start() else { return };
     k.quit().unwrap();
+    wait_closed(&mut k);
     match k.tabs() {
         Err(Error::ConnectionClosed { reason, .. }) => assert_eq!(reason, CloseReason::Quit),
         other => panic!("unexpected {:?}", other),
@@ -641,6 +651,7 @@ fn reconnect_restart() {
     let first_pid = k.session_info().unwrap()["pid"].clone();
     let mut s = k.stream("re").field("x").open().unwrap();
     k.quit().unwrap();
+    wait_closed(&mut k);
     assert!(k.tabs().is_err());
     assert!(!k.connected());
     k.reconnect(Duration::from_secs(30), true).unwrap();
