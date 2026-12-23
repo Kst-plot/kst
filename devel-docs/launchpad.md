@@ -55,16 +55,28 @@ tests. A test skips when what it needs is missing, such as the SSDB workspace or
 datasource plugin: before a release, nothing should be listed. Known leaks in Qt and in the
 equation parser are suppressed in `tests/lsan.supp`.
 
-## 2. Check the datasource plugin IID (only if datasource ABI changed)
+## 2. Check the datasource plugin IID
 
 `src/libkst/dataplugin.h` defines
 
-    #define KST_DATASOURCE_IID "com.kst.DataSourcePluginInterface/4"
+    #define KST_DATASOURCE_IID "com.kst.DataSourcePluginInterface/5"
 
-Bump the number when a change breaks compiled datasource plugins: that is, when it changes
-`DataSource`, `DataSourcePluginInterface` or the classes they use (class layout, virtual
-functions, signatures that plugins call or override). Qt then refuses old plugins instead of
-loading them and crashing. When you bump it, also change `Provides: kst-datasource-abi-N` in
+The number must go up when a change breaks compiled datasource plugins. Qt then refuses old
+plugins instead of loading them and crashing. Changes far from the plugin interface can do that,
+such as a new member in `Object`, which `DataSource` inherits, so let the script decide:
+
+    tools/check-datasource-abi.py
+
+It compares the libkst headers that the datasource plugins use with the last release, as the
+compilers see them (class layouts, virtual functions, function parameters, enum values), and
+ends with "OK" or "BUMP IT". It takes about 10 seconds, and needs clang++ and a configured
+`build/`, which `tests/prepush.sh` made in step 1. Run it before step 3: once the new release is
+tagged, name the release to compare with (`tools/check-datasource-abi.py 3.2.1`).
+
+It can't see a function that keeps its form but behaves differently, or changed inline code and
+macros. It lists the changed headers when it finds nothing else, so you can look.
+
+When you bump the IID, commit it with step 3, and change `Provides: kst-datasource-abi-N` in
 `debian/control` on UBUNTU-NOBLE to match (step 4). Separately built plugin packages, such as
 kst-datasource-ssdb, depend on that name.
 
@@ -125,6 +137,7 @@ its Build-Depends).  Get the date with `date -R`.
 is best done with `tools/check-debs-in-podman.sh noble .` and then `resolute .` (from this
 checkout, one after the other): it builds the three debs, runs lintian, installs them in a
 fresh container and runs pykst's tests. Each takes about 15 minutes.
+It passed only if the last line says "tests passed".
 
 Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble container), then:
 
@@ -136,6 +149,14 @@ Optionally, test the package locally (`dpkg-buildpackage -b -us -uc` in a noble 
 
 1. Go to https://code.launchpad.net/~kst-plot/kst/+git/kstgithub and check that the last
    import includes your push. If it doesn't, request an import and wait for it to finish.
+   "Import finished" doesn't say which commits it got. To be sure, check that these two print
+   the same commit:
+
+       git rev-parse UBUNTU-NOBLE
+       git ls-remote https://git.launchpad.net/~kst-plot/kst/+git/kstgithub refs/heads/UBUNTU-NOBLE
+
+   The "Branches" list on the page shows the same thing, but can lag behind while the page says
+   "Updating repository...".
 2. Go to https://code.launchpad.net/~kst-plot/+recipes and log in. Choose the recipe (e.g.
    kst-noble2) and click "Request build(s)", the green link near the bottom left. Pick the series.
 3. Wait until the packages are *published* in the PPA, not just built. Check with
@@ -164,6 +185,15 @@ package, kstrs on crates.io, and the manual at https://pykst.readthedocs.io/.
 Plugin packages built outside Launchpad, such as kst-datasource-ssdb (in the private cmd-tlm
 repo, `packaging/kst-ssdb`), must be rebuilt for each new minor release and for each IID change.
 Do this once the PPA kst is published: `./build.sh noble 3.2.0`, then `./test.sh noble`.
+
+To save time, build and test them while Launchpad is still building, against the kst debs that
+step 4's `tools/check-debs-in-podman.sh` left in `/tmp/kst-debs-<series>`:
+
+    KST_DEBS=/tmp/kst-debs-noble ./build.sh noble 3.2.0
+    KST_DEBS=/tmp/kst-debs-noble ./test.sh noble
+
+Then run `./test.sh noble` once more, without `KST_DEBS`, when the PPA kst is published, before
+giving the deb to anyone.
 
 ## Launchpad navigation
 

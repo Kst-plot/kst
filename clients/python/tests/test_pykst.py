@@ -1585,6 +1585,9 @@ class TestLifecycle(unittest.TestCase):
         events = []
         k.add_event_handler(lambda method, params: events.append(method))
         k.quit()
+        # kst answers session.quit first and exits a moment later: a request sent at
+        # once can still be answered.
+        self.assertTrue(k._conn.wait_closed(10))
         with self.assertRaises(errors.ConnectionClosed) as cm:
             k.tabs()
         self.assertEqual(cm.exception.reason, "quit")
